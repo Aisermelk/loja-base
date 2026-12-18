@@ -1,0 +1,28 @@
+---
+// Shows a password link once, with a button to copy a ready-to-send message.
+interface Props { title: string; name: string; email: string; link: string; until: number; message: string }
+const { title, name, email, link, until, message } = Astro.props;
+const when = new Date(until * 1000).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+---
+<section class="panel stack link-card" aria-live="polite">
+  <h2>{title}</h2>
+  <p>Envie este link para <strong>{name}</strong> ({email}) pelo WhatsApp ou outro canal seguro. Ele vale até <strong>{when}</strong> e funciona <strong>uma única vez</strong>. O link aparece só agora.</p>
+  <code class="link-value">{link}</code>
+  <button type="button" class="secondary" data-copy={message + '\n\n' + link}>Copiar mensagem com o link</button>
+</section>
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.link-card [data-copy]').forEach(button =>
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy ?? '');
+        button.textContent = 'Copiado!';
+      } catch {
+        button.textContent = 'Selecione o link acima para copiar';
+      }
+    }),
+  );
+</script>
+<style>
+  .link-card { border-color: var(--ink); }
+  .link-value { display: block; padding: .75rem; background: var(--line); border-radius: 6px; overflow-wrap: anywhere; user-select: all; font-size: 13px; }
+</style>

@@ -3,7 +3,9 @@ import { env } from 'cloudflare:workers';
 import { contacts, contactOrders, stages } from '../../modules/admin/crm';
 import { statusNames } from '../../modules/customer/account';
 import { money } from '../../modules/shop/catalog';
-const { addingLead, form } = Astro.props as { addingLead: boolean; form?: FormData };
+import LinkCard from './LinkCard.astro';
+import type { Link } from '../../modules/admin/access';
+const { addingLead, form, resetLink } = Astro.props as { addingLead: boolean; form?: FormData; resetLink?: Link };
 const params = Astro.url.searchParams;
 const q = (params.get('q') ?? '').trim().slice(0,100);
 const option = params.get('etapa') ?? '';
@@ -23,6 +25,10 @@ const next = list.length > 30 ? list[29]?.position : undefined;
     <div class="row"><button>Salvar lead</button><a href="/admin/?view=customers">Cancelar</a></div>
   </form>
 ) : <>
+{resetLink && (
+  <LinkCard title="Link de nova senha" name={resetLink.label} email={resetLink.email} link={resetLink.link} until={resetLink.until}
+    message={`Olá, ${resetLink.label}! Use este link para criar uma nova senha na sua conta da loja. Ele vale por 24 horas e funciona uma vez:`} />
+)}
 <form class="panel stack" method="get">
   <input type="hidden" name="view" value="customers" />
   <label>Buscar por nome, e-mail ou telefone <input name="q" type="search" value={q} maxlength="100" /></label>
@@ -56,6 +62,13 @@ const next = list.length > 30 ? list[29]?.position : undefined;
       <label>Anotações internas <textarea name="notes" maxlength="2000">{person.notes}</textarea></label>
       <button>Salvar contato</button>
     </form>
+    {person.source === 'customer' && (
+      <form method="post" class="reset-link">
+        <input type="hidden" name="contact_id" value={person.id} />
+        <button class="secondary" name="action" value="reset_link">Gerar link de nova senha</button>
+        <small class="muted">Para quando o cliente esquecer a senha. Vale 24 horas, uso único.</small>
+      </form>
+    )}
   </details>
 ))}
 {next !== undefined && <a class="link" href={'/admin/?'+new URLSearchParams({view:'customers',q,etapa:stage,antes:String(next)})}>Próxima página</a>}

@@ -106,9 +106,22 @@ O cliente pode editar nome e telefone, incluir vários endereços e escolher o p
 
 ### Recuperação de senha
 
-O cadastro exibe uma única vez um código de reserva. Oriente o cliente a guardá-lo em local seguro. Em **Esqueci minha senha**, informe o e-mail, o código e a nova senha. Toda mudança de senha encerra as sessões, invalida os códigos anteriores e exibe um novo código de reserva. O banco guarda apenas os hashes dos códigos e da senha. A senha usa PBKDF2-SHA256 com 20 mil repetições (cerca de 3 ms), dimensionado para o limite de 10 ms de CPU do plano gratuito do Workers; o número de repetições fica gravado em cada hash.
+Não existe código de recuperação. A nova senha é sempre criada por um **link de uso único**:
 
-Para habilitar a recuperação por e-mail, configure o Cloudflare Email Service com remetente verificado, um binding de envio chamado `EMAIL` e a variável `MAIL_FROM` com o endereço autorizado. Valide a entrega antes da abertura da loja. O código enviado expira em 15 minutos. Sem esses dois parâmetros, a opção de envio fica oculta e a redefinição sem a senha atual depende do código de reserva. Os testes usam um serviço de envio simulado.
+- **Por e-mail (Resend)**: em **Esqueci minha senha**, o comprador informa o e-mail e recebe um link válido por 15 minutos. Só aparece quando a loja conectou o Resend em **Configurações › E-mail** (veja abaixo).
+- **Pela loja**: em **Cliente**, abra o contato e clique em **Gerar link de nova senha**. O link vale 24 horas; copie a mensagem e envie pelo WhatsApp. Sem Resend, a tela de recuperação orienta o comprador a falar com a loja.
+
+Toda troca de senha encerra as sessões abertas e invalida links pendentes. O banco guarda apenas hashes da senha e dos links. A senha usa PBKDF2-SHA256 com 20 mil repetições (cerca de 3 ms), dimensionado para o limite de 10 ms de CPU do plano gratuito do Workers; o número de repetições fica gravado em cada hash.
+
+### E-mail da loja (Resend)
+
+Cada loja usa a **própria conta gratuita do Resend** e o **próprio domínio** (3.000 e-mails por mês, até 100 por dia). A cliente configura sozinha, em **Configurações › E-mail**:
+
+1. Criar a conta em resend.com e, em *Domains*, adicionar o domínio da loja. Copiar os registros DNS para o Cloudflare e aguardar *Verified*.
+2. Em *API Keys*, criar uma chave com permissão *Sending access*, restrita ao domínio.
+3. No painel, colar a chave, informar o remetente (ex.: `nao-responda@dominiodaloja.com.br`) e clicar em **Salvar e enviar teste**.
+
+A chave fica criptografada no D1 com `INTEGRATION_ENCRYPTION_KEY`, como as chaves de pagamento. O mesmo Resend atende o "Esqueci minha senha" do painel e o dos compradores. Para trocar de conta, cole outra chave; para desconectar, use **Remover chave**.
 
 ## Verificação
 
@@ -129,17 +142,18 @@ O projeto não provisiona recursos remotos durante os testes. Os nomes do Worker
 2. Gere a **chave geral** (só sua, de suporte) em um terminal privado com `npm run admin:key -- seu-email`, omitindo a opção local.
 3. Cadastre apenas o verificador como segredo ADMIN_VERIFIER no Worker correto. Não registre valores no GitHub, em logs ou em variáveis públicas. A chave geral não é entregue à cliente.
 4. Verifique o acesso por HTTPS, a saída da conta, o bloqueio sem credencial e as imagens no bucket de destino. A troca do verificador invalida as sessões vinculadas à chave anterior.
-5. Entre com a chave geral e gere o acesso da cliente em **Configurações › Acessos** (veja abaixo).
+5. Entre com a chave geral e gere o convite da cliente em **Configurações › Acessos** (veja abaixo). Peça para ela conectar o Resend em **Configurações › E-mail**.
 
 ### Acessos ao painel
 
-- **Chave geral** (`ADMIN_VERIFIER`): só sua. É a única que vê a tela **Configurações › Acessos**. Sem ela configurada, `/admin` responde 404.
-- **Acessos gerados**: na tela Acessos, informe nome, e-mail e validade (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O painel mostra a chave **uma única vez**, com um botão para copiar endereço, e-mail e chave. O banco guarda só um hash; a chave não pode ser recuperada, apenas gerada de novo.
-- Quem entra com um acesso gerado usa o painel normalmente, mas não vê nem abre a tela Acessos.
-- **Revogar** apaga o acesso e encerra na hora as sessões abertas com ele. Ao vencer o prazo, o login e as sessões param de valer sozinhos. Para renovar ou trocar a chave, gere um acesso novo e revogue o antigo.
-- Até 10 acessos por loja. A tela mostra a data do último acesso de cada um.
-- Sessões duram 8 horas; são permitidas 8 tentativas de login a cada 10 minutos por IP.
-
+- **Chave geral** (`ADMIN_VERIFIER`): só sua. Entre com o e-mail e a chave no campo Senha. É a única que vê **Configurações › Acessos**. Sem ela configurada, `/admin` responde 404.
+- **Convite para a cliente**: em Acessos, informe nome, e-mail e, se quiser, a validade do acesso (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O painel mostra **uma vez** um link de convite que vale **24 horas e funciona uma única vez**. Copie a mensagem pronta e envie pelo WhatsApp. A cliente abre o link, cria a própria senha (12 a 128 caracteres) e já entra. Ninguém vê a senha.
+- Quem entra por convite usa o painel normalmente, inclusive Configurações › E-mail, mas não vê nem abre a tela Acessos.
+- **Esqueci minha senha** (no login): com o Resend conectado, a cliente recebe um link de 15 minutos por e-mail.
+- **Renovar** (restaurar o acesso): gera um novo link de 24 horas para o mesmo e-mail. A senha antiga deixa de valer e as sessões abertas caem na hora. Use quando a cliente perder a senha sem e-mail configurado ou quando o convite vencer. Dá para manter ou mudar a validade.
+- **Revogar** apaga o acesso e encerra as sessões na hora. Ao vencer a validade, o login e as sessões param de valer sozinhos.
+- Até 10 acessos por loja; a lista mostra o status do convite e o último acesso.
+- Sessões duram 8 horas. Login, convite e "Esqueci minha senha" somam até 8 tentativas a cada 10 minutos por IP.
 
 O login administrativo aceita até oito tentativas por endereço IP em uma janela de dez minutos. Não copie dados, credenciais ou imagens de uma cliente para outra.
 

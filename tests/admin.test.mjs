@@ -4,7 +4,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { supportVerifier, identify, session, acceptsRequest, unix } from '../src/modules/admin/auth.ts';
-import { createAccess, revokeAccess, expiryFrom, maxAccesses } from '../src/modules/admin/access.ts';
+import { createInvite, renewAccess, revokeAccess, expiryFrom, maxAccesses, linkOwner, usePasswordLink, requestAccessReset, accesses } from '../src/modules/admin/access.ts';
 import { detectImage } from '../src/modules/admin/media.ts';
 import { saveProductWithImages } from '../src/modules/admin/product-images.ts';
 import { encryptSetting, decryptSetting } from '../src/modules/admin/integrations.ts';
@@ -52,7 +52,10 @@ function d1Of(db) {
         bind(...params) { args = params; return this; },
         async first(key) { const row = stmt.get(...args); return key ? row?.[key] : (row ?? null); },
         async all() { return { results: stmt.all(...args) }; },
-        async run() { return { meta: stmt.run(...args) }; },
+        async run() {
+          if (/RETURNING/i.test(sql)) { const results = stmt.all(...args); return { results, meta: { changes: results.length } }; }
+          return { results: [], meta: stmt.run(...args) };
+        },
       };
     },
     async batch(queries) { const out = []; for (const q of queries) out.push(await q.run()); return out; },
@@ -82,48 +85,117 @@ test('acesso fechado sem chave geral e verificação de e-mail mais chave', asyn
   assert.equal(await identify(d1, support, 'admin@example.test', 'senha-curta'), null);
 });
 
-test('gerador cria acesso da cliente com prazo, e revogar encerra a sessão na hora', async (t) => {
+const origin = 'https://loja.example.test';
+const tokenOf = (link) => new URL(link).searchParams.get('t');
+function accessDb(t) {
   const db = setup(t);
   db.exec(readFileSync(new URL('../migrations/0027_admin_access.sql', import.meta.url), 'utf8'));
-  const d1 = d1Of(db);
-  const url = new URL('https://loja.example.test/admin/');
-  const supportKey = randomBytes(32).toString('base64url');
-  const support = createHash('sha256').update('eu@example.test\0' + supportKey).digest('hex');
+  return { db, d1: d1Of(db) };
+}
+const supportKey = randomBytes(32).toString('base64url');
+const support = createHash('sha256').update('eu@example.test\0' + supportKey).digest('hex');
+const url = new URL(origin + '/admin/');
+const senha = { password: 'senha da maria 123', confirm: 'senha da maria 123' };
 
-  const made = await createAccess(d1, fields({ label: 'Maria', email: 'Maria@Example.test', days: '30' }));
-  assert.match(made.key, /^[\w-]{43}$/);
-  assert.equal(made.email, 'maria@example.test');
+test('convite de 24 h e uso único: a cliente cria a própria senha e entra', async (t) => {
+  const { db, d1 } = accessDb(t);
+  const invite = await createInvite(d1, fields({ label: 'Maria', email: 'Maria@Example.test', days: '30' }), origin);
+  assert.equal(invite.email, 'maria@example.test');
+  assert.ok(invite.until > unix() + 23 * 3600 && invite.until <= unix() + 24 * 3600);
+  const token = tokenOf(invite.link);
+  assert.equal(new URL(invite.link).searchParams.get('view'), 'convite');
   const row = db.prepare('SELECT * FROM admin_access').get();
-  assert.ok(!JSON.stringify(row).includes(made.key), 'a chave nunca é salva');
+  assert.ok(!JSON.stringify(row).includes(token), 'o banco guarda só o hash do link');
+  assert.equal(row.password_hash, null);
   assert.ok(row.expires > unix() + 29 * 86400);
+  assert.equal(await identify(d1, support, 'maria@example.test', 'qualquer coisa'), null, 'sem senha ainda não entra');
 
-  const who = await identify(d1, support, 'maria@example.test', made.key);
+  assert.equal((await linkOwner(d1, 'convite', token)).label, 'Maria');
+  await assert.rejects(usePasswordLink(d1, 'convite', token, fields({ password: 'curta', confirm: 'curta' })), /12 a 128/);
+  const credential = await usePasswordLink(d1, 'convite', token, fields(senha));
+  assert.equal(await linkOwner(d1, 'convite', token), null);
+  await assert.rejects(usePasswordLink(d1, 'convite', token, fields(senha)), /expirou ou já foi usado/);
+  const saved = db.prepare('SELECT password_hash FROM admin_access').get().password_hash;
+  assert.ok(!saved.includes(senha.password) && saved.startsWith('pbkdf2-sha256$'));
+
+  const who = await identify(d1, support, 'MARIA@example.test', senha.password);
   assert.equal(who?.role, 'client');
-  assert.ok(db.prepare('SELECT last_used FROM admin_access').get().last_used);
+  assert.equal(who.credential, credential);
+  assert.equal(await identify(d1, support, 'maria@example.test', 'senha errada 123'), null);
   const cookies = cookieJar();
-  await session(d1, cookies, url, support).start(who.credential);
+  await session(d1, cookies, url, support).start(credential);
   assert.equal(await session(d1, cookies, url, support).role(), 'client');
-
-  // A chave geral continua separada e com papel próprio.
   const mine = cookieJar();
   await session(d1, mine, url, support).start((await identify(d1, support, 'eu@example.test', supportKey)).credential);
   assert.equal(await session(d1, mine, url, support).role(), 'support');
 
-  // Vencido: login e sessão param de valer.
   db.exec('UPDATE admin_access SET expires=1');
-  assert.equal(await identify(d1, support, 'maria@example.test', made.key), null);
+  assert.equal(await identify(d1, support, 'maria@example.test', senha.password), null, 'acesso vencido não entra');
   assert.equal(await session(d1, cookies, url, support).role(), null);
+});
 
-  db.exec('UPDATE admin_access SET expires=NULL');
-  assert.equal(await session(d1, cookies, url, support).role(), 'client');
-  await revokeAccess(d1, row.id);
-  assert.equal(await session(d1, cookies, url, support).role(), null);
-  assert.equal(await identify(d1, support, 'maria@example.test', made.key), null);
-  assert.equal(await session(d1, mine, url, support).role(), 'support');
+test('convite vencido não funciona e e-mail repetido é recusado', async (t) => {
+  const { db, d1 } = accessDb(t);
+  const invite = await createInvite(d1, fields({ email: 'ana@example.test' }), origin);
+  db.exec('UPDATE admin_access SET invite_expires=' + (unix() - 1));
+  assert.equal(await linkOwner(d1, 'convite', tokenOf(invite.link)), null);
+  await assert.rejects(usePasswordLink(d1, 'convite', tokenOf(invite.link), fields(senha)), /expirou/);
+  await assert.rejects(createInvite(d1, fields({ email: 'ANA@example.test' }), origin), /Renovar/);
+});
 
-  // Trocar a chave geral derruba só as sessões dela.
-  const other = createHash('sha256').update('eu@example.test\0' + randomBytes(32).toString('base64url')).digest('hex');
-  assert.equal(await session(d1, mine, url, other).role(), null);
+test('renovar restaura o acesso: a senha antiga para de valer e as sessões caem; revogar apaga', async (t) => {
+  const { db, d1 } = accessDb(t);
+  const invite = await createInvite(d1, fields({ label: 'Maria', email: 'maria@example.test', days: '0' }), origin);
+  const credential = await usePasswordLink(d1, 'convite', tokenOf(invite.link), fields(senha));
+  const cookies = cookieJar();
+  await session(d1, cookies, url, support).start(credential);
+  const id = db.prepare('SELECT id FROM admin_access').get().id;
+
+  const renewed = await renewAccess(d1, id, fields({ days: 'keep' }), origin);
+  assert.equal(renewed.email, 'maria@example.test');
+  assert.equal(await session(d1, cookies, url, support).role(), null, 'sessão aberta cai');
+  assert.equal(await identify(d1, support, 'maria@example.test', senha.password), null, 'senha antiga não vale');
+  assert.equal(db.prepare('SELECT expires FROM admin_access').get().expires, null, 'manteve a validade');
+  const nova = { password: 'outra senha da maria', confirm: 'outra senha da maria' };
+  await usePasswordLink(d1, 'convite', tokenOf(renewed.link), fields(nova));
+  assert.equal((await identify(d1, support, 'maria@example.test', nova.password))?.role, 'client');
+
+  await renewAccess(d1, id, fields({ days: '7' }), origin);
+  assert.ok(db.prepare('SELECT expires FROM admin_access').get().expires > unix() + 6 * 86400);
+  await assert.rejects(renewAccess(d1, 'nao-existe', fields({}), origin), /não encontrado/);
+
+  await revokeAccess(d1, id);
+  assert.equal((await accesses(d1)).length, 0);
+  assert.equal(await identify(d1, support, 'maria@example.test', nova.password), null);
+});
+
+test('esqueci minha senha do painel manda link de 15 min pelo Resend; o link troca a senha', async (t) => {
+  const { db, d1 } = accessDb(t);
+  const invite = await createInvite(d1, fields({ label: 'Maria', email: 'maria@example.test' }), origin);
+  const outbox = [];
+  const mail = { from: 'Loja <x@example.test>', send: async (m) => outbox.push(m) };
+  await requestAccessReset(d1, mail, 'maria@example.test', origin, 'Minha Loja');
+  assert.equal(outbox.length, 0, 'convite pendente não recebe link de nova senha');
+  const credential = await usePasswordLink(d1, 'convite', tokenOf(invite.link), fields(senha));
+  const cookies = cookieJar();
+  await session(d1, cookies, url, support).start(credential);
+  await requestAccessReset(d1, mail, 'ninguem@example.test', origin, 'Minha Loja');
+  await requestAccessReset(d1, mail, 'Maria@example.test', origin, 'Minha Loja');
+  assert.equal(outbox.length, 1);
+  assert.equal(outbox[0].to, 'maria@example.test');
+  const link = outbox[0].text.match(/https:\/\/\S+/)[0];
+  assert.equal(new URL(link).searchParams.get('view'), 'redefinir');
+  const expires = db.prepare('SELECT reset_expires FROM admin_access').get().reset_expires;
+  assert.ok(expires <= unix() + 900);
+  const nova = { password: 'senha nova da maria', confirm: 'senha nova da maria' };
+  await usePasswordLink(d1, 'redefinir', tokenOf(link), fields(nova));
+  assert.equal(await session(d1, cookies, url, support).role(), null, 'a troca encerra as sessões');
+  assert.equal((await identify(d1, support, 'maria@example.test', nova.password))?.role, 'client');
+  await assert.rejects(usePasswordLink(d1, 'redefinir', tokenOf(link), fields(nova)), /já foi usado/);
+
+  const failing = { from: 'x', send: async () => { throw new Error('fora do ar'); } };
+  await requestAccessReset(d1, failing, 'maria@example.test', origin, 'Minha Loja');
+  assert.equal(db.prepare('SELECT reset_hash FROM admin_access').get().reset_hash, null, 'falha no envio desfaz o link');
 });
 
 test('validade do acesso e limite de acessos', async (t) => {
@@ -132,12 +204,10 @@ test('validade do acesso e limite de acessos', async (t) => {
   assert.equal(expiryFrom(fields({ days: 'date', until: '2030-01-31' }), 0), Date.parse('2030-01-31T23:59:59-03:00') / 1000);
   assert.throws(() => expiryFrom(fields({ days: 'date', until: '2001-01-01' })), /futura/);
   assert.throws(() => expiryFrom(fields({ days: '-3' })), /inválida/);
-  const db = setup(t);
-  db.exec(readFileSync(new URL('../migrations/0027_admin_access.sql', import.meta.url), 'utf8'));
-  const d1 = d1Of(db);
-  await assert.rejects(createAccess(d1, fields({ email: 'nao-e-email' })), /e-mail/);
-  for (let i = 0; i < maxAccesses; i++) await createAccess(d1, fields({ email: `c${i}@example.test` }));
-  await assert.rejects(createAccess(d1, fields({ email: 'extra@example.test' })), /Limite/);
+  const { d1 } = accessDb(t);
+  await assert.rejects(createInvite(d1, fields({ email: 'nao-e-email' }), origin), /e-mail/);
+  for (let i = 0; i < maxAccesses; i++) await createInvite(d1, fields({ email: `c${i}@example.test` }), origin);
+  await assert.rejects(createInvite(d1, fields({ email: 'extra@example.test' }), origin), /Limite/);
 });
 
 test('envios exigem a mesma origem e HTTPS fora do ambiente local', () => {
@@ -356,4 +426,36 @@ test('duplicar produto gera rascunho com as fotos e sem SKU nem estoque', async 
   assert.equal(form.get('revision'), '0');
   form.set('sku', 'AN-14-B');
   assert.ok(readDraft);
+});
+
+test('Resend: chave criptografada, envio com remetente e erros claros no teste', async (t) => {
+  const { mailer, saveMail, mailSettings, removeMailKey } = await import('../src/modules/mail.ts');
+  const db = setup(t);
+  db.exec(readFileSync(new URL('../migrations/0010_store_operations.sql', import.meta.url), 'utf8').match(/CREATE TABLE integration_settings[\s\S]*?\) STRICT;/)[0]);
+  const d1 = d1Of(db);
+  const env = { DB: d1, INTEGRATION_ENCRYPTION_KEY: 'a'.repeat(64) };
+  assert.equal(await mailer(d1, env), null, 'sem configuração não há envio');
+  const calls = [];
+  let status = 200;
+  const fake = async (url, init) => { calls.push({ url, init }); return new Response('{}', { status }); };
+  await assert.rejects(saveMail(env, fields({ mail_from: 'sem-arroba', api_key: 're_12345678' }), fake), /remetente/);
+  await assert.rejects(saveMail(env, fields({ mail_from: 'a@loja.test', api_key: 'chave-errada' }), fake), /re_/);
+  assert.equal(await saveMail(env, fields({ mail_from: 'Nao-Responda@Loja.test', mail_name: 'Minha Loja', api_key: 're_abcdefgh123' }), fake), 'saved');
+  const stored = db.prepare("SELECT value FROM integration_settings WHERE name='resend_key'").get().value;
+  assert.ok(!stored.includes('re_abcdefgh123'), 'a chave fica criptografada');
+  assert.equal((await mailSettings(d1)).keySaved, true);
+
+  const result = await saveMail(env, fields({ mail_from: 'nao-responda@loja.test', mail_name: 'Minha Loja', action: 'mail_test', test_to: 'eu@example.test' }), fake);
+  assert.equal(result, 'tested');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer re_abcdefgh123');
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.from, 'Minha Loja <nao-responda@loja.test>');
+  assert.deepEqual(body.to, ['eu@example.test']);
+
+  status = 403;
+  await assert.rejects(saveMail(env, fields({ mail_from: 'nao-responda@loja.test', action: 'mail_test', test_to: 'eu@example.test' }), fake), /domínio do remetente/);
+  await removeMailKey(d1);
+  assert.equal(await mailer(d1, env), null);
 });

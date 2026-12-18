@@ -1,8 +1,6 @@
 import { randomBytes, createHash, timingSafeEqual, pbkdf2Sync } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 export const digest = (v: string) => createHash('sha256').update(v).digest('hex');
-export const randomCode = () => randomBytes(16).toString('hex').toUpperCase().match(/.{4}/g)!.join('-');
-export const codeHash = (v: string) => digest(v.replace(/[-\s]/g, '').toUpperCase());
 export const now = () => Math.floor(Date.now() / 1000);
 // Sized for the Workers Free plan (10 ms of CPU per request): about 3 ms per password,
 // so a password change (verify + hash) still fits. Passwords have at least 12 characters.

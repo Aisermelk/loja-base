@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { addresses, changeAddress, orders } from '../src/modules/customer/account.ts';
-import { customer, sendReset, recover } from '../src/modules/customer/auth.ts';
-import { codeHash, digest, now, randomCode, verify } from '../src/modules/customer/credentials.ts';
+import { customer, sendReset, resetPassword, resetOwner, adminResetLink, changePassword } from '../src/modules/customer/auth.ts';
+import { digest, now, verify, hashPassword } from '../src/modules/customer/credentials.ts';
+const randomCode = () => crypto.randomUUID();
 import {
   AccountError,
   emailField,
@@ -19,11 +20,11 @@ import { mergeBags, reconcile, saveCart } from '../src/modules/shop/cart.ts';
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0007_infinitepay', '0015_guest_checkout', '0018_remove_variants', '0021_purchase_notifications']) {
+  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0007_infinitepay', '0015_guest_checkout', '0018_remove_variants', '0021_purchase_notifications', '0028_password_links']) {
     db.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url), 'utf8'));
   }
-  db.exec(`INSERT INTO customers(id,name,email,password_hash,recovery_hash) VALUES
-    ('a','Ana','ana@example.test','old','unused'),('b','Bia','bia@example.test','old','unused')`);
+  db.exec(`INSERT INTO customers(id,name,email,password_hash) VALUES
+    ('a','Ana','ana@example.test','old'),('b','Bia','bia@example.test','old')`);
   const d1 = {
     prepare(sql) {
       const stmt = db.prepare(sql);
@@ -116,55 +117,70 @@ test('Histórico filtra pedidos e seus itens por comprador', async (t) => {
   );
 });
 
-test('Código de e-mail só funciona uma vez e revoga sessões e código de reserva', async (t) => {
+test('Link de nova senha por e-mail funciona uma vez, vence em 15 min e encerra as sessões', async (t) => {
   const { db, d1 } = fixture(t);
-  const token = digest(randomCode()),
-    backup = randomCode();
+  const token = digest(randomCode());
   db.prepare('INSERT INTO customer_sessions VALUES(?,?,?)').run(digest(token), 'a', now() + 600);
-  db.prepare('UPDATE customers SET recovery_hash=? WHERE id=?').run(codeHash(backup), 'a');
   const cookies = { get: () => ({ value: token }) };
   assert.equal((await customer(d1, cookies, url)).id, 'a');
   const outbox = [];
-  const mail = {
-    EMAIL: { send: async (message) => outbox.push(message) },
-    MAIL_FROM: 'loja@example.test',
-  };
+  const mail = { from: 'Loja <loja@example.test>', send: async (message) => outbox.push(message) };
   const email = 'ana@example.test';
-  await sendReset(d1, mail, 'missing@example.test');
-  await sendReset(d1, {}, email);
-  await sendReset(d1, mail, email);
+  await sendReset(d1, mail, 'missing@example.test', 'https://loja.example.test', 'Loja');
+  assert.equal(outbox.length, 0);
+  await sendReset(d1, mail, email, 'https://loja.example.test', 'Loja');
   assert.equal(outbox.length, 1);
   assert.equal(outbox[0].to, email);
-  const code = outbox[0].text.match(/[0-9A-F]{4}(?:-[0-9A-F]{4}){7}/)[0];
+  assert.ok(!/[0-9A-F]{4}-[0-9A-F]{4}/.test(outbox[0].text), 'sem código de recuperação');
+  const link = new URL(outbox[0].text.match(/https:\/\/\S+/)[0]);
+  assert.equal(link.origin + link.pathname, 'https://loja.example.test/conta/');
+  assert.equal(link.searchParams.get('aba'), 'redefinir');
+  const reset = link.searchParams.get('t');
   const row = () => db.prepare("SELECT * FROM customers WHERE id='a'").get();
-  assert.equal(row().reset_hash, codeHash(code));
+  assert.equal(row().reset_hash, digest(reset), 'o banco guarda só o hash do link');
   assert.ok(row().reset_expires > now() && row().reset_expires <= now() + 900);
-  const password = randomCode();
-  const fields = { email, code, password, confirm: password };
-  const next = await recover(d1, form(fields));
+  assert.equal(await resetOwner(d1, reset), email);
+  const password = 'nova senha bem longa';
+  await resetPassword(d1, reset, form({ password, confirm: password }));
   assert.equal(await customer(d1, cookies, url), null);
   assert.equal(row().reset_hash, null);
-  assert.equal(row().recovery_hash, codeHash(next));
   assert.ok(verify(password, row().password_hash));
-  for (const stale of [backup, code])
-    await assert.rejects(recover(d1, form({ ...fields, code: stale })), AccountError);
+  await assert.rejects(resetPassword(d1, reset, form({ password, confirm: password })), AccountError);
+  assert.equal(await resetOwner(d1, reset), null);
 });
 
-test('Código temporário expirado falha e o de reserva continua válido até o uso', async (t) => {
+test('Falha no envio desfaz o link, e link vencido não funciona', async (t) => {
   const { db, d1 } = fixture(t);
-  const backup = randomCode(),
-    code = randomCode(),
-    password = randomCode();
-  db.prepare("UPDATE customers SET recovery_hash=?,reset_hash=?,reset_expires=? WHERE id='a'").run(
-    codeHash(backup),
-    codeHash(code),
-    now() - 1,
-  );
-  const data = form({ email: 'ana@example.test', code, password, confirm: password });
-  await assert.rejects(recover(d1, data), AccountError);
-  data.set('code', backup.toLowerCase().replaceAll('-', ''));
-  await recover(d1, data);
-  await assert.rejects(recover(d1, data), AccountError);
+  const failing = { from: 'x', send: async () => { throw new Error('fora do ar'); } };
+  await sendReset(d1, failing, 'ana@example.test', 'https://loja.example.test', 'Loja');
+  assert.equal(db.prepare("SELECT reset_hash FROM customers WHERE id='a'").get().reset_hash, null);
+  const made = await adminResetLink(d1, 'a', 'https://loja.example.test');
+  const reset = new URL(made.link).searchParams.get('t');
+  db.prepare("UPDATE customers SET reset_expires=? WHERE id='a'").run(now() - 1);
+  const password = 'nova senha bem longa';
+  await assert.rejects(resetPassword(d1, reset, form({ password, confirm: password })), AccountError);
+});
+
+test('A loja gera pelo painel um link de 24 h para o cliente que esqueceu a senha', async (t) => {
+  const { db, d1 } = fixture(t);
+  assert.equal(await adminResetLink(d1, 'inexistente', 'https://loja.example.test'), null);
+  const made = await adminResetLink(d1, 'b', 'https://loja.example.test');
+  assert.equal(made.email, 'bia@example.test');
+  const expires = db.prepare("SELECT reset_expires FROM customers WHERE id='b'").get().reset_expires;
+  assert.ok(expires > now() + 23 * 3600 && expires <= now() + 24 * 3600);
+  const password = 'outra senha bem longa';
+  await resetPassword(d1, new URL(made.link).searchParams.get('t'), form({ password, confirm: password }));
+  assert.ok(verify(password, db.prepare("SELECT password_hash FROM customers WHERE id='b'").get().password_hash));
+});
+
+test('Troca de senha logada não gera código e invalida link pendente', async (t) => {
+  const { db, d1 } = fixture(t);
+  db.prepare("UPDATE customers SET password_hash=? WHERE id='a'").run(hashPassword('senha atual longa'));
+  const made = await adminResetLink(d1, 'a', 'https://loja.example.test');
+  const result = await changePassword(d1, 'a', form({ current: 'senha atual longa', password: 'senha nova longa', confirm: 'senha nova longa' }));
+  assert.equal(result, undefined);
+  assert.equal(db.prepare("SELECT reset_hash FROM customers WHERE id='a'").get().reset_hash, null);
+  await assert.rejects(resetPassword(d1, new URL(made.link).searchParams.get('t'), form({ password: 'x'.repeat(12), confirm: 'x'.repeat(12) })), AccountError);
 });
 
 test('Sacola soma itens de visitante e limita ao saldo disponível', () => {
