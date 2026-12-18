@@ -1,6 +1,54 @@
-# Bendito Seja
+# Loja base
 
-Loja em Astro e TypeScript com painel independente para uma conta administrativa. A vitrine exibe os produtos ativos e a sacola confere a disponibilidade no D1. O checkout usa InfinitePay e Melhor Envio quando as integrações estão configuradas.
+Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers com D1 (banco) e R2 (fotos). Cada cliente ganha uma cópia própria deste repositório, com banco, fotos e segredos separados. O que muda de uma loja para outra fica em poucos arquivos, e as melhorias feitas aqui podem ser levadas para todas as lojas.
+
+## O que muda de uma loja para outra
+
+| Arquivo | O que guarda |
+| --- | --- |
+| `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `personalization`) |
+| `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
+| `public/brand/` | Logo e banner padrão, usados até a lojista enviar os seus pelo painel |
+| `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
+
+Nome, frase, logo, banners, contatos e redes sociais também podem ser trocados depois no painel, em **Configurações**.
+
+## Criar uma loja nova
+
+1. Crie um repositório novo para a cliente a partir deste (botão **Use this template** no GitHub, ou clone e mude o `origin`).
+2. Instale as dependências com `npm ci`.
+3. Rode o assistente. Sem `--criar`, ele só ajusta os arquivos. Com `--criar`, também cria o banco e o bucket na conta Cloudflare logada no Wrangler e aplica as migrações:
+
+   ```sh
+   npm run nova-loja -- --nome "Joias da Ana" --slug joiasdaana --dominio joiasdaana.com.br \
+     --email contato@joiasdaana.com.br --conta seu-usuario-workers --criar
+   ```
+
+4. Ajuste o visual em `src/styles/theme.css` e, se quiser, o logo e o banner em `public/brand/`.
+5. Publique com `npm run deploy` e cadastre os segredos que o assistente listar (`INTEGRATION_ENCRYPTION_KEY` e `ADMIN_VERIFIER`).
+6. Entre em `/admin/`. A **Visão geral** mostra um checklist de lançamento com o que ainda falta: marca, contato, produtos, pagamento, frete e domínio.
+
+## Levar as melhorias do template para uma loja
+
+Dentro do repositório da cliente:
+
+```sh
+npm run atualizar -- https://github.com/SEU-USUARIO/loja-base   # só na primeira vez
+npm run atualizar                                               # nas próximas
+npm run verify
+npx wrangler d1 migrations apply DB --remote                    # se o comando avisar de migrações novas
+npm run deploy
+```
+
+Como a identidade da loja fica nos arquivos da tabela acima, conflitos costumam aparecer só neles. Mantenha os dados da cliente e as novidades do template.
+
+## Recursos do painel
+
+- **Fotos otimizadas automaticamente.** O navegador reduz cada foto para até 1800 px, converte para WebP e gera uma miniatura de até 800 px antes de enviar. Uma foto de 10 MB do celular costuma virar algumas centenas de KB. A vitrine usa a miniatura nas listas e a foto completa só quando precisa. As fotos são entregues com ETag: o navegador reaproveita a cópia e a loja continua conferindo a publicação a cada visita. Fotos enviadas antes dessa mudança continuam funcionando, sem miniatura.
+- **Envio de várias fotos.** A Mídia aceita até 12 imagens por vez. Os quadros de fotos do produto e da biblioteca aceitam arrastar e soltar, e os envios mostram uma barra de progresso.
+- **Duplicar produto.** No editor, **Duplicar este produto** abre uma cópia em rascunho com fotos, preços, categoria, tags, cores, tamanhos e personalização. SKU e estoque ficam em branco, porque o SKU é único na loja. O vídeo não é copiado.
+- **Personalização.** Cada produto pode pedir um texto à cliente, como o nome para gravar, com limite de caracteres e opção de ser obrigatório. O texto aparece na sacola, no resumo do checkout, em **Pedidos** e no histórico da conta. Duas unidades da mesma peça com textos diferentes viram linhas separadas e dividem o mesmo saldo. Produtos com personalização obrigatória saem da compra rápida da vitrine. Para desligar a função na loja inteira, use `"personalization": false` em `loja.config.json`.
+- **Checklist de lançamento** na Visão geral, com link para cada tela.
 
 ## Desenvolvimento local
 
@@ -34,7 +82,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 
 ## Operação
 
-- **Biblioteca** recebe JPG, PNG e WebP de até 5 MB por arquivo. A verificação confere assinatura e tipo declarado. Somente as fotos associadas a produtos ativos têm uma URL pública. O bucket continua privado.
+- **Biblioteca** recebe JPG, PNG e WebP. O painel otimiza as fotos antes do envio; o servidor ainda recusa arquivos acima de 5 MB, o que só acontece sem JavaScript. A verificação confere assinatura e tipo declarado. Somente as fotos associadas a produtos ativos têm uma URL pública. O bucket continua privado.
 - **Produtos** permite criar e editar nome, preço, descrição, foto de capa, até oito fotos adicionais, situação e variações. O SKU é único em toda a loja. Cada produto aceita até 50 variações. Ativo publica imediatamente, inclusive se o produto estiver esgotado. Use Rascunho ou Arquivado para ocultar a peça, mantendo seu histórico.
 - **Estoque** registra entradas e saídas por SKU com motivo e exibe as 12 movimentações mais recentes. O saldo inicial é informado ao criar a variação. Produtos arquivados ficam fora dos saldos e alertas da visão geral.
 - **Configurações** altera nome, frase, Instagram e limite do alerta por variação. O limite inicial é de 3 unidades.
@@ -42,7 +90,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 
 ## Vitrine e sacola
 
-O banner em `public/brand/campanha.webp` é ilustrativo, gerado a partir da referência da camiseta do anjo da guarda. Antes do lançamento, valide a estampa com a marca ou substitua o arquivo por uma foto aprovada. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
+O banner em `public/brand/banner.svg` é um marcador neutro. Envie o banner da cliente em **Configurações** ou substitua o arquivo. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
 
 Para abastecer a vitrine, envie as fotos em Biblioteca, selecione a capa e as fotos adicionais no produto e confira os saldos por SKU. Salve como Ativo. Os filtros de estoque exigem que a cor e o tamanho estejam disponíveis juntos na mesma variação.
 
@@ -75,14 +123,14 @@ Confira também no navegador se uma variação com saldo 2 recusa a saída de 3 
 
 ## Configuração para publicação futura
 
-O projeto não provisiona recursos remotos durante os testes. O Worker previsto é `benditoseja`, o D1 é `benditoseja-db` (DB) e o R2 é `benditoseja-storage` (MEDIA). As sessões do painel e dos clientes são armazenadas no D1. A sessão administrativa tem validade de oito horas.
+O projeto não provisiona recursos remotos durante os testes. Os nomes do Worker, do D1 (DB) e do R2 (MEDIA) ficam em `wrangler.jsonc` e são preenchidos por `npm run nova-loja`. As sessões do painel e dos clientes são armazenadas no D1. A sessão administrativa tem validade de oito horas.
 
 1. Confirme a conta Cloudflare, associe os recursos e o ID correto do D1 e aplique as migrações ao banco de destino antes de servir a página.
 2. Gere credenciais exclusivas para produção em um terminal privado com `npm run admin:key -- email-do-administrador`, trocando o argumento pelo e-mail real e omitindo a opção local.
 3. Cadastre apenas o verificador como segredo ADMIN_VERIFIER no Worker correto. Entregue a chave de acesso ao responsável por canal seguro. Não registre valores no GitHub, em logs ou em variáveis públicas.
 4. Verifique o acesso por HTTPS, a saída da conta, o bloqueio sem credencial e as imagens no bucket de destino. A troca do verificador invalida as sessões vinculadas à chave anterior.
 
-O login administrativo aceita até oito tentativas por endereço IP em uma janela de dez minutos. Para reutilizar o projeto, substitua os recursos, a identidade em `src/config/store.ts` e os arquivos da marca em `public/brand/`. Não copie dados, credenciais ou imagens do cliente.
+O login administrativo aceita até oito tentativas por endereço IP em uma janela de dez minutos. Não copie dados, credenciais ou imagens de uma cliente para outra.
 
 ## Checkout e pedidos
 
@@ -101,7 +149,7 @@ Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes lo
 | `SHIPPING_ORIGIN`, `SHIPPING_CONTACT` | CEP de origem com oito dígitos e e-mail de contato da integração |
 | `SHIPPING_PACKAGE` | JSON com `width`, `height`, `length` em centímetros e `weight` em quilogramas para a embalagem de uma unidade |
 
-Em **Configurações → Frete**, informe o CEP de expedição e os dados de uma unidade embalada. Os valores iniciais são 71720-575, 300 g e 10 × 10 × 5 cm. As variáveis antigas de origem e embalagem funcionam como valores iniciais, se já estiverem configuradas. Ao salvar no painel, os dados do D1 passam a valer para as próximas cotações.
+Em **Configurações → Frete**, informe o CEP de expedição e os dados de uma unidade embalada. Os valores iniciais são de exemplo (300 g e 10 × 10 × 5 cm); salve o CEP real da loja antes de abrir. As variáveis antigas de origem e embalagem funcionam como valores iniciais, se já estiverem configuradas. Ao salvar no painel, os dados do D1 passam a valer para as próximas cotações.
 
 A cotação envia a quantidade por linha e as medidas de uma unidade embalada. Confirme no sandbox como os serviços cotam compras com múltiplas unidades antes de habilitar a operação. O link envia a URL do webhook à InfinitePay na criação. A loja consulta `/payment_check` e confere a referência do pedido e o valor original, em centavos. A InfinitePay pode cobrar do comprador uma diferença de parcelamento. O retorno do comprador abre o pedido e também pode confirmar a transação. Estornos são operados na plataforma de pagamento. Pedidos antigos que já tentaram criar links no Mercado Pago mantêm esse provedor e usam `PAYMENT_TOKEN` e `PAYMENT_WEBHOOK_SECRET` se estiverem configurados.
 

@@ -15,7 +15,10 @@
     "check": "npm run types && astro check",
     "test": "node --test tests/*.test.mjs",
     "verify": "npm test && npm run check && npm run build",
-    "admin:key": "node scripts/admin-key.mjs"
+    "admin:key": "node scripts/admin-key.mjs",
+    "deploy": "npm run verify && wrangler deploy",
+    "nova-loja": "node scripts/nova-loja.mjs",
+    "atualizar": "node scripts/atualizar.mjs"
   },
   "dependencies": {
     "astro": "7.5.0",
