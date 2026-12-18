@@ -1,0 +1,40 @@
+---
+import type { LaunchItem } from '../../modules/admin/launch';
+interface Props { items: LaunchItem[]; ready: boolean; done: number; total: number }
+const { items, ready, done, total } = Astro.props;
+---
+
+<details class="panel launch" open={!ready}>
+  <summary>
+    <strong>{ready ? 'Loja pronta para abrir' : 'Checklist de lançamento'}</strong>
+    <span class="muted">{done} de {total} itens essenciais</span>
+  </summary>
+  <progress max={total} value={done} aria-label="Itens essenciais concluídos"></progress>
+  <ul>
+    {items.map(item => (
+      <li class:list={[{ done: item.done }]}>
+        <span class="check" aria-hidden="true">{item.done ? '✓' : ''}</span>
+        <div>
+          <a href={item.href}>{item.label}</a>
+          {item.optional && <small class="muted"> · recomendado</small>}
+          {!item.done && <p class="muted">{item.hint}</p>}
+        </div>
+        <span class="sr-only">{item.done ? 'Concluído' : 'Pendente'}</span>
+      </li>
+    ))}
+  </ul>
+</details>
+
+<style>
+  .launch summary { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; justify-content: space-between; cursor: pointer; }
+  .launch progress { width: 100%; height: .5rem; margin-block: 1rem .5rem; accent-color: var(--ink); }
+  .launch ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+  .launch li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .75rem; align-items: start; }
+  .launch li p { margin: .15rem 0 0; font-size: 13px; }
+  .launch li a { font-weight: 600; }
+  .launch li small { display: inline; }
+  .launch li.done a { font-weight: 400; color: inherit; }
+  .check { width: 1.5rem; height: 1.5rem; border: 2px solid currentColor; border-radius: 50%; display: grid; place-items: center; font-size: 13px; opacity: .45; }
+  .done .check { opacity: 1; background: var(--ink); border-color: var(--ink); color: #fff; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

@@ -252,3 +252,28 @@ test('envia várias imagens para a biblioteca de uma vez e desfaz tudo se o banc
   for (let i = 0; i <= maxLibraryUploads; i++) many.append('image', new File([png], i + '.png', { type: 'image/png' }));
   await assert.rejects(upload({ MEDIA: memoryBucket(), DB: db }, many), /até 12 imagens/);
 });
+
+test('duplicar produto gera rascunho com as fotos e sem SKU nem estoque', async () => {
+  const { duplicateForm } = await import('../src/modules/admin/duplicate.ts');
+  const { readDraft } = await import('../src/modules/catalog/input.ts');
+  const product = {
+    id: 'p', name: 'Anel Solitário', description: 'Prata 925', seo_title: 'x', seo_description: 'y', status: 'published',
+    price_cents: 8990, compare_at_cents: 12990, category_id: 'c', video_id: 'v', revision: 4, collection_position: 3,
+    shopee_url: null, cover_id: 'capa', units: 9, variants: 2,
+  };
+  const variants = [{ color: 'Prata', size: '14', sku: 'AN-14', stock: 4 }, { color: 'Ouro', size: '16', sku: 'AN-16', stock: 5 }];
+  const form = duplicateForm(product, variants, ['frente', 'capa'], ['t1']);
+  assert.equal(form.get('name'), 'Cópia de Anel Solitário');
+  assert.equal(form.get('status'), 'draft');
+  assert.equal(form.get('price'), '129,90');
+  assert.equal(form.get('promotion_price'), '89,90');
+  assert.equal(form.get('cover'), 'capa');
+  assert.deepEqual(form.getAll('gallery'), ['capa', 'frente']);
+  assert.deepEqual(form.getAll('sku'), ['', '']);
+  assert.deepEqual(form.getAll('stock'), ['0', '0']);
+  assert.deepEqual(form.getAll('color'), ['Prata', 'Ouro']);
+  assert.deepEqual(form.getAll('tag'), ['t1']);
+  assert.equal(form.get('revision'), '0');
+  form.set('sku', 'AN-14-B');
+  assert.ok(readDraft);
+});

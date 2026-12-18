@@ -31,6 +31,10 @@ import { CatalogError } from '../../modules/catalog/input';
 import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
 import { acceptsRequest, allowed, configured, matches, session } from '../../modules/admin/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
+import { duplicateForm } from '../../modules/admin/duplicate';
+import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
+import { launchChecklist } from '../../modules/admin/launch';
+import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import { upload, library, maxBytes, maxThumbBytes, maxLibraryUploads, deleteImage } from '../../modules/admin/media';
 import { settings, saveSettings, socialChannels, value } from '../../modules/admin/settings';
 import '../../styles/admin.css';
@@ -80,6 +84,8 @@ const storefrontSection = view === 'edit' ? 'products' : storefrontSections.find
 if (!Object.hasOwn(sections, view) && !['edit', 'login', 'logout'].includes(view))
   return new Response(null, { status: 404 });
 const id = url.searchParams.get('id') || undefined;
+const duplicateId = view === 'edit' && !id ? url.searchParams.get('duplicar') || undefined : undefined;
+const sourceId = id ?? duplicateId;
 const access = session(env.DB, cookies, url, verifiers);
 const logged = await access.active();
 const login = '/admin/?view=login';
@@ -186,30 +192,36 @@ const title =
     : view === 'edit'
       ? id
         ? 'Editar produto'
-        : 'Novo produto'
+        : duplicateId ? 'Duplicar produto' : 'Novo produto'
       : addingLead ? 'Adicionar lead' : storefrontSection ? 'Vitrine' : inLogistics ? 'Logística' : inFinance ? 'Financeiro' : sections[view as Section];
 const [products, variants, media, movements, gallery, terms, productTags, sortableItems] = await Promise.all([
   !ordering && ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
-  (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && id)
-    ? inventory(env.DB, view === 'edit' ? id : undefined, view === 'products')
+  (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
+    ? inventory(env.DB, view === 'edit' ? sourceId : undefined, view === 'products')
     : [],
   !ordering && ['media', 'edit', 'highlights', 'settings'].includes(view) ? library(env.DB) : [],
   view === 'stock' ? history(env.DB) : [],
-  view === 'edit' && id
+  view === 'edit' && sourceId
     ? env.DB.prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
-        .bind(id)
+        .bind(sourceId)
         .all<{ media_id: string }>()
         .then((r) => r.results.map((x) => x.media_id))
     : [],
   !ordering && ['products', 'edit', 'taxonomy'].includes(view) ? taxonomy(env.DB) : { categories: [], tags: [] },
-  view === 'edit' && id
-    ? env.DB.prepare('SELECT tag_id FROM product_tags WHERE product_id=?').bind(id).all<{tag_id:string}>()
+  view === 'edit' && sourceId
+    ? env.DB.prepare('SELECT tag_id FROM product_tags WHERE product_id=?').bind(sourceId).all<{tag_id:string}>()
         .then(r => r.results.map(tag => tag.tag_id))
     : [],
   ordering && orderGroup ? orderItems(env.DB, orderGroup, orderParent) : [],
 ]);
+const launch = view === 'home' && !ordering
+  ? await launchChecklist(env.DB, env as Env & ShippingConfig & PaymentConfig, officialStoreUrl(url)?.origin ?? url.origin)
+  : null;
 const product = products.find((p) => p.id === id);
 if (view === 'edit' && id && !product) return new Response('Produto não encontrado.', { status: 404 });
+const duplicateSource = duplicateId ? products.find((p) => p.id === duplicateId) : undefined;
+if (duplicateId && !duplicateSource) return new Response('Produto não encontrado.', { status: 404 });
+const editorForm = form ?? (duplicateSource ? duplicateForm(duplicateSource, variants, gallery, productTags) : undefined);
 const alerts = variants.filter((v) => v.stock <= config.low_stock);
 const metrics = [
   {
@@ -364,6 +376,7 @@ const notices: Record<string, string> = {
           )}
           {view === 'home' && (
             <>
+              {launch && <LaunchChecklist {...launch} />}
               <div class="metrics">
                 {metrics.map((m) => (
                   <div>
@@ -393,8 +406,16 @@ const notices: Record<string, string> = {
           {view === 'customers' && <Customers addingLead={addingLead} form={form} />}
           {view === 'edit' && (
             <>
-              <Editor gallery={gallery} product={product} variants={variants} media={media} form={form}
+              <Editor gallery={gallery} product={product} variants={product ? variants : []} media={media} form={editorForm}
                 categories={terms.categories} tags={terms.tags} productTags={productTags} />
+              {duplicateSource && (
+                <p class="muted">Cópia de {duplicateSource.name}. Preencha os SKUs e o estoque de cada variação e salve. O vídeo não é copiado.</p>
+              )}
+              {product && (
+                <a class="button secondary duplicate" href={'/admin/?view=edit&duplicar=' + encodeURIComponent(product.id)}>
+                  <Icon name="plus" size={17} /> Duplicar este produto
+                </a>
+              )}
               {product && (
                 <details class="panel">
                   <summary>Excluir produto</summary>

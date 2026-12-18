@@ -573,3 +573,4 @@ figure img {
 .upload-status:empty { display: none; }
 .upload-progress { display: grid; gap: .35rem; }
 .upload-progress progress { width: 100%; height: .6rem; accent-color: var(--ink); }
+.duplicate { align-self: flex-start; }
