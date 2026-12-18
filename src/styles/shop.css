@@ -1,18 +1,20 @@
 :root {
   --mast-height: 92px;
-  --black: #100f0d;
-  --cream: #faf1e3;
-  --border: #dedad3;
-  --tan: #eee8de;
-  --muted: #635e56;
-  --serif: Georgia, 'Times New Roman', serif;
+  /* Apelidos antigos: as cores reais ficam em theme.css. */
+  --black: var(--color-text);
+  --cream: var(--color-cream);
+  --border: var(--color-border);
+  --tan: var(--color-soft);
+  --muted: var(--color-text-muted);
+  --serif: var(--font-display);
 }
 body:has(.mast) { --focus-outline-color: currentColor; }
 body {
   color: var(--black);
   font-size: 15px;
   line-height: 1.5;
-  background: #fbfaf7;
+  background: var(--color-bg);
+  font-family: var(--font-body);
 }
 main {
   min-height: calc(100svh - 240px);
@@ -51,7 +53,7 @@ img {
 button,
 input,
 select {
-  border-radius: 0;
+  border-radius: var(--radius-control);
   font: inherit;
   color: inherit;
 }
@@ -67,7 +69,7 @@ button {
   left: 8px;
   top: -150px;
   z-index: 8;
-  background: white;
+  background: var(--color-surface);
   padding: 1rem;
 }
 .skip:focus {
@@ -106,7 +108,7 @@ nav,
 }
 .mast,
 footer {
-  background: #070707;
+  background: var(--color-dark);
   color: var(--cream);
 }
 .mast {
@@ -155,7 +157,7 @@ nav {
   gap: 9px;
 }
 .count {
-  border: 1px solid #ffebce66;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
   padding: 0 6px;
   min-width: 22px;
   line-height: 20px;
@@ -175,16 +177,17 @@ nav {
   justify-content: center;
   gap: 14px;
   min-height: 51px;
-  border: 1px solid var(--black);
-  background: var(--black);
-  color: white;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 14px;
   font-weight: 500;
   padding: 13px 23px;
   transition: background 0.18s;
 }
 .cta:not(:disabled):hover {
-  background: #3e3328;
+  background: var(--color-primary-hover);
 }
 .cta.light {
   background: var(--cream);
@@ -192,7 +195,7 @@ nav {
   border-color: var(--cream);
 }
 .cta.light:hover {
-  background: #fff;
+  background: var(--color-surface);
 }
 .collection {
   padding: clamp(42px, 4.4vw, 86px) 0 84px;
@@ -221,7 +224,7 @@ nav {
   width: 100%;
   min-width: 0;
   padding: 10px;
-  border: 1px solid #bcb6ae;
+  border: 1px solid var(--color-border-strong);
   background: transparent;
   min-height: 50px;
   margin-top: 5px;
@@ -293,8 +296,9 @@ nav {
 .product-art {
   display: grid;
   place-items: center;
-  background: #f0ede7;
-  color: #9b8f7e;
+  border-radius: var(--radius-card);
+  background: var(--color-soft-2);
+  color: var(--color-text-muted);
   position: relative;
   overflow: hidden;
   aspect-ratio: 4/5;
@@ -336,8 +340,8 @@ nav {
   position: absolute;
   left: 12px;
   top: 12px;
-  background: #fcf8f1;
-  color: #29231c;
+  background: var(--color-highlight);
+  color: var(--color-on-highlight);
   font-size: 12px;
   padding: 5px 12px;
 }
@@ -358,7 +362,7 @@ nav {
   justify-items: center;
   gap: 20px;
   text-align: center;
-  background: #f2eee7;
+  background: var(--color-soft-2);
   margin: 28px 0;
 }
 .empty h3,
@@ -387,10 +391,10 @@ dialog {
   padding: 26px 30px;
   border: none;
   color: var(--black);
-  background: #fbfaf7;
+  background: var(--color-bg);
 }
 dialog::backdrop {
-  background: #100c09a8;
+  background: var(--color-overlay);
 }
 body:has(dialog[open]) {
   overflow: hidden;
@@ -404,8 +408,8 @@ dialog strong {
   height: 100dvh;
   max-height: 100dvh;
   padding: 0 16px 22px;
-  background: #0b0b0a;
-  color: #cfc9c1;
+  background: var(--color-dark);
+  color: var(--color-on-dark);
 }
 .drawer[open] {
   display: flex;
@@ -417,7 +421,7 @@ dialog strong {
   place-items: center;
   flex: none;
   margin-bottom: 16px;
-  border-bottom: 1px solid #ffffff20;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-on-dark-strong) 13%, transparent);
 }
 .drawer-brand img {
   display: block;
@@ -451,8 +455,8 @@ dialog strong {
 }
 .drawer nav .drawer-subcategory { margin-inline-start: 20px; }
 .drawer nav a:hover {
-  color: #fff;
-  background: #27241f;
+  color: var(--color-surface);
+  background: var(--color-dark-2);
 }
 .drawer svg { flex: none; }
 .drawer-bottom { flex: none; }
@@ -496,7 +500,7 @@ dialog strong {
   right: 18px;
   bottom: 18px;
   padding: 11px;
-  background: white;
+  background: var(--color-surface);
   color: var(--black);
   border-radius: 50%;
 }
@@ -535,7 +539,7 @@ dialog strong {
   position: absolute;
   right: 8px;
   top: 8px;
-  background: #fff;
+  background: var(--color-surface);
 }
 .buy {
   padding: 20px 0;
@@ -591,13 +595,14 @@ legend {
   padding: 9px 15px;
   min-width: 47px;
   min-height: 44px;
-  border: 1px solid #cdc8bf;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
   overflow-wrap: anywhere;
 }
 .choices input:checked + span {
-  color: var(--cream);
-  background: var(--black);
-  border-color: var(--black);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 .choices input:disabled {
   cursor: not-allowed;
@@ -630,7 +635,7 @@ legend {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid #b7b2a8;
+  border: 1px solid var(--color-border-strong);
   height: 51px;
 }
 .quantity input,
@@ -688,14 +693,14 @@ legend {
   min-width: 27px;
 }
 .summary {
-  background: #f0ece4;
+  background: var(--color-soft-2);
   padding: 29px;
   display: grid;
   gap: 21px;
 }
 .summary h2 {
   padding-bottom: 21px;
-  border-bottom: 1px solid #d7d1c7;
+  border-bottom: 1px solid var(--color-border);
 }
 .summary > p {
   line-height: 1.55;
@@ -866,7 +871,7 @@ legend {
   flex: none;
   width: 44px;
   height: 44px;
-  border: 1px solid #faf1e35c;
+  border: 1px solid color-mix(in srgb, var(--color-cream) 36%, transparent);
   border-radius: 50%;
 }
 .contact-button:hover,

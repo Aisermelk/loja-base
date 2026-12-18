@@ -1,0 +1,54 @@
+/*
+  Tema da vitrine. Para vestir uma loja nova, altere apenas este arquivo
+  (e o logo/banner no painel). Todas as cores da loja, da sacola e da conta
+  da cliente vêm destas variáveis.
+*/
+:root {
+  /* Fontes */
+  --font-body: Arial, Helvetica, sans-serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+
+  /* Fundo e superfícies */
+  --color-bg: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-soft: #eee8de;
+  --color-soft-2: #f2eee7;
+  --color-highlight: #fcf8f1;
+  --color-on-highlight: #29231c;
+
+  /* Texto */
+  --color-text: #100f0d;
+  --color-text-muted: #635e56;
+  --color-accent-text: #765c37;
+
+  /* Bordas */
+  --color-border: #dedad3;
+  --color-border-strong: #bcb6ae;
+
+  /* Botões principais */
+  --color-primary: #100f0d;
+  --color-primary-hover: #3e3328;
+  --color-on-primary: #ffffff;
+
+  /* Áreas escuras: rodapé, banner, menus */
+  --color-dark: #0b0b0a;
+  --color-dark-2: #27241f;
+  --color-on-dark: #cfc9c1;
+  --color-on-dark-strong: #ffffff;
+  --color-cream: #faf1e3;
+  --color-accent: #efddbd;
+  --color-overlay: rgb(16 12 9 / 66%);
+
+  /* Destaque do foco do teclado */
+  --color-focus: #ad8342;
+
+  /* Mensagens */
+  --color-success: #264b36;
+  --color-success-bg: #edf3e9;
+  --color-error: #802d20;
+  --color-error-bg: #fcf0ec;
+
+  /* Formas */
+  --radius-control: 0px;
+  --radius-card: 0px;
+}

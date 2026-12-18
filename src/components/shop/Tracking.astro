@@ -90,7 +90,7 @@ const { pixel, tag, analytics } = Astro.props;
 </script>
 <style>
   .tracking-settings { display: block; margin: 0 auto 18px; border: 0; background: none; text-decoration: underline; }
-  .tracking-banner { position: fixed; z-index: 4; bottom: 12px; left: 12px; max-width: min(29rem, calc(100vw - 24px)); padding: 16px; background: #fff; color: #221f1b; border: 1px solid #cfc6b6; border-radius: 10px; box-shadow: 0 6px 30px #0003; }
+  .tracking-banner { position: fixed; z-index: 4; bottom: 12px; left: 12px; max-width: min(29rem, calc(100vw - 24px)); padding: 16px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: 10px; box-shadow: 0 6px 30px #0003; }
   .tracking-banner div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   [hidden] { display: none; }
 </style>

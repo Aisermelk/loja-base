@@ -37,7 +37,7 @@ const lastSpace = slogan.lastIndexOf(' ');
 )}
 
 <style>
-  .campaign-link { display: grid; place-items: center; background: #070707; }
+  .campaign-link { display: grid; place-items: center; background: var(--color-dark); }
   .campaign-link picture, .campaign-link img { display: block; width: 100%; height: auto; }
   .campaign-link:focus-visible { color: var(--cream); outline-offset: -4px; }
   .store-banner {
@@ -47,7 +47,7 @@ const lastSpace = slogan.lastIndexOf(' ');
     isolation: isolate;
     min-height: clamp(300px, 29vw, 410px);
     padding-block: 24px;
-    background: #100f0d;
+    background: var(--color-dark);
     color: var(--cream);
   }
   .store-banner img,
@@ -64,7 +64,7 @@ const lastSpace = slogan.lastIndexOf(' ');
     background: linear-gradient(90deg, rgb(7 7 7 / .84), rgb(7 7 7 / .5) 40%, transparent 72%);
   }
   h1 { max-width: 12ch; font-size: clamp(38px, 6vw, 86px); line-height: 1.04; overflow-wrap: anywhere; }
-  em { color: #efddbd; }
+  em { color: var(--color-accent); }
   @media (max-width: 760px) {
     .store-banner { min-height: clamp(196px, 65vw, 290px); align-items: end; }
     .store-banner img { object-position: 83% center; }

@@ -33,9 +33,9 @@ const { seo } = Astro.props;
 <style is:global>
   * { box-sizing: border-box; }
   body, h1, h2, p { margin: 0; }
-  body { font-family: Arial, sans-serif; color: #221f1b; background: #faf9f6; }
+  body { font-family: var(--font-body, Arial, sans-serif); color: var(--color-text, #221f1b); background: var(--color-bg, #faf9f6); }
   button, input, select { font: inherit; }
   button { cursor: pointer; }
   a { color: inherit; }
-  :focus-visible { outline: 3px solid var(--focus-outline-color, #ad8342); outline-offset: 4px; }
+  :focus-visible { outline: 3px solid var(--focus-outline-color, var(--color-focus, #ad8342)); outline-offset: 4px; }
 </style>

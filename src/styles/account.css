@@ -13,7 +13,7 @@
   font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #765c37;
+  color: var(--color-accent-text);
 }
 .auth-box {
   width: min(100%, 490px);
@@ -21,7 +21,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 22px;
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--border);
   padding: clamp(22px, 4vw, 50px);
 }
@@ -57,13 +57,13 @@
   margin-top: 7px;
   padding: 13px 12px;
   min-height: 49px;
-  background: #fff;
-  border: 1px solid #cfc9bf;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
   font-size: 16px;
 }
 .account-form input:read-only {
-  background: #f2efe9;
-  color: #59544e;
+  background: var(--color-soft-2);
+  color: var(--color-text-muted);
 }
 .account small {
   display: block;
@@ -77,13 +77,13 @@
 }
 .account .note {
   padding: 12px 16px;
-  color: #264b36;
-  background: #edf3e9;
+  color: var(--color-success);
+  background: var(--color-success-bg);
   font-size: 14px;
 }
 .account .problem {
-  color: #802d20;
-  background: #fcf0ec;
+  color: var(--color-error);
+  background: var(--color-error-bg);
 }
 .account .cta {
   width: 100%;
@@ -129,7 +129,7 @@
   min-height: 48px;
 }
 .account aside nav a[aria-current] {
-  background: #1c1a16;
+  background: var(--color-dark);
   color: var(--cream);
 }
 .account aside nav a:not([aria-current]):hover,
@@ -163,7 +163,7 @@
 }
 .address-card,
 .order {
-  background: white;
+  background: var(--color-surface);
   padding: 22px;
   border: 1px solid var(--border);
 }
@@ -185,7 +185,7 @@
   flex-wrap: wrap;
 }
 .address-actions .delete {
-  color: #923918;
+  color: var(--color-error);
 }
 .order summary {
   cursor: pointer;
