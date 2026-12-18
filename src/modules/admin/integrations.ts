@@ -132,3 +132,9 @@ export async function saveCarrierAccount(env: Env & IntegrationEnv, form: FormDa
   if (token) changes.push(save(env.DB, 'shipping_token', await encryptSetting(env, 'shipping_token', token)));
   await env.DB.batch(changes);
 }
+
+/** Disconnects an account: removes only the stored key; rules and history stay. */
+export async function removeIntegrationKey(db: D1Database, name: 'infinitepay' | 'carrier') {
+  const keys = name === 'infinitepay' ? ['infinitepay_key'] : ['shipping_token'];
+  await db.prepare('DELETE FROM integration_settings WHERE name IN (SELECT value FROM json_each(?))').bind(JSON.stringify(keys)).run();
+}

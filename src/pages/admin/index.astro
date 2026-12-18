@@ -17,7 +17,7 @@ import { saveOptimization } from '../../modules/shop/optimization';
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
-import { saveCarrierAccount, saveCheckout, saveDelivery } from '../../modules/admin/integrations';
+import { removeIntegrationKey, saveCarrierAccount, saveCheckout, saveDelivery } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder } from '../../modules/catalog/order';
 import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
@@ -195,9 +195,10 @@ if (request.method === 'POST') {
         }
         else if (view === 'integrations') {
           const action = String(form.get('action') ?? '');
-          if (action === 'mail_remove') {
-            await removeMailKey(env.DB);
-            return Astro.redirect('/admin/?view=integrations&saved=removed', 303);
+          if (action === 'mail_remove' || action === 'infinitepay_remove' || action === 'carrier_remove') {
+            if (action === 'mail_remove') await removeMailKey(env.DB);
+            else await removeIntegrationKey(env.DB, action === 'infinitepay_remove' ? 'infinitepay' : 'carrier');
+            return Astro.redirect('/admin/?view=integrations&saved=' + action.replace('_remove', '-off'), 303);
           }
           if (action === 'infinitepay') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
           else if (action === 'carrier_account') await saveCarrierAccount(env, form);
@@ -330,7 +331,9 @@ const notices: Record<string, string> = {
   optimization: 'Otimização atualizada.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
   integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
-    : url.searchParams.get('saved') === 'removed' ? 'Chave do Resend removida. O "Esqueci minha senha" fica oculto até cadastrar outra.' : 'Integração salva.',
+    : url.searchParams.get('saved') === 'mail-off' ? 'Resend desconectado. O "Esqueci minha senha" fica oculto até cadastrar outra chave.'
+    : url.searchParams.get('saved') === 'infinitepay-off' ? 'InfinitePay desconectada.'
+    : url.searchParams.get('saved') === 'carrier-off' ? 'Melhor Envio desconectado.' : 'Integração salva.',
 };
 const accessList = view === 'access' ? await accesses(env.DB) : [];
 ---

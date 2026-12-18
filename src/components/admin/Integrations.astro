@@ -10,18 +10,18 @@ const { form, storeName } = Astro.props;
 const config = env as Env & IntegrationEnv & PaymentConfig;
 const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'shipping_contact', 'shipping_token']);
 const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
-const payForm = sent('infinitepay');
-const carrierForm = sent('carrier_account');
+const payForm = sent('infinitepay') ?? sent('infinitepay_remove');
+const carrierForm = sent('carrier_account') ?? sent('carrier_remove');
 const handle = String(payForm?.get('handle') ?? settings.get('infinitepay_handle') ?? config.INFINITEPAY_HANDLE ?? '');
 const payKey = settings.has('infinitepay_key') || !!config.INFINITEPAY_API_KEY;
 const carrierToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const contact = String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '');
 const mercadoPago = !!config.PAYMENT_TOKEN;
 ---
-<p class="muted">Aqui ficam as chaves das contas da loja. As chaves são guardadas criptografadas e nunca aparecem de novo; deixe o campo vazio para manter a atual. As regras de frete e de entrega continuam em Logística › Entregas.</p>
+<p class="muted">Aqui ficam as chaves das contas da loja. Use <strong>Editar</strong> para trocar uma chave: cole a nova e salve. As chaves ficam criptografadas e nunca aparecem de novo; deixe o campo vazio para manter a atual. As regras de frete e de entrega continuam em Logística › Entregas.</p>
 
 <details class="panel integration" open={!!payForm || !payKey}>
-  <summary><strong>InfinitePay</strong> <small>Pagamentos</small><span class:list={['status', { on: payKey }]}>{payKey ? 'Conectado' : 'Não conectado'}</span></summary>
+  <summary><strong>InfinitePay</strong> <small>Pagamentos</small><span class:list={['status', { on: payKey }]} role="img" aria-label={payKey ? 'Conectado' : 'Não conectado'} title={payKey ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
   <form method="post" class="stack settings">
     <input type="hidden" name="action" value="infinitepay" />
     <label>InfiniteTag da loja
@@ -33,15 +33,21 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
     </label>
     <button>Salvar InfinitePay</button>
   </form>
+  {settings.has('infinitepay_key') && (
+    <form method="post" class="disconnect" data-confirm="Desconectar a InfinitePay? A loja deixa de gerar links de pagamento por ela até cadastrar outra chave.">
+      <input type="hidden" name="action" value="infinitepay_remove" />
+      <button class="secondary">Desconectar InfinitePay</button>
+    </form>
+  )}
 </details>
 
 <details class="panel integration">
-  <summary><strong>Mercado Pago</strong> <small>Pagamentos</small> <span class:list={['status', { on: mercadoPago }]}>{mercadoPago ? 'Conectado' : 'Não conectado'}</span></summary>
+  <summary><strong>Mercado Pago</strong> <small>Pagamentos</small> <span class:list={['status', { on: mercadoPago }]} role="img" aria-label={mercadoPago ? 'Conectado' : 'Não conectado'} title={mercadoPago ? 'Conectado' : 'Não conectado'}></span></summary>
   <p class="muted">Configurado pelo suporte, como segredo do servidor. Fale com o suporte para conectar ou trocar a conta.</p>
 </details>
 
 <details class="panel integration" open={!!carrierForm || !carrierToken}>
-  <summary><strong>Melhor Envio</strong> <small>Frete dos Correios</small> <span class:list={['status', { on: carrierToken }]}>{carrierToken ? 'Conectado' : 'Não conectado'}</span></summary>
+  <summary><strong>Melhor Envio</strong> <small>Frete dos Correios</small> <span class:list={['status', { on: carrierToken }]} role="img" aria-label={carrierToken ? 'Conectado' : 'Não conectado'} title={carrierToken ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
   <form method="post" class="stack settings">
     <input type="hidden" name="action" value="carrier_account" />
     <label>E-mail de contato da integração
@@ -54,7 +60,20 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
     <button>Salvar Melhor Envio</button>
     <p class="muted">Serviços, CEP de origem, embalagem e teste de cotação ficam em <a class="link" href="/admin/?view=delivery&editar=carrier">Logística › Entregas</a>.</p>
   </form>
+  {settings.has('shipping_token') && (
+    <form method="post" class="disconnect" data-confirm="Desconectar o Melhor Envio? A loja deixa de cotar fretes dos Correios até cadastrar outro token.">
+      <input type="hidden" name="action" value="carrier_remove" />
+      <button class="secondary">Desconectar Melhor Envio</button>
+    </form>
+  )}
 </details>
 
 <MailSettings {form} {storeName} />
 
+<script>
+  document.querySelectorAll<HTMLFormElement>('.integration form[data-confirm]').forEach(form =>
+    form.addEventListener('submit', event => {
+      if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
+    }),
+  );
+</script>

@@ -7,10 +7,10 @@ const saved = await mailSettings(env.DB);
 const field = (name: string, fallback: string) => (form ? String(form.get(name) ?? '') : fallback);
 ---
 <details class="panel integration" open={!!form?.get('action')?.toString().startsWith('mail') || !saved.keySaved}>
-<summary><strong>Resend</strong> <small>E-mail: "Esqueci minha senha"</small> <span class:list={['status', { on: saved.keySaved }]}>{saved.keySaved ? 'Conectado' : 'Não conectado'}</span></summary>
+<summary><strong>Resend</strong> <small>E-mail: "Esqueci minha senha"</small> <span class:list={['status', { on: saved.keySaved }]} role="img" aria-label={saved.keySaved ? 'Conectado' : 'Não conectado'} title={saved.keySaved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
 <form method="post" class="stack settings">
   <p class="muted">Usado para o "Esqueci minha senha" do painel e da conta dos compradores. O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado aqui no painel.</p>
-  <label>Nome do remetente <small class="muted">(opcional)</small>
+  <label>Nome do remetente (opcional)
     <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
   </label>
   <label>E-mail remetente
@@ -21,7 +21,7 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
     <input type="password" name="api_key" autocomplete="new-password" maxlength="210" placeholder="re_..." />
     <small class="muted">{saved.keySaved ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Crie uma chave com permissão "Sending access" no Resend.'}</small>
   </label>
-  <label>Enviar teste para <small class="muted">(opcional)</small>
+  <label>Enviar teste para (opcional)
     <input type="email" name="test_to" maxlength="254" placeholder="seu@email.com" value={field('test_to', '')} />
   </label>
   <div class="row">
@@ -30,10 +30,9 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
   </div>
 </form>
 {saved.keySaved && (
-  <form method="post" class="stack" data-confirm="Remover a chave do Resend? O Esqueci minha senha deixa de aparecer.">
+  <form method="post" class="disconnect" data-confirm="Desconectar o Resend? O Esqueci minha senha deixa de aparecer até cadastrar outra chave.">
     <input type="hidden" name="action" value="mail_remove" />
-    <p class="muted">Para desconectar o Resend desta loja, remova a chave.</p>
-    <button class="secondary">Remover chave</button>
+    <button class="secondary">Desconectar Resend</button>
   </form>
 )}
 <details>
@@ -47,10 +46,4 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
   <p class="muted">O plano gratuito do Resend envia até 100 e-mails por dia e 3.000 por mês.</p>
 </details>
 </details>
-<script>
-  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(form =>
-    form.addEventListener('submit', event => {
-      if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
-    }),
-  );
-</script>
+

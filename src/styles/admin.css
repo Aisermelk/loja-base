@@ -584,6 +584,12 @@ figure img {
 /* Configurações › Integrações */
 .integration summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; cursor: pointer; }
 .integration summary small { opacity: .7; }
-.integration .status { margin-left: auto; font-size: 13px; font-weight: 600; color: #b42318; }
-.integration .status.on { color: #1a7f37; }
+.integration .status { margin-left: auto; width: 12px; height: 12px; border-radius: 50%; background: #d92d20; box-shadow: 0 0 0 3px #fde4e2; align-self: center; }
+.integration summary { list-style: none; }
+.integration summary::-webkit-details-marker { display: none; }
+.integration .toggle { font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.integration .when-open, .integration[open] .when-closed { display: none; }
+.integration[open] .when-open { display: inline; }
+.integration .disconnect { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.integration .status.on { background: #1a7f37; box-shadow: 0 0 0 3px #dcf2e3; }
 .integration > form, .integration > p, .integration > details { margin-top: 1rem; }
