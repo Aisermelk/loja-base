@@ -566,3 +566,10 @@ figure img {
 
 .brand img.custom-logo,
 .signin img.custom-logo { object-fit: contain; mix-blend-mode: normal; }
+
+/* Envio de imagens */
+.dropzone { transition: outline-color .15s, background .15s; outline: 2px dashed transparent; outline-offset: -6px; }
+.dropzone.dropping { outline-color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.upload-status:empty { display: none; }
+.upload-progress { display: grid; gap: .35rem; }
+.upload-progress progress { width: 100%; height: .6rem; accent-color: var(--ink); }

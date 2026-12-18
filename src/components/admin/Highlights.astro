@@ -26,7 +26,7 @@ const openEditor = !!editing || Astro.url.searchParams.has('novo') || (form && f
       </select>
     </label>
     <label>Ou carregar uma imagem
-      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" />
+      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" />
     </label>
     <label>Produto vinculado
       <select name="product_id">
@@ -56,7 +56,7 @@ const openEditor = !!editing || Astro.url.searchParams.has('novo') || (form && f
     {rows.map(row => (
       <article class="stack highlight-row">
         <div class="row">
-          {row.image_id && <img src={'/admin/media/' + row.image_id} width="96" height="64" alt="" loading="lazy" />}
+          {row.image_id && <img src={'/admin/media/' + row.image_id + '?t=sm'} width="96" height="64" alt="" loading="lazy" />}
           <div><strong>{row.title}</strong><p>{products.find(item => item.id === row.product_id)?.name ?? 'Sem produto'}</p><small>Posição {row.position}</small></div>
           <a class="button secondary" href={'?view=highlights&id=' + row.id}>Editar</a>
         </div>

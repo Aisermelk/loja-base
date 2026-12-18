@@ -70,7 +70,7 @@ for (const v of variants) codes.set(v.product_id, (codes.get(v.product_id) ?? ''
     >
       <div class="thumb">
         {p.cover_id ? (
-          <img src={'/admin/media/' + p.cover_id} loading="lazy" alt="" />
+          <img src={'/admin/media/' + p.cover_id + '?t=sm'} loading="lazy" alt="" />
         ) : (
           <Icon name="products" size={24} />
         )}

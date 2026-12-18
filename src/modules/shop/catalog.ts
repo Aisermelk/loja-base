@@ -2,7 +2,9 @@ import { store } from '../../config/store.ts';
 
 const currency = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
 export const money = (cents: number) => currency.format(cents / 100);
-export const photo = (id: string) => '/fotos/' + id;
+export const photo = (id: string, size?: 'sm') => '/fotos/' + id + (size ? '?t=' + size : '');
+// Miniatura (até 800 px) e foto completa (até 1800 px): o navegador escolhe a que precisa.
+export const photoSet = (id: string) => photo(id, 'sm') + ' 800w, ' + photo(id) + ' 1800w';
 export const detail = (id: string) => '/produto/' + id + '/';
 const order = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'XXG', 'EG', 'EGG'];
 export function sizeOrder(a: string, b: string) {

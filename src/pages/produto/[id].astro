@@ -58,7 +58,7 @@ const available = options.some((v) => v.stock > 0);
                       aria-label={'Ver foto ' + (i + 1)}
                       aria-pressed={i === 0 ? 'true' : 'false'}
                     >
-                      <img src={photo(id)} alt="" />
+                      <img src={photo(id, 'sm')} data-full={photo(id)} alt="" loading="lazy" />
                     </button>
                   ))}
                 </div>
@@ -168,7 +168,8 @@ const available = options.some((v) => v.stock > 0);
     const thumbs = document.querySelectorAll<HTMLButtonElement>('.thumbs button');
     thumbs.forEach((button) =>
       button.addEventListener('click', () => {
-        image.src = button.querySelector('img')!.src;
+        const thumb = button.querySelector('img')!;
+        image.src = thumb.dataset.full ?? thumb.src;
         thumbs.forEach((t) => t.setAttribute('aria-pressed', String(t === button)));
       }),
     );

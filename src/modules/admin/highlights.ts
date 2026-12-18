@@ -1,5 +1,5 @@
 import { CatalogError } from '../catalog/input.ts';
-import { deleteImage, discardStagedImages, insertImage, stageImage } from './media.ts';
+import { deleteImage, discardStagedImages, insertImage, stageImage, thumbSuffix } from './media.ts';
 import { value } from './settings.ts';
 
 export async function saveHighlight(env: Env, form: FormData) {
@@ -20,7 +20,7 @@ export async function saveHighlight(env: Env, form: FormData) {
   if (product && !await env.DB.prepare('SELECT 1 FROM products WHERE id=? AND deleted_at IS NULL').bind(product).first())
     throw new CatalogError('Selecione um produto disponível.');
   const upload = form.get('image_upload');
-  const staged = upload && (typeof upload === 'string' || upload.size) ? await stageImage(env.MEDIA, upload) : null;
+  const staged = upload && (typeof upload === 'string' || upload.size) ? await stageImage(env.MEDIA, upload, form.get('image_upload' + thumbSuffix)) : null;
   try {
     const image = staged?.id ?? (value(form, 'image_id') || null);
     if (!image && !product) throw new CatalogError('Vincule um produto ou adicione uma imagem.');

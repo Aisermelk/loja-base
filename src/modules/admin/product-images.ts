@@ -1,51 +1,51 @@
 import { CatalogError, maxProductPhotos } from '../catalog/input.ts';
 import { saveProduct } from '../catalog/repository.ts';
-import { discardStagedImages, insertImage, maxBytes, stageImage, type Media } from './media.ts';
+import {
+  discardStagedImages, hasUpload, insertImage, maxBytes, maxThumbBytes, stageImage, thumbSuffix, uploadsWithThumbs,
+  type Media, type Upload,
+} from './media.ts';
 
 import { discardStagedVideo, maxVideoBytes, stageProductVideo } from './product-video.ts';
 
-export const maxProductFormBytes = maxProductPhotos * maxBytes + maxVideoBytes + 131072;
-
-function hasUpload(entry: FormDataEntryValue | null) {
-  return typeof entry === 'string' ? entry !== '' : entry !== null && entry.size > 0;
-}
+export const maxProductFormBytes = maxProductPhotos * (maxBytes + maxThumbBytes) + maxVideoBytes + 131072;
+const uploadFields = ['cover_upload', 'gallery_upload', 'image_upload', 'video_upload'];
 
 export async function saveProductWithImages(env: Env, form: FormData, id?: string) {
   const coverChoice = String(form.get('cover') ?? '');
   const videoUpload = form.get('video_upload');
   const selected = new Set(form.getAll('gallery').map(String));
-  const uploads = form.getAll('image_upload').filter(hasUpload);
-  const galleryFiles = form.getAll('gallery_upload').filter(hasUpload);
-  let cover = form.get('cover_upload');
+  const uploads = uploadsWithThumbs(form, 'image_upload');
+  const galleryFiles = uploadsWithThumbs(form, 'gallery_upload');
+  let cover: Upload | null = { file: form.get('cover_upload'), thumb: form.get('cover_upload' + thumbSuffix) };
 
   if (coverChoice.startsWith('upload:')) {
     const index = Number(/^upload:(\d+)$/.exec(coverChoice)?.[1]);
     cover = uploads[index] ?? null;
     if (!cover) throw new CatalogError('Selecione uma das fotos escolhidas como capa.');
     uploads.splice(index, 1);
-  } else if (!hasUpload(cover) && !coverChoice && !selected.size && uploads.length) {
+  } else if (!hasUpload(cover.file) && !coverChoice && !selected.size && uploads.length) {
     cover = uploads.shift() ?? null;
   }
   galleryFiles.push(...uploads);
-  const newCover = hasUpload(cover);
+  const newCover = !!cover && hasUpload(cover.file);
   if (!newCover) selected.delete(coverChoice);
   if (selected.size + galleryFiles.length + Number(newCover || !!coverChoice) > maxProductPhotos)
     throw new CatalogError('O produto pode ter até oito fotos, incluindo a capa.');
 
   const product = new FormData();
   for (const [key, value] of form) {
-    if (!['cover_upload', 'gallery_upload', 'image_upload', 'video_upload'].includes(key)) product.append(key, value);
+    if (!uploadFields.some(field => key === field || key === field + thumbSuffix)) product.append(key, value);
   }
   const staged: Media[] = [];
   let stagedVideo: string | undefined;
   try {
-    if (newCover) {
-      const image = await stageImage(env.MEDIA, cover);
+    if (newCover && cover) {
+      const image = await stageImage(env.MEDIA, cover.file, cover.thumb);
       staged.push(image);
       product.set('cover', image.id);
     }
-    for (const file of galleryFiles) {
-      const image = await stageImage(env.MEDIA, file);
+    for (const item of galleryFiles) {
+      const image = await stageImage(env.MEDIA, item.file, item.thumb);
       staged.push(image);
       product.append('gallery', image.id);
     }

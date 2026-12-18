@@ -22,9 +22,9 @@ const defaultLabel = logo ? 'Usar logo padrão' : fallbackId ? 'Usar o banner da
   <img class:list={['image-preview', { 'logo-preview': logo }]} src={previewId ? '/admin/media/' + previewId : logo ? store.logo : store.banner} alt={title} loading="lazy" />
   <label>
     {logo ? 'Carregar nova logo' : 'Carregar novo banner'}
-    <input type="file" name={kind + '_upload'} accept="image/jpeg,image/png,image/webp" />
+    <input type="file" name={kind + '_upload'} accept="image/jpeg,image/png,image/webp" data-max-size={logo ? 1200 : 2400} />
   </label>
-  <p class="muted">{logo ? 'Use JPG, PNG ou WebP de até 5 MB. PNG com fundo transparente funciona bem na barra escura.' : 'Use JPG, PNG ou WebP de até 5 MB.' + (mobile ? ' Para celular, use uma arte no formato 3:2, como 1536 × 1024 px.' : ' Para computador, use uma arte panorâmica, como 1920 × 800 px.') }</p>
+  <p class="muted">{logo ? 'Use JPG, PNG ou WebP. PNG com fundo transparente funciona bem na barra escura.' : 'Use JPG, PNG ou WebP. A imagem é otimizada automaticamente.' + (mobile ? ' Para celular, use uma arte no formato 3:2, como 1536 × 1024 px.' : ' Para computador, use uma arte panorâmica, como 1920 × 800 px.') }</p>
   <label>
     Escolher na biblioteca
     <select name={kind}>

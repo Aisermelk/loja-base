@@ -104,7 +104,7 @@ const category = field('category_id', product?.category_id ?? '');
       Rascunho ou Arquivado.
     </p>
   </section>
-  <section class="panel stack">
+  <section class="panel stack dropzone" data-dropzone="image-upload">
     <h2>Fotos do produto</h2>
     <button type="button" id="add-images" class="secondary" aria-haspopup="dialog" aria-controls="image-source">Adicionar imagens</button>
     <input type="file" id="image-upload" name="image_upload" accept="image/jpeg,image/png,image/webp" multiple hidden />
@@ -116,7 +116,7 @@ const category = field('category_id', product?.category_id ?? '');
         <button type="button" id="close-source" class="secondary">Cancelar</button>
       </div>
     </dialog>
-    <p class="muted">Até oito fotos por produto no total, incluindo a capa. Formatos JPG, PNG ou WebP, até 5 MB por foto.</p>
+    <p class="muted">Até oito fotos por produto no total, incluindo a capa. Você também pode arrastar as fotos para este quadro. Elas são reduzidas e convertidas automaticamente antes do envio.</p>
     <div id="upload-preview" class="gallery"></div>
     <template id="upload-photo">
       <figure>
@@ -130,7 +130,7 @@ const category = field('category_id', product?.category_id ?? '');
     <div id="selected-library" class="gallery">
       {photos.map(item => (
         <figure data-chosen={item.id}>
-          <img src={'/admin/media/' + item.id} alt="" loading="lazy" />
+          <img src={'/admin/media/' + item.id + '?t=sm'} alt="" loading="lazy" />
           <input type="hidden" name="gallery" value={item.id} />
           <label class="library-choice">
             <input type="radio" name="cover" value={item.id} checked={cover === item.id}
@@ -152,7 +152,7 @@ const category = field('category_id', product?.category_id ?? '');
           {media.map(item => (
             <figure data-library-name={item.name}>
               <label class="library-thumbnail" title={item.name}>
-                <img src={'/admin/media/' + item.id} alt="" loading="lazy" />
+                <img src={'/admin/media/' + item.id + '?t=sm'} alt="" loading="lazy" />
                 <input type="checkbox" value={item.id} data-library-photo aria-label={item.name} />
               </label>
             </figure>
@@ -322,7 +322,7 @@ const category = field('category_id', product?.category_id ?? '');
       const fragment = template.content.cloneNode(true) as DocumentFragment;
       const tile = fragment.querySelector('figure')!;
       tile.dataset.chosen = field.value;
-      tile.querySelector('img')!.src = '/admin/media/' + field.value;
+      tile.querySelector('img')!.src = '/admin/media/' + field.value + '?t=sm';
       tile.querySelector<HTMLInputElement>('input[name="gallery"]')!.value = field.value;
       const radio = tile.querySelector<HTMLInputElement>('input[name="cover"]')!;
       radio.value = field.value;

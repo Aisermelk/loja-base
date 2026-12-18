@@ -1,7 +1,7 @@
 ---
 import ShopeeButton from './ShopeeButton.astro';
 import Icon from './Icon.astro';
-import { detail, money, photo, type Card } from '../../modules/shop/catalog';
+import { detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
 
 interface Props {
   product: Card;
@@ -15,11 +15,13 @@ const { product: p, eager = false, showFeatured = true } = Astro.props;
   <a href={detail(p.id)}>
     <div class="product-art">
       {p.cover ? (
-        <img src={photo(p.cover)} alt={p.name} loading={eager ? 'eager' : 'lazy'} />
+        <img src={photo(p.cover, 'sm')} srcset={photoSet(p.cover)} sizes="(max-width: 760px) 50vw, 25vw"
+          alt={p.name} loading={eager ? 'eager' : 'lazy'} />
       ) : (
         <Icon name="product" size={64} />
       )}
-      {p.second && <img class="second" alt="" src={photo(p.second)} loading="lazy" />}
+      {p.second && <img class="second" alt="" src={photo(p.second, 'sm')} srcset={photoSet(p.second)}
+        sizes="(max-width: 760px) 50vw, 25vw" loading="lazy" />}
       {!p.available && <span class="sold">Esgotado</span>}
     </div>
     <div class="between">

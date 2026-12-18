@@ -191,3 +191,64 @@ test('Contatos opcionais aceitam links dos canais e normalizam o WhatsApp', () =
   form.set('youtube', 'javascript:alert(1)');
   assert.throws(() => parseSettings(form), /link HTTPS/);
 });
+
+function memoryBucket() {
+  const objects = new Map();
+  return {
+    objects,
+    put: async (key, data, options) => { objects.set(key, { data, type: options?.httpMetadata?.contentType }); },
+    delete: async (keys) => { for (const key of [keys].flat()) objects.delete(key); },
+  };
+}
+
+test('guarda a miniatura enviada pelo navegador ao lado da foto', async () => {
+  const { stageImage, photoKey, thumbKey } = await import('../src/modules/admin/media.ts');
+  const png = readFileSync(new URL('./fixtures/foto.png', import.meta.url));
+  const bucket = memoryBucket();
+  const image = await stageImage(bucket,
+    new File([png], 'foto.png', { type: 'image/png' }), new File([png], 'mini.png', { type: 'image/png' }));
+  assert.equal(bucket.objects.get(photoKey(image.id)).type, 'image/png');
+  assert.equal(bucket.objects.get(thumbKey(image.id)).type, 'image/png');
+
+  const plain = await stageImage(bucket, new File([png], 'foto.png', { type: 'image/png' }),
+    new File(['<svg/>'], 'mini.png', { type: 'image/png' }));
+  assert.ok(bucket.objects.has(photoKey(plain.id)));
+  assert.equal(bucket.objects.has(thumbKey(plain.id)), false, 'miniatura inválida é ignorada');
+});
+
+test('só usa miniaturas quando a quantidade bate com a das fotos', async () => {
+  const { uploadsWithThumbs } = await import('../src/modules/admin/media.ts');
+  const png = readFileSync(new URL('./fixtures/foto.png', import.meta.url));
+  const file = (name) => new File([png], name, { type: 'image/png' });
+  const form = new FormData();
+  form.append('image', file('a.png'));
+  form.append('image', file('b.png'));
+  form.append('image__thumb', file('a-mini.png'));
+  assert.deepEqual(uploadsWithThumbs(form, 'image').map(item => item.thumb), [null, null]);
+  form.append('image__thumb', file('b-mini.png'));
+  assert.deepEqual(uploadsWithThumbs(form, 'image').map(item => item.thumb.name), ['a-mini.png', 'b-mini.png']);
+});
+
+test('envia várias imagens para a biblioteca de uma vez e desfaz tudo se o banco falhar', async () => {
+  const { upload, maxLibraryUploads } = await import('../src/modules/admin/media.ts');
+  const png = readFileSync(new URL('./fixtures/foto.png', import.meta.url));
+  const form = new FormData();
+  for (const name of ['a.png', 'b.png', 'c.png']) form.append('image', new File([png], name, { type: 'image/png' }));
+  const bucket = memoryBucket();
+  let inserted = 0;
+  const db = {
+    prepare: (sql) => ({ bind: () => ({ sql, first: async () => null }) }),
+    batch: async (statements) => { inserted = statements.length; },
+  };
+  assert.equal(await upload({ MEDIA: bucket, DB: db }, form), 3);
+  assert.equal(inserted, 3);
+  assert.equal(bucket.objects.size, 3);
+
+  const failing = memoryBucket();
+  await assert.rejects(upload({ MEDIA: failing, DB: { ...db, batch: async () => { throw new Error('D1'); } } }, form), /D1/);
+  assert.equal(failing.objects.size, 0);
+
+  const many = new FormData();
+  for (let i = 0; i <= maxLibraryUploads; i++) many.append('image', new File([png], i + '.png', { type: 'image/png' }));
+  await assert.rejects(upload({ MEDIA: memoryBucket(), DB: db }, many), /até 12 imagens/);
+});

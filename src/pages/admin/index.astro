@@ -31,7 +31,7 @@ import { CatalogError } from '../../modules/catalog/input';
 import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
 import { acceptsRequest, allowed, configured, matches, session } from '../../modules/admin/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
-import { upload, library, maxBytes, deleteImage } from '../../modules/admin/media';
+import { upload, library, maxBytes, maxThumbBytes, maxLibraryUploads, deleteImage } from '../../modules/admin/media';
 import { settings, saveSettings, socialChannels, value } from '../../modules/admin/settings';
 import '../../styles/admin.css';
 
@@ -94,7 +94,7 @@ let error = '';
 let form: FormData | undefined;
 let shippingTest = '';
 if (request.method === 'POST') {
-  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : (['media', 'settings', 'highlights'].includes(view)) ? maxBytes + 16384 : 131072;
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : (['settings', 'highlights'].includes(view)) ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)
@@ -163,7 +163,8 @@ if (request.method === 'POST') {
             await deleteImage(env, value(form, 'media_id'));
             return Astro.redirect('/admin/?view=media&saved=deleted', 303);
           }
-          await upload(env, form);
+          const sent = await upload(env, form);
+          return Astro.redirect('/admin/?view=media&saved=' + (sent > 1 ? 'many' : '1'), 303);
         }
         else return new Response(null, { status: 405 });
         if (!shippingTest) return Astro.redirect('/admin/?view=' + (view === 'edit' ? 'products' : view) + '&saved=1', 303);
@@ -230,7 +231,7 @@ const notices: Record<string, string> = {
   customers: 'Contato salvo.',
   stock: 'Ajuste registrado.',
   orders: url.searchParams.get('saved') === 'label' ? 'Etiqueta atualizada.' : 'Pedido atualizado.',
-  media: url.searchParams.get('saved') === 'deleted' ? 'Foto removida da biblioteca.' : 'Imagem adicionada à biblioteca.',
+  media: url.searchParams.get('saved') === 'deleted' ? 'Foto removida da biblioteca.' : url.searchParams.get('saved') === 'many' ? 'Imagens adicionadas à biblioteca.' : 'Imagem adicionada à biblioteca.',
   settings: 'Configurações atualizadas.',
   optimization: 'Otimização atualizada.',
 };
@@ -411,14 +412,15 @@ const notices: Record<string, string> = {
           )}
           {view === 'media' && (
             <>
-              <form class="panel stack" method="post" enctype="multipart/form-data">
+              <form class="panel stack dropzone" method="post" enctype="multipart/form-data" data-dropzone="library-upload">
                 <label>
-                  Nova imagem
-                  <input type="file" name="image" required accept="image/png,image/jpeg,image/webp" />
+                  Novas imagens
+                  <input type="file" id="library-upload" name="image" required multiple accept="image/png,image/jpeg,image/webp" />
                 </label>
+                <p class="muted">Escolha ou arraste até {maxLibraryUploads} fotos de uma vez. Elas são reduzidas e convertidas automaticamente antes do envio, então pode usar a foto direto do celular.</p>
                 <div class="row">
-                  <span class="muted">JPG, PNG ou WebP até 5 MB</span>
-                  <button>Enviar imagem</button>
+                  <span class="muted">JPG, PNG ou WebP</span>
+                  <button>Enviar imagens</button>
                 </div>
               </form>
               <section class="panel stack">
@@ -449,7 +451,7 @@ const notices: Record<string, string> = {
                 <div class="gallery">
                   {media.map((m) => (
                     <figure>
-                      <img src={'/admin/media/' + m.id} loading="lazy" alt={m.name} />
+                      <img src={'/admin/media/' + m.id + '?t=sm'} loading="lazy" alt={m.name} />
                       <figcaption>
                         {m.name}
                         <small>{Math.ceil(m.bytes / 1024)} KB</small>
@@ -532,6 +534,9 @@ const notices: Record<string, string> = {
     </div>
   )}
 </Base>
+<script>
+  import '../../scripts/admin-uploads';
+</script>
 <script>
   const menu = document.querySelector<HTMLButtonElement>('#menu');
   const shade = document.querySelector<HTMLButtonElement>('.shade');

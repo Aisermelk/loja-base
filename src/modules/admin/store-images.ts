@@ -1,5 +1,5 @@
 import { CatalogError } from '../catalog/input.ts';
-import { discardStagedImages, insertImage, stageImage } from './media.ts';
+import { discardStagedImages, insertImage, stageImage, thumbSuffix } from './media.ts';
 import { defaults, value } from './settings.ts';
 
 const imageColumns = { logo: 'logo_id', banner: 'banner_id', banner_mobile: 'mobile_banner_id' } as const;
@@ -10,7 +10,7 @@ export async function saveStoreImage(env: Env, form: FormData, kind: StoreImageK
   const file = form.get(kind + '_upload');
   const chosen = value(form, kind) || null;
   const image = file && (typeof file === 'string' ? !!file : file.size > 0)
-    ? await stageImage(env.MEDIA, file)
+    ? await stageImage(env.MEDIA, file, form.get(kind + '_upload' + thumbSuffix))
     : null;
   try {
     const change = env.DB.prepare(`INSERT INTO store_settings(id,name,slogan,instagram,low_stock,${column})

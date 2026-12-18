@@ -36,7 +36,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
           {cart.items.map((v) => (
             <article class="line">
               <a class="product-art" href={detail(v.product_id)} aria-label={v.name}>
-                {v.cover ? <img src={photo(v.cover)} alt={v.name} /> : <Icon name="product" size={36} />}
+                {v.cover ? <img src={photo(v.cover, 'sm')} alt={v.name} /> : <Icon name="product" size={36} />}
               </a>
               <div class="line-info">
                 <h2>

@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { photoResponse } from '../../modules/shop/photo-response';
 
-export const GET: APIRoute = async ({ params }) => {
+export const GET: APIRoute = async ({ params, request, url }) => {
   const id = params.id ?? '';
   const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   if (!/^[a-f0-9-]{36}$/.test(id)) return missing();
@@ -18,15 +19,5 @@ export const GET: APIRoute = async ({ params }) => {
     .bind(id)
     .first<{ mime: string }>();
   if (!row) return missing();
-  const item = await env.MEDIA.get('catalog/' + id);
-  if (!item) return missing();
-  return new Response(item.body, {
-    headers: {
-      'Content-Type': row.mime,
-      'Cache-Control': 'private, no-store',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+  return (await photoResponse(env.MEDIA, request, url, id, row.mime)) ?? missing();
 };

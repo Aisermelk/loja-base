@@ -16,7 +16,7 @@ const { items } = Astro.props;
         return (
           <a class="showcase-card" href={detail(item.id)}>
             <div class="showcase-image">
-              {image ? <img src={photo(image)} alt="" loading="lazy" /> : <Icon name="product" size={40} />}
+              {image ? <img src={photo(image, 'sm')} alt="" loading="lazy" /> : <Icon name="product" size={40} />}
             </div>
             <h3>{item.name}</h3>
             <p>
