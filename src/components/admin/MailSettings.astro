@@ -10,7 +10,7 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
 <summary><strong>Resend</strong> <small>E-mail: "Esqueci minha senha"</small> <span class:list={['status', { on: saved.keySaved }]}>{saved.keySaved ? 'Conectado' : 'Não conectado'}</span></summary>
 <form method="post" class="stack settings">
   <p class="muted">Usado para o "Esqueci minha senha" do painel e da conta dos compradores. O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado aqui no painel.</p>
-  <label>Nome do remetente
+  <label>Nome do remetente <small class="muted">(opcional)</small>
     <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
   </label>
   <label>E-mail remetente
@@ -21,7 +21,7 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
     <input type="password" name="api_key" autocomplete="new-password" maxlength="210" placeholder="re_..." />
     <small class="muted">{saved.keySaved ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Crie uma chave com permissão "Sending access" no Resend.'}</small>
   </label>
-  <label>Enviar teste para
+  <label>Enviar teste para <small class="muted">(opcional)</small>
     <input type="email" name="test_to" maxlength="254" placeholder="seu@email.com" value={field('test_to', '')} />
   </label>
   <div class="row">
