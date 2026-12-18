@@ -433,11 +433,17 @@ figure img {
 .signin img {
   mix-blend-mode: screen;
 }
-.signin form {
+.signin form,
+.signin .card {
   width: 100%;
   padding: clamp(22px, 4vw, 40px);
   border-radius: 18px;
   background: #fcfaf6;
+}
+.signin .card form {
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 .signin h1 {
   font-size: 31px;

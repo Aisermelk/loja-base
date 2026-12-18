@@ -18,8 +18,8 @@ export async function createGuest(db: D1Database, cookies: AstroCookies, url: UR
   const id = crypto.randomUUID();
   const token = randomBytes(32).toString('hex');
   await db.batch([
-    db.prepare(`INSERT INTO customers(id,name,email,password_hash,recovery_hash,guest_email)
-      VALUES(?,?,?,'','',?)`).bind(id, name, id + '@guest.invalid', email),
+    db.prepare(`INSERT INTO customers(id,name,email,password_hash,guest_email)
+      VALUES(?,?,?,'',?)`).bind(id, name, id + '@guest.invalid', email),
     db.prepare('INSERT INTO customer_sessions(digest,customer_id,expires) VALUES(?,?,?)')
       .bind(digest(token), id, now() + lifetime),
   ]);

@@ -15,7 +15,7 @@ import {
   resetOwner,
   resetPassword,
 } from '../../modules/customer/auth';
-import { mailer } from '../../modules/mail';
+import { mailer, type MailEnv } from '../../modules/mail';
 import { settings } from '../../modules/admin/settings';
 import { officialStoreUrl } from '../../config/store';
 import { emailField, AccountError, profile, field } from '../../modules/customer/fields';
@@ -57,8 +57,7 @@ let error = '',
   notice = '';
 // Password links are sent by e-mail (Resend) when the store configured it; otherwise the store
 // generates the link in the panel. Only these public screens need to know.
-const needsMail = tab === 'recuperar' || tab === 'entrar';
-const [mail, storeConfig] = !signedIn && needsMail ? await Promise.all([mailer(db, env), settings(db)]) : [null, null];
+const [mail, storeConfig] = !signedIn && tab === 'recuperar' ? await Promise.all([mailer(db, env as Env & MailEnv), settings(db)]) : [null, null];
 const hasMail = !!mail;
 const resetToken = tab === 'redefinir' ? (url.searchParams.get('t') ?? '') : '';
 const resetEmail = tab === 'redefinir' ? await resetOwner(db, resetToken) : null;
@@ -114,8 +113,7 @@ if (request.method === 'POST') {
       } else {
         await changePassword(db, signedIn.id, form);
         await logout(db, cookies, url);
-        locals.customer = null;
-        notice = 'Senha alterada. Todas as sessões foram encerradas.';
+        return Astro.redirect('/conta/?aba=entrar&senha=1', 303);
       }
     } else if (tab === 'enderecos') {
       if (action === 'save' && (!manage || (edit === 'novo' ? '' : edit) !== form.get('id')))
@@ -132,6 +130,7 @@ if (request.method === 'POST') {
 } else if (url.searchParams.has('salvo') && signedIn)
   notice = tab === 'enderecos' ? 'Endereços atualizados.' : 'Dados atualizados.';
 else if (url.searchParams.has('saiu') && !signedIn) notice = 'Você saiu da sua conta.';
+else if (url.searchParams.has('senha') && !signedIn) notice = 'Senha alterada. Todas as sessões foram encerradas. Entre com a nova senha.';
 const user = locals.customer;
 const [list, purchases] = await Promise.all([
   user && tab === 'enderecos' ? addresses(db, user.id) : [],
@@ -143,30 +142,13 @@ const input = (name: string, fallback = '') => String(form?.get(name) ?? fallbac
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: 'America/Sao_Paulo' });
 ---
 
-<Shop title={code ? 'Código de recuperação' : title}>
+<Shop title={title}>
   <div class="wrap account">
-    {code ? (
-      <section class="auth-box">
-        <Icon name="lock" size={28} />
-        <h1>Código de recuperação</h1>
-        <p>{notice}</p>
-        <p>Use este código se esquecer sua senha. Ele vale uma única vez e não será exibido de novo.</p>
-        <output id="backup">{code}</output>
-        <button class="bare under" id="copy-code">
-          Copiar código
-        </button>
-        <a class="cta" href={continueURL}>
-          {user ? 'Continuar' : 'Entrar na conta'}
-        </a>
-      </section>
-    ) : !user ? (
+    {!user ? (
       <section class="auth-box">
         <p class="eyebrow">Minha conta</p>
         <h1>{title}</h1>
-        {tab === 'recuperar' && (
-          <p>Digite o código que você guardou ao criar a conta ou ao alterar sua senha.</p>
-        )}
-        {fromBag && tab !== 'recuperar' && <p>Seus itens serão reunidos na sacola da conta.</p>}
+        {fromBag && tab === 'entrar' && <p>Seus itens serão reunidos na sacola da conta.</p>}
         {notice && (
           <p class="note" role="status">
             {notice}
@@ -177,6 +159,50 @@ const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: '
             {error}
           </p>
         )}
+        {tab === 'redefinir' ? (
+          resetDone ? (
+            <a class="cta" href="/conta/">Entrar na conta <Icon name="arrow" size={18} /></a>
+          ) : !resetEmail ? (
+            <>
+              <p>Este link expirou ou já foi usado.</p>
+              <a class="cta" href="/conta/?aba=recuperar">Pedir um novo link <Icon name="arrow" size={18} /></a>
+            </>
+          ) : (
+            <form class="account-form" method="post">
+              <label>
+                E-mail
+                <input type="email" name="email" autocomplete="username" value={resetEmail} readonly />
+              </label>
+              <Password />
+              <button class="cta" name="action" value="reset">
+                Salvar nova senha <Icon name="arrow" size={18} />
+              </button>
+            </form>
+          )
+        ) : tab === 'recuperar' ? (
+          hasMail ? (
+            <form class="account-form" method="post">
+              <p>Informe o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.</p>
+              <label>
+                E-mail
+                <input type="email" name="email" autocomplete="username" maxlength="254" value={input('email')} required />
+              </label>
+              <button class="cta" name="action" value="email">
+                Enviar link <Icon name="arrow" size={18} />
+              </button>
+            </form>
+          ) : (
+            <div class="account-form">
+              <p>Para criar uma nova senha, fale com a loja. Ela envia para você um link de nova senha.</p>
+              {storeConfig?.details?.whatsapp && (
+                <a class="cta" href={'https://wa.me/' + storeConfig.details.whatsapp} target="_blank" rel="noopener">Falar no WhatsApp</a>
+              )}
+              {storeConfig?.details?.email && (
+                <a class="under" href={'mailto:' + storeConfig.details.email}>{storeConfig.details.email}</a>
+              )}
+            </div>
+          )
+        ) : (
         <form class="account-form" method="post">
           {tab === 'cadastro' && (
             <label>
@@ -202,14 +228,6 @@ const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: '
               required
             />
           </label>
-          {tab === 'recuperar' && (
-            <>
-              <label>
-                Código de recuperação
-                <input name="code" type="text" autocomplete="one-time-code" maxlength="80" required />
-              </label>
-            </>
-          )}
           <Password login={tab === 'entrar'} />
           {tab === 'entrar' && (
             <a href="/conta/?aba=recuperar" class="under">
@@ -217,24 +235,11 @@ const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: '
             </a>
           )}
           {tab === 'cadastro' && <p>Saiba como usamos seus dados na <a class="under" href="/politica-de-privacidade/" target="_blank" rel="noopener">Política de Privacidade</a>.</p>}
-          <button class="cta" name="action" value={tab === 'recuperar' ? 'recover' : 'login'}>
-            {tab === 'recuperar' ? 'Redefinir senha' : title}
+          <button class="cta" name="action" value="login">
+            {title}
             <Icon name="arrow" size={18} />
           </button>
         </form>
-        {tab === 'recuperar' && hasMail && (
-          <details>
-            <summary>Não tenho meu código</summary>
-            <form method="post" class="account-form">
-              <label>
-                E-mail de acesso
-                <input type="email" name="email" maxlength="254" value={input('email')} required />
-              </label>
-              <button class="bare under" name="action" value="email">
-                Receber código por e-mail
-              </button>
-            </form>
-          </details>
         )}
         <p class="center">
           {tab === 'entrar' ? (
@@ -419,15 +424,6 @@ const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: '
   </div>
 </Shop>
 <script>
-  const button = document.getElementById('copy-code');
-  button?.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(document.getElementById('backup')!.textContent!.trim());
-      button.textContent = 'Código copiado';
-    } catch {
-      button.textContent = 'Selecione o código acima para copiar';
-    }
-  });
   document.querySelectorAll('.delete').forEach((el) =>
     el.addEventListener('click', (event) => {
       if (!confirm('Excluir este endereço de entrega?')) event.preventDefault();

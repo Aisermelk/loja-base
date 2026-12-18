@@ -32,8 +32,8 @@ function fixture(t) {
     sqlite.exec(readFileSync(new URL(name, directory), 'utf8'));
   sqlite.exec(`INSERT INTO products(id,name,price_cents,status) VALUES('p','Camiseta',6990,'published');
     INSERT INTO variants(id,product_id,sku,color,size,stock) VALUES('${variant}','p','SKU','Preta','M',1);
-    INSERT INTO customers(id,name,email,password_hash,recovery_hash,cart) VALUES
-      ('a','Ana','a@example.test','x','x','${variant}_1'),('b','Bia','b@example.test','x','x','${variant}_1');
+    INSERT INTO customers(id,name,email,password_hash,cart) VALUES
+      ('a','Ana','a@example.test','x','${variant}_1'),('b','Bia','b@example.test','x','${variant}_1');
     INSERT INTO addresses(id,customer_id,recipient,postal_code,street,number,district,city,state) VALUES
       ('aa','a','Ana','90000001','Rua A','10','Centro','Porto Alegre','RS'),
       ('bb','b','Bia','90000002','Rua B','20','Centro','Porto Alegre','RS');`);

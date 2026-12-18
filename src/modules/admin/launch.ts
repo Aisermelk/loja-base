@@ -16,7 +16,8 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
     db.prepare(`SELECT
       (SELECT COUNT(*) FROM products WHERE status='published' AND deleted_at IS NULL) AS published,
       (SELECT COUNT(*) FROM store_settings) AS saved,
-      (SELECT COUNT(*) FROM admin_access) AS accesses`).first<{ published: number; saved: number; accesses: number }>(),
+      (SELECT COUNT(*) FROM admin_access) AS accesses,
+      (SELECT COUNT(*) FROM integration_settings WHERE name='resend_key') AS mail`).first<{ published: number; saved: number; accesses: number; mail: number }>(),
     checkoutConfiguration(db, runtime, origin),
     integrationSettings(db, ['shipping_mode']).then(fields => fields.get('shipping_mode') ?? 'carrier'),
     db.prepare('SELECT COUNT(*) AS n FROM state_freight').first<number>('n'),
@@ -47,10 +48,12 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
       done: !!(config.details?.business_name && config.details?.tax_id), optional: true },
     { label: 'Loja visível no Google', hint: 'Libere a indexação em Configurações › Otimização quando a loja abrir.',
       href: '/admin/?view=optimization', done: !!seo.indexing && !!seo.origin, optional: true },
+    { label: 'E-mail da loja (Resend)', hint: 'Conecte o Resend em Configurações › E-mail para liberar o "Esqueci minha senha".',
+      href: '/admin/?view=mail', done: (counts?.mail ?? 0) > 0, optional: true },
   ];
   // Only the support key sees this item: it is the one that hands out client accesses.
   if (support)
-    items.push({ label: 'Acesso da cliente ao painel', hint: 'Gere um acesso em Configurações › Acessos e envie para a cliente.',
+    items.push({ label: 'Acesso da cliente ao painel', hint: 'Gere um convite em Configurações › Acessos e envie o link para a cliente.',
       href: '/admin/?view=access', done: (counts?.accesses ?? 0) > 0, optional: true });
   const required = items.filter(item => !item.optional);
   return { items, ready: required.every(item => item.done), done: required.filter(item => item.done).length, total: required.length };

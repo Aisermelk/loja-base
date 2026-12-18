@@ -37,8 +37,12 @@ export async function mailer(db: D1Database, env: MailEnv, fetcher: typeof fetch
   };
 }
 export class MailError extends Error {
-  constructor(readonly status: number, readonly detail: string) {
+  readonly status: number;
+  readonly detail: string;
+  constructor(status: number, detail: string) {
     super('Resend respondeu ' + status);
+    this.status = status;
+    this.detail = detail;
   }
 }
 

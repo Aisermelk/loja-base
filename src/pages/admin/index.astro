@@ -31,7 +31,10 @@ import { CatalogError } from '../../modules/catalog/input';
 import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
 import { acceptsRequest, allowed, identify, session, supportVerifier } from '../../modules/admin/auth';
 import Access from '../../components/admin/Access.astro';
-import { accesses, createAccess, maxAccesses, revokeAccess } from '../../modules/admin/access';
+import { accesses, createInvite, linkOwner, maxAccesses, renewAccess, requestAccessReset, revokeAccess, usePasswordLink, type Link } from '../../modules/admin/access';
+import MailSettings from '../../components/admin/MailSettings.astro';
+import { mailer, removeMailKey, saveMail, type MailEnv } from '../../modules/mail';
+import { adminResetLink } from '../../modules/customer/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
 import { duplicateForm } from '../../modules/admin/duplicate';
 import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
@@ -67,10 +70,11 @@ const sections = {
   media: 'Mídia',
   settings: 'Configurações',
   optimization: 'Otimização',
+  mail: 'E-mail',
   access: 'Acessos',
 } as const;
 type Section = keyof typeof sections;
-const settingsSections = ['settings', 'optimization', 'access'] as const;
+const settingsSections = ['settings', 'optimization', 'mail', 'access'] as const;
 const financeSections = ['finance', 'checkout'] as const;
 const logisticsSections = ['stock', 'delivery'] as const;
 const storefrontSections = ['products', 'taxonomy', 'highlights'] as const;
@@ -84,7 +88,10 @@ const inSettings = settingsSections.some(section => section === view);
 const inFinance = financeSections.some(section => section === view);
 const inLogistics = logisticsSections.some(section => section === view);
 const storefrontSection = view === 'edit' ? 'products' : storefrontSections.find(section => section === view);
-if (!Object.hasOwn(sections, view) && !['edit', 'login', 'logout'].includes(view))
+// Screens open without a session: login, the client's invite, "forgot password" and the reset link.
+const publicViews = ['login', 'convite', 'esqueci', 'redefinir'];
+const isPublicView = publicViews.includes(view);
+if (!Object.hasOwn(sections, view) && !['edit', 'logout', ...publicViews].includes(view))
   return new Response(null, { status: 404 });
 const id = url.searchParams.get('id') || undefined;
 const duplicateId = view === 'edit' && !id ? url.searchParams.get('duplicar') || undefined : undefined;
@@ -94,8 +101,8 @@ const role = await access.role();
 const logged = !!role;
 const isSupport = role === 'support';
 const login = '/admin/?view=login';
-if (!logged && view !== 'login') return Astro.redirect(login, 303);
-if (logged && view === 'login') return Astro.redirect('/admin/', 303);
+if (!logged && !isPublicView) return Astro.redirect(login, 303);
+if (logged && (view === 'login' || view === 'esqueci')) return Astro.redirect('/admin/', 303);
 // Only the support key manages accesses; for everyone else this screen does not exist.
 if (view === 'access' && !isSupport) return new Response(null, { status: 404 });
 if (view === 'logout') {
@@ -106,14 +113,26 @@ if (view === 'logout') {
 let error = '';
 let form: FormData | undefined;
 let shippingTest = '';
-let createdAccess: Awaited<ReturnType<typeof createAccess>> | undefined;
-const flashName = url.protocol === 'https:' ? '__Host-loja_new_access' : 'loja_local_new_access';
+let notice = '';
+// "Esqueci minha senha" only exists when the store has its Resend configured.
+const panelMail = view === 'login' || view === 'esqueci' ? await mailer(env.DB, env as Env & MailEnv) : null;
+const linkOrigin = officialStoreUrl(url)?.origin ?? url.origin;
+const linkToken = view === 'convite' || view === 'redefinir' ? (url.searchParams.get('t') ?? '') : '';
+const linkFor = view === 'convite' || view === 'redefinir' ? await linkOwner(env.DB, view, linkToken) : null;
+// A new link travels once in a short-lived cookie, so reloading the page cannot issue another one.
+type Flash = Link & { kind: 'access' | 'customer'; renewed?: boolean };
+let flashLink: Flash | undefined;
+const flashName = url.protocol === 'https:' ? '__Host-loja_new_link' : 'loja_local_new_link';
 const flashOptions = { path: '/', httpOnly: true, sameSite: 'strict' as const, secure: url.protocol === 'https:' };
-if (view === 'access' && isSupport && request.method === 'GET') {
+const setFlash = (value: Flash) => cookies.set(flashName, btoa(encodeURIComponent(JSON.stringify(value))), { ...flashOptions, maxAge: 120 });
+if ((view === 'access' || view === 'customers') && logged && request.method === 'GET') {
   const flash = cookies.get(flashName)?.value;
   if (flash) {
     cookies.delete(flashName, flashOptions);
-    try { createdAccess = JSON.parse(decodeURIComponent(atob(flash))); } catch { createdAccess = undefined; }
+    try {
+      const parsed = JSON.parse(decodeURIComponent(atob(flash))) as Flash;
+      if (parsed.kind === (view === 'access' ? 'access' : 'customer')) flashLink = parsed;
+    } catch { flashLink = undefined; }
   }
 }
 if (request.method === 'POST') {
@@ -122,19 +141,27 @@ if (request.method === 'POST') {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)
       throw new CatalogError(ordering ? 'A lista é grande demais para enviar.' : 'Formulário muito grande. Use fotos de até 5 MB e vídeo de até 20 MB.');
-    if (view === 'login' && !(await allowed(env.DB, request))) {
+    if (isPublicView && !(await allowed(env.DB, request))) {
       Astro.response.status = 429;
       error = 'Muitas tentativas. Aguarde dez minutos e tente novamente.';
     } else {
       form = await request.formData();
       if (view === 'login') {
-        const who = await identify(env.DB, support, value(form, 'email'), value(form, 'key'));
+        const who = await identify(env.DB, support, value(form, 'email'), String(form.get('key') ?? ''));
         if (who) {
           await access.start(who.credential);
           return Astro.redirect('/admin/', 303);
         }
         Astro.response.status = 401;
-        error = 'E-mail ou chave de acesso inválidos.';
+        error = 'E-mail ou senha incorretos.';
+      } else if (view === 'esqueci') {
+        if (panelMail) await requestAccessReset(env.DB, panelMail, value(form, 'email'), linkOrigin, (await settings(env.DB)).name);
+        notice = 'Se este e-mail tiver acesso ao painel, você receberá um link válido por 15 minutos. Confira também a caixa de spam.';
+      } else if (view === 'convite' || view === 'redefinir') {
+        const credential = await usePasswordLink(env.DB, view, linkToken, form);
+        if (logged) await access.end();
+        await access.start(credential);
+        return Astro.redirect('/admin/?bemvindo=1', 303);
       } else {
         if (ordering && orderGroup && form.get('action') === 'sort') {
           await saveOrder(env.DB, orderGroup, form, orderParent);
@@ -157,7 +184,23 @@ if (request.method === 'POST') {
         else if (view === 'highlights') await saveHighlight(env, form);
         else if (view === 'optimization') await saveOptimization(env.DB, form);
         else if (view === 'checkout') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
-        else if (view === 'customers') await saveContact(env.DB, form);
+        else if (view === 'customers') {
+          if (form.get('action') === 'reset_link') {
+            const made = await adminResetLink(env.DB, value(form, 'contact_id'), linkOrigin);
+            if (!made) throw new CatalogError('Este cliente não tem conta com senha.');
+            setFlash({ kind: 'customer', label: made.name, email: made.email, link: made.link, until: Math.floor(Date.now() / 1000) + 86400 });
+            return Astro.redirect('/admin/?view=customers&cliente=' + encodeURIComponent(value(form, 'contact_id')), 303);
+          }
+          await saveContact(env.DB, form);
+        }
+        else if (view === 'mail') {
+          if (form.get('action') === 'mail_remove') {
+            await removeMailKey(env.DB);
+            return Astro.redirect('/admin/?view=mail&saved=removed', 303);
+          }
+          const result = await saveMail(env, form);
+          return Astro.redirect('/admin/?view=mail&saved=' + result, 303);
+        }
         else if (view === 'delivery') {
           if (form.get('action') === 'test_carrier') {
             shippingTest = await testCarrierQuote(env.DB, env as Env & ShippingConfig, value(form, 'test_cep'));
@@ -186,9 +229,11 @@ if (request.method === 'POST') {
             await revokeAccess(env.DB, value(form, 'access_id'));
             return Astro.redirect('/admin/?view=access&saved=revoked', 303);
           }
-          // The key travels once in a short-lived cookie, so reloading the page cannot create a duplicate.
-          const made = await createAccess(env.DB, form);
-          cookies.set(flashName, btoa(encodeURIComponent(JSON.stringify(made))), { ...flashOptions, maxAge: 120 });
+          const renewing = form.get('action') === 'renew';
+          const made = renewing
+            ? await renewAccess(env.DB, value(form, 'access_id'), form, linkOrigin)
+            : await createInvite(env.DB, form, linkOrigin);
+          setFlash({ kind: 'access', renewed: renewing, ...made });
           return Astro.redirect('/admin/?view=access&created=1', 303);
         }
         else if (view === 'media') {
@@ -216,6 +261,12 @@ const storeForm = form && !form.has('action') ? form : undefined;
 const title =
   view === 'login'
     ? 'Acesso administrativo'
+    : view === 'convite'
+      ? 'Criar sua senha'
+      : view === 'redefinir'
+        ? 'Criar nova senha'
+        : view === 'esqueci'
+          ? 'Esqueci minha senha'
     : view === 'edit'
       ? id
         ? 'Editar produto'
@@ -274,41 +325,86 @@ const notices: Record<string, string> = {
   settings: 'Configurações atualizadas.',
   optimization: 'Otimização atualizada.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
+  mail: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
+    : url.searchParams.get('saved') === 'removed' ? 'Chave do Resend removida. O "Esqueci minha senha" fica oculto até cadastrar outra.' : 'E-mail atualizado.',
 };
 const accessList = view === 'access' ? await accesses(env.DB) : [];
 ---
 
 <Base title={title} brand={config.name} icon={config.logo_id ? logo : undefined}>
-  {view === 'login' ? (
+  {isPublicView ? (
     <main class="login">
       <div class="signin">
         <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="152" height="152" alt={config.name} />
-        <form method="post" class="stack">
+        <div class="stack card">
           <h1>{title}</h1>
           {error && (
             <p class="error" role="alert">
               {error}
             </p>
           )}
-          <label>
-            E-mail
-            <input
-              type="email"
-              name="email"
-              autocomplete="username"
-              required
-              maxlength="254"
-              value={form ? value(form, 'email') : ''}
-            />
-          </label>
-          <label>
-            Chave de acesso
-            <input type="password" name="key" autocomplete="current-password" required maxlength="100" />
-          </label>
-          <button>
-            <Icon name="lock" size={16} /> Entrar no painel
-          </button>
-        </form>
+          {notice && <p class="success" role="status">{notice}</p>}
+          {view === 'login' && (
+            <form method="post" class="stack">
+              <label>
+                E-mail
+                <input type="email" name="email" autocomplete="username" required maxlength="254" value={form ? value(form, 'email') : ''} />
+              </label>
+              <label>
+                Senha
+                <input type="password" name="key" autocomplete="current-password" required maxlength="128" />
+              </label>
+              <button>
+                <Icon name="lock" size={16} /> Entrar no painel
+              </button>
+              {panelMail && <a class="link" href="/admin/?view=esqueci">Esqueci minha senha</a>}
+            </form>
+          )}
+          {view === 'esqueci' && (
+            panelMail ? (
+              !notice && (
+                <form method="post" class="stack">
+                  <p class="muted">Informe o e-mail do seu acesso. Enviaremos um link para criar uma nova senha.</p>
+                  <label>
+                    E-mail
+                    <input type="email" name="email" autocomplete="username" required maxlength="254" />
+                  </label>
+                  <button>Enviar link</button>
+                </form>
+              )
+            ) : (
+              <p class="muted">Peça ao suporte da loja um novo link de acesso.</p>
+            )
+          )}
+          {(view === 'convite' || view === 'redefinir') && (
+            linkFor ? (
+              <form method="post" class="stack">
+                <p class="muted">
+                  {view === 'convite' ? `Olá, ${linkFor.label}. Crie a senha que você vai usar para entrar no painel.` : 'Crie uma nova senha para entrar no painel.'}
+                </p>
+                <label>
+                  E-mail
+                  <input type="email" name="email" autocomplete="username" value={linkFor.email} readonly />
+                </label>
+                <label>
+                  Nova senha
+                  <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required />
+                  <small class="muted">Use de 12 a 128 caracteres.</small>
+                </label>
+                <label>
+                  Confirmar senha
+                  <input type="password" name="confirm" autocomplete="new-password" minlength="12" maxlength="128" required />
+                </label>
+                <button>
+                  <Icon name="lock" size={16} /> Salvar senha e entrar
+                </button>
+              </form>
+            ) : (
+              <p class="muted">Este link expirou ou já foi usado. {view === 'convite' ? 'Peça um novo convite ao suporte da loja.' : 'Peça um novo link.'}</p>
+            )
+          )}
+          {view !== 'login' && <a class="link" href="/admin/?view=login">Voltar ao login</a>}
+        </div>
       </div>
     </main>
   ) : (
@@ -391,6 +487,9 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               ))}
             </nav>
           )}
+          {!error && url.searchParams.has('bemvindo') && (
+            <p role="status" class="success">Senha salva. Você já está no painel.</p>
+          )}
           {error ? (
             <p class="error" role="alert">
               {error}
@@ -431,9 +530,10 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'finance' && <Finance />}
           {view === 'checkout' && <CheckoutSettings />}
           {view === 'optimization' && <Optimization form={form} />}
-          {view === 'access' && <Access list={accessList} created={createdAccess} {form} max={maxAccesses} />}
+          {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
+          {view === 'mail' && <MailSettings {form} storeName={config.name} />}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
-          {view === 'customers' && <Customers addingLead={addingLead} form={form} />}
+          {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} />}
           {view === 'edit' && (
             <>
               <Editor gallery={gallery} product={product} variants={product ? variants : []} media={media} form={editorForm}

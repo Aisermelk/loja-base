@@ -170,7 +170,8 @@ export async function resetOwner(db: D1Database, token: string) {
   return db
     .prepare('SELECT email FROM customers WHERE reset_hash=? AND reset_expires>? AND guest_email IS NULL')
     .bind(digest(token), now())
-    .first<string>('email');
+    .first<string>('email')
+    .then(email => email ?? null);
 }
 
 /** Uses a reset link once. Changing the password ends every session (trigger invalidate_sessions). */
