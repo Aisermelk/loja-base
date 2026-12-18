@@ -10,15 +10,12 @@ export type Choice = {
   color: string;
   size: string;
   stock: number;
-  personalization_label: string;
-  personalization_max: number;
-  personalization_required: number;
 };
-// "line" identifica a linha da sacola: a variação mais o texto da personalização, se houver.
-export type CartItem = Choice & { quantity: number; line: string; personalization: string };
+// "line" identifica a linha da sacola: a variação mais a observação da cliente, se houver.
+export type CartItem = Choice & { quantity: number; line: string; note: string };
 export const maxLines = 50;
 export const maxUnits = 999999;
-export const maxPersonalization = 120;
+export const maxNote = 120;
 // Cookies acima de 4 KB são descartados pelo navegador.
 export const maxBagLength = 3800;
 export const key = 'loja_bag';
@@ -26,7 +23,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 type Quantities = Map<string, number>;
 const separator = '\n';
 
-export function cleanPersonalization(raw: string) {
+export function cleanNote(raw: string) {
   return raw.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 export const lineKey = (id: string, text = '') => (text ? id + separator + text : id);
@@ -50,7 +47,7 @@ function decodeText(raw: string) {
   try {
     const binary = atob(raw.slice(1).replaceAll('-', '+').replaceAll('.', '/'));
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
-    return text && text.length <= maxPersonalization && cleanPersonalization(text) === text ? text : null;
+    return text && text.length <= maxNote && cleanNote(text) === text ? text : null;
   } catch {
     return null;
   }
@@ -90,7 +87,6 @@ export async function choices(db: D1Database, lines: string[]) {
   const result = await db
     .prepare(
       `SELECT v.id,v.product_id,v.color,v.size,v.stock-v.reserved AS stock,p.name,p.price_cents,
-    p.personalization_label,p.personalization_max,p.personalization_required,
     coalesce(p.cover_id,(SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover
     FROM variants v JOIN products p ON p.id=v.product_id
     WHERE p.status='published' AND v.removed_at IS NULL AND v.id IN (SELECT value FROM json_each(?))`,
@@ -98,10 +94,6 @@ export async function choices(db: D1Database, lines: string[]) {
     .bind(JSON.stringify(ids))
     .all<Choice>();
   return result.results;
-}
-export function personalizationProblem(choice: Pick<Choice, 'personalization_label' | 'personalization_max' | 'personalization_required'>, text: string) {
-  if (!text) return choice.personalization_required === 1;
-  return !choice.personalization_label || text.length > choice.personalization_max;
 }
 export function reconcile(requested: Quantities, options: Choice[]) {
   const current = new Map(options.map((v) => [v.id, v]));
@@ -115,14 +107,14 @@ export function reconcile(requested: Quantities, options: Choice[]) {
     const { id, text } = splitLine(line);
     const v = current.get(id);
     const left = v ? v.stock - (used.get(id) ?? 0) : 0;
-    if (!v || left < 1 || personalizationProblem(v, text)) {
+    if (!v || left < 1) {
       adjusted = true;
       continue;
     }
     const quantity = Math.min(n, left);
     if (n !== quantity) adjusted = true;
     used.set(id, (used.get(id) ?? 0) + quantity);
-    items.push({ ...v, quantity, line, personalization: text });
+    items.push({ ...v, quantity, line, note: text });
     bag.set(line, quantity);
     count += quantity;
     subtotal += quantity * v.price_cents;
@@ -173,7 +165,6 @@ export const messages = {
   set: 'Quantidade atualizada.',
   stock: 'A quantidade solicitada não está disponível. Confira o saldo da peça.',
   limit: 'Sua sacola atingiu o limite de 50 variações diferentes.',
-  personalization: 'Confira o texto da personalização antes de adicionar a peça.',
   invalid: 'Não foi possível alterar a sacola. Confira os dados e tente novamente.',
   adjusted: 'A disponibilidade mudou. Atualizamos a sacola de acordo com o estoque atual.',
 };

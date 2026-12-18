@@ -19,9 +19,6 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('description', product.description);
   form.set('seo_title', '');
   form.set('seo_description', '');
-  form.set('personalization_label', product.personalization_label ?? '');
-  form.set('personalization_max', String(product.personalization_max ?? 30));
-  if (product.personalization_required) form.set('personalization_required', '1');
   const photos = [...new Set([product.cover_id, ...gallery].filter((id): id is string => !!id))];
   if (photos[0]) form.set('cover', photos[0]);
   for (const id of photos) form.append('gallery', id);

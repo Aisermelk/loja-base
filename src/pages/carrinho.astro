@@ -45,13 +45,11 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
                 <p>
                   <span class="cap">{v.color}</span> · {v.size}
                 </p>
-                {v.personalization && (
-                  <p class="personalization-note">{v.personalization_label || 'Personalização'}: <strong>{v.personalization}</strong></p>
-                )}
+                {v.note && <p class="order-note">Observação: <strong>{v.note}</strong></p>}
                 <p>{money(v.price_cents)} por unidade</p>
                 <form class="line-actions" method="post" action="/api/sacola">
                   <input type="hidden" name="id" value={v.id} />
-                  {v.personalization && <input type="hidden" name="personalization" value={v.personalization} />}
+                  {v.note && <input type="hidden" name="note" value={v.note} />}
                   <input type="hidden" name="action" value="set" />
                   <div class="quantity">
                     <button

@@ -11,6 +11,6 @@
   "features": {
     "shopee": true,
     "whatsapp": true,
-    "personalization": true
+    "notes": true
   }
 }

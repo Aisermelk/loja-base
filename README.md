@@ -6,7 +6,7 @@ Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers co
 
 | Arquivo | O que guarda |
 | --- | --- |
-| `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `personalization`) |
+| `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `notes`) |
 | `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
 | `public/brand/` | Logo e banner padrão, usados até a lojista enviar os seus pelo painel |
 | `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
@@ -46,8 +46,8 @@ Como a identidade da loja fica nos arquivos da tabela acima, conflitos costumam 
 
 - **Fotos otimizadas automaticamente.** O navegador reduz cada foto para até 1800 px, converte para WebP e gera uma miniatura de até 800 px antes de enviar. Uma foto de 10 MB do celular costuma virar algumas centenas de KB. A vitrine usa a miniatura nas listas e a foto completa só quando precisa. As fotos são entregues com ETag: o navegador reaproveita a cópia e a loja continua conferindo a publicação a cada visita. Fotos enviadas antes dessa mudança continuam funcionando, sem miniatura.
 - **Envio de várias fotos.** A Mídia aceita até 12 imagens por vez. Os quadros de fotos do produto e da biblioteca aceitam arrastar e soltar, e os envios mostram uma barra de progresso.
-- **Duplicar produto.** No editor, **Duplicar este produto** abre uma cópia em rascunho com fotos, preços, categoria, tags, cores, tamanhos e personalização. SKU e estoque ficam em branco, porque o SKU é único na loja. O vídeo não é copiado.
-- **Personalização.** Cada produto pode pedir um texto à cliente, como o nome para gravar, com limite de caracteres e opção de ser obrigatório. O texto aparece na sacola, no resumo do checkout, em **Pedidos** e no histórico da conta. Duas unidades da mesma peça com textos diferentes viram linhas separadas e dividem o mesmo saldo. Produtos com personalização obrigatória saem da compra rápida da vitrine. Para desligar a função na loja inteira, use `"personalization": false` em `loja.config.json`.
+- **Duplicar produto.** No editor, **Duplicar este produto** abre uma cópia em rascunho com fotos, preços, categoria, tags, cores e tamanhos. SKU e estoque ficam em branco, porque o SKU é único na loja. O vídeo não é copiado.
+- **Observação na peça.** A página de cada produto tem um campo opcional **Observação**, que a cliente pode deixar em branco. O texto aparece na sacola, no resumo do checkout, em **Pedidos** e no histórico da conta. Duas unidades da mesma peça com observações diferentes viram linhas separadas e dividem o mesmo saldo. Para desligar o campo, use `"notes": false` em `loja.config.json`. Se uma loja precisar de algo mais específico, como nome para gravar, ajuste só nela.
 - **Checklist de lançamento** na Visão geral, com link para cada tela.
 
 ## Desenvolvimento local

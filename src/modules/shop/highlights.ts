@@ -16,7 +16,7 @@ export async function highlights(db: D1Database) {
 
 export async function showcaseHighlights(db: D1Database) {
   const { results } = await db.prepare(`SELECT h.title,h.image_id,
-    p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,p.personalization_required,1 AS is_featured,${cardPhotos},${inStock} AS available
+    p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,1 AS is_featured,${cardPhotos},${inStock} AS available
     FROM storefront_highlights h LEFT JOIN products p
       ON p.id=h.product_id AND p.status='published' AND p.deleted_at IS NULL
     WHERE p.id IS NOT NULL OR h.image_id IS NOT NULL

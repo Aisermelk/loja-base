@@ -29,8 +29,8 @@ export async function makeQuote(db: D1Database, config: Parameters<typeof quoteS
     throw new AccountError('A disponibilidade mudou. Confira sua sacola antes de continuar.');
   const options = await quoteShipping(db, config, address.postal_code, cart.items, address.state);
   if (!options.length) throw new AccountError('Nenhuma opção de entrega disponível para este endereço.');
-  const items = cart.items.map(({ id, name, quantity, price_cents, personalization }) =>
-    ({ id, name, quantity, price_cents, ...(personalization ? { personalization } : {}) }));
+  const items = cart.items.map(({ id, name, quantity, price_cents, note }) =>
+    ({ id, name, quantity, price_cents, ...(note ? { note } : {}) }));
   const id = crypto.randomUUID();
   await db.prepare(`INSERT INTO checkout_quotes VALUES(?,?,?,?,?,?,?,?)`).bind(
     id, user.id, now() + quoteLifetime, user.cart, address.id,
@@ -46,7 +46,7 @@ export async function getQuote(db: D1Database, customerId: string, id: string) {
     id: row.id,
     addressId: row.address_id,
     address: JSON.parse(row.address) as Address[keyof Address][],
-    items: JSON.parse(row.items) as (Pick<CartItem, 'id' | 'name' | 'quantity' | 'price_cents'> & { personalization?: string })[],
+    items: JSON.parse(row.items) as (Pick<CartItem, 'id' | 'name' | 'quantity' | 'price_cents'> & { note?: string })[],
     options: JSON.parse(row.options) as ShippingOption[],
   };
 }

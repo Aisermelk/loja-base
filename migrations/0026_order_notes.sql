@@ -1,30 +1,18 @@
--- Personalização opcional por produto (ex.: "Nome para gravar").
--- Rótulo vazio desliga o campo. O texto escolhido vai para a sacola e para o pedido.
-ALTER TABLE products ADD COLUMN personalization_label TEXT NOT NULL DEFAULT ''
-  CHECK (length(personalization_label) <= 60);
-ALTER TABLE products ADD COLUMN personalization_max INTEGER NOT NULL DEFAULT 30
-  CHECK (personalization_max BETWEEN 1 AND 120);
-ALTER TABLE products ADD COLUMN personalization_required INTEGER NOT NULL DEFAULT 0
-  CHECK (personalization_required IN (0, 1));
-ALTER TABLE order_items ADD COLUMN personalization TEXT NOT NULL DEFAULT ''
-  CHECK (length(personalization) <= 120);
+-- Observação opcional que a cliente escreve ao adicionar uma peça à sacola.
+-- O texto segue para o pedido. A mesma variação pode aparecer em mais de uma linha,
+-- com observações diferentes, por isso a reserva e a baixa de estoque somam as linhas.
+ALTER TABLE order_items ADD COLUMN note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 120);
 
--- A mesma variação pode aparecer em mais de uma linha, com textos diferentes.
--- Por isso a reserva e a baixa de estoque passam a somar as linhas da variação.
 DROP TRIGGER checkout_start;
 CREATE TRIGGER checkout_start AFTER INSERT ON orders WHEN NEW.checkout IS NOT NULL
 BEGIN
-  INSERT INTO order_items(order_id,name,sku,color,size,quantity,price_cents,variant_id,personalization)
+  INSERT INTO order_items(order_id,name,sku,color,size,quantity,price_cents,variant_id,note)
   SELECT NEW.id,p.name,v.sku,v.color,v.size,json_extract(line.value,'$.quantity'),p.price_cents,v.id,
-    coalesce(json_extract(line.value,'$.personalization'),'')
+    coalesce(json_extract(line.value,'$.note'),'')
   FROM json_each(NEW.checkout) line
   JOIN variants v ON v.id=json_extract(line.value,'$.id')
   JOIN products p ON p.id=v.product_id
-  WHERE p.status='published' AND p.price_cents=json_extract(line.value,'$.price_cents')
-    AND (
-      (coalesce(json_extract(line.value,'$.personalization'),'')='' AND p.personalization_required=0)
-      OR (p.personalization_label<>'' AND length(json_extract(line.value,'$.personalization')) BETWEEN 1 AND p.personalization_max)
-    );
+  WHERE p.status='published' AND p.price_cents=json_extract(line.value,'$.price_cents');
   SELECT CASE WHEN changes() <> json_array_length(NEW.checkout) THEN RAISE(ABORT,'checkout_changed') END;
   UPDATE variants SET reserved=reserved+(
     SELECT SUM(i.quantity) FROM order_items i WHERE i.order_id=NEW.id AND i.variant_id=variants.id

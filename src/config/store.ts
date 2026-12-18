@@ -18,7 +18,7 @@ export const store = {
 export const features = {
   shopee: config.features.shopee !== false,
   whatsapp: config.features.whatsapp !== false,
-  personalization: config.features.personalization !== false,
+  notes: config.features.notes !== false,
 } as const;
 
 const officialStore = new URL(store.url);

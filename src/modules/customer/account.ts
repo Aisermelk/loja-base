@@ -25,7 +25,7 @@ type Line = {
   color: string;
   size: string;
   price_cents: number;
-  personalization: string;
+  note: string;
 };
 export async function orders(db: D1Database, owner: string) {
   const [list, lines] = await Promise.all([

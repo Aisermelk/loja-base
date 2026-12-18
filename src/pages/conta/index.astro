@@ -382,7 +382,7 @@ const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: '
                         <span>
                           {i.quantity} × {i.name}
                           <small>
-                            {i.color} · {i.size}{i.personalization && ' · ' + i.personalization}
+                            {i.color} · {i.size}{i.note && ' · Obs.: ' + i.note}
                           </small>
                         </span>
                         <span>{money(i.price_cents * i.quantity)}</span>

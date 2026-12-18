@@ -36,7 +36,7 @@ const { product: p, eager = false, showFeatured = true } = Astro.props;
       <span>{money(p.price_cents)}</span>
     </p>
     <div class="quick-buy-actions">
-      {p.available === 1 && p.personalization_required !== 1 && <button class="bare quick-buy" type="button" data-quick-buy={p.id}
+      {p.available === 1 && <button class="bare quick-buy" type="button" data-quick-buy={p.id}
         data-product-name={p.name} aria-label={'Adicionar ' + p.name + ' à sacola'} hidden>
         <Icon name="bag" size={21} />
       </button>}

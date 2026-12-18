@@ -54,7 +54,7 @@ test('numerações seguem a ordem de vestuário', () => {
 function fixture(t, promotions = false, extra = '') {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0008_media_deletions', '0009_merchandising', '0010_store_operations', '0011_store_contacts', '0012_optimization', '0013_single_shipping_mode', '0014_product_video', '0015_guest_checkout', '0016_storefront_highlights', '0017_storefront_order', '0018_remove_variants', '0019_category_order', '0020_subcategories', '0023_product_shopee_link', '0026_personalization']) {
+  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0008_media_deletions', '0009_merchandising', '0010_store_operations', '0011_store_contacts', '0012_optimization', '0013_single_shipping_mode', '0014_product_video', '0015_guest_checkout', '0016_storefront_highlights', '0017_storefront_order', '0018_remove_variants', '0019_category_order', '0020_subcategories', '0023_product_shopee_link', '0026_order_notes']) {
     db.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url), 'utf8'));
   }
   db.exec(`INSERT INTO products(id,name,status,price_cents) VALUES
@@ -229,19 +229,19 @@ test('subcategorias mantêm a ordem dentro da categoria principal e seus produto
   await assert.rejects(saveTerm(db, edit), /categoria principal válida/);
 });
 
-test('a sacola guarda o texto da personalização com acentos e símbolos', async () => {
-  const { lineKey, splitLine, cleanPersonalization } = await import('../src/modules/shop/cart.ts');
-  const bag = new Map([[lineKey(id, 'Ana & João_2 ♥'), 1], [id, 2], [lineKey(id, 'Mãe'), 1]]);
+test('a sacola guarda a observação com acentos e símbolos', async () => {
+  const { lineKey, splitLine, cleanNote } = await import('../src/modules/shop/cart.ts');
+  const bag = new Map([[lineKey(id, 'Embrulhar p/ presente_2 ♥'), 1], [id, 2], [lineKey(id, 'Mãe'), 1]]);
   const encoded = encodeBag(bag);
   assert.doesNotMatch(encoded, /[\s;,]/);
   assert.deepEqual(parseBag(encoded), bag);
   assert.deepEqual(splitLine(lineKey(id, 'Ana')), { id, text: 'Ana' });
-  assert.equal(cleanPersonalization('  Ana\n\tMaria  '), 'Ana Maria');
+  assert.equal(cleanNote('  Ana\n\tMaria  '), 'Ana Maria');
   for (const value of [id + '_1_xyz', id + '_1_t', id + '_1_t!!', id + '_1_tQQ_extra'])
     assert.equal(parseBag(value).size, 0, value);
 });
 
-test('linhas com textos diferentes dividem o saldo da mesma variação', async () => {
+test('linhas com observações diferentes dividem o saldo da mesma variação', async () => {
   const { lineKey } = await import('../src/modules/shop/cart.ts');
   const bag = new Map();
   assert.equal(change(bag, lineKey(id, 'Ana'), 'add', '2', 3), 'add');
@@ -252,16 +252,12 @@ test('linhas com textos diferentes dividem o saldo da mesma variação', async (
   assert.equal(bag.size, 1);
 });
 
-test('a sacola descarta personalização que o produto não aceita e respeita o limite do cookie', async () => {
+test('a sacola leva a observação aos itens e respeita o limite do cookie', async () => {
   const { lineKey, maxBagLength } = await import('../src/modules/shop/cart.ts');
-  const base = { id, product_id: 'a', name: 'Anel', cover: null, price_cents: 100, color: 'prata', size: '14', stock: 5,
-    personalization_label: 'Nome', personalization_max: 5, personalization_required: 1 };
-  const requested = new Map([[lineKey(id, 'Ana'), 1], [lineKey(id, 'Longo demais'), 1], [id, 1]]);
-  const result = reconcile(requested, [base]);
-  assert.deepEqual([...result.bag.keys()], [lineKey(id, 'Ana')]);
+  const base = { id, product_id: 'a', name: 'Anel', cover: null, price_cents: 100, color: 'prata', size: '14', stock: 2 };
+  const result = reconcile(new Map([[lineKey(id, 'Ana'), 1], [id, 5]]), [base]);
+  assert.deepEqual(result.items.map(item => [item.note, item.quantity]), [['Ana', 1], ['', 1]]);
   assert.equal(result.adjusted, true);
-  assert.equal(result.items[0].personalization, 'Ana');
-  assert.equal(reconcile(new Map([[lineKey(id, 'Ana'), 1]]), [{ ...base, personalization_label: '' }]).bag.size, 0);
 
   const full = new Map();
   let answer = 'add';

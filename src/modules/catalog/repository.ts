@@ -18,9 +18,6 @@ export type Product = {
   revision: number;
   collection_position: number | null;
   shopee_url: string | null;
-  personalization_label: string;
-  personalization_max: number;
-  personalization_required: number;
   cover_id: string | null;
   units: number;
   variants: number;
@@ -36,17 +33,6 @@ export type Variant = {
   available: number;
 };
 export type Movement = { sku: string; delta: number; reason: string; created_at: string };
-
-// Campo de personalização do produto. Ausente no formulário = mantém o que já estava salvo.
-export function readPersonalization(form: FormData) {
-  if (!form.has('personalization_label')) return null;
-  const label = value(form, 'personalization_label');
-  const max = value(form, 'personalization_max') || '30';
-  if (label.length > 60) throw new CatalogError('O nome do campo de personalização pode ter até 60 caracteres.');
-  if (!/^\d{1,3}$/.test(max) || Number(max) < 1 || Number(max) > 120)
-    throw new CatalogError('O limite da personalização deve ficar entre 1 e 120 caracteres.');
-  return { label, max: Number(max), required: label && form.has('personalization_required') ? 1 : 0 };
-}
 
 export async function catalog(db: D1Database, storefrontOrder = false) {
   const result = await db
@@ -131,7 +117,6 @@ export async function saveProduct(
   if (position && !/^[1-9]\d{0,3}$/.test(position))
     throw new CatalogError('Informe uma posição entre 1 e 9999 ou deixe o campo vazio.');
   const collectionPosition = position ? Number(position) : null;
-  const personalization = readPersonalization(form);
   const tags = [...new Set(form.getAll('tag').map(String))];
   if (tags.length > 20) throw new CatalogError('Selecione até 20 tags por produto.');
   if (!Object.hasOwn(labels, status) || description.length > 4000)
@@ -168,22 +153,15 @@ export async function saveProduct(
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
         shopee_url=CASE WHEN ? THEN ? ELSE shopee_url END,
-        personalization_label=CASE WHEN ? THEN ? ELSE personalization_label END,
-        personalization_max=CASE WHEN ? THEN ? ELSE personalization_max END,
-        personalization_required=CASE WHEN ? THEN ? ELSE personalization_required END,
         updated_at=CURRENT_TIMESTAMP,revision=? WHERE id=?`,
           )
-          .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl,
-            Number(!!personalization), personalization?.label ?? '', Number(!!personalization), personalization?.max ?? 30,
-            Number(!!personalization), personalization?.required ?? 0, Number(revision) + 1, id)
+          .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl, Number(revision) + 1, id)
       : db
           .prepare(
-            `INSERT INTO products(name,price_cents,status,description,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,
-          personalization_label,personalization_max,personalization_required,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+            `INSERT INTO products(name,price_cents,status,description,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,id,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
-          .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl,
-            personalization?.label ?? '', personalization?.max ?? 30, personalization?.required ?? 0, productId),
+          .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, productId),
   ];
   if (id) {
     changes.push(db.prepare('DELETE FROM product_images WHERE product_id=?').bind(id));
