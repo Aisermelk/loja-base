@@ -914,3 +914,15 @@ legend {
   object-fit: contain;
 }
 .drawer-brand img.custom-logo { object-fit: contain; mix-blend-mode: normal; }
+
+/* Personalização da peça */
+.personalization { display: grid; gap: 6px; margin-block: 18px 6px; }
+.personalization span { font-weight: 600; }
+.personalization input {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+.personalization small, .personalization-note { color: var(--color-text-muted); }
+.personalization-note strong { color: var(--color-text); font-weight: 600; }

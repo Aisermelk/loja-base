@@ -331,3 +331,36 @@ test('etiqueta exige pagamento e confirmação do preço, compra uma vez e salva
   assert.equal((await getOrder(db, 'a', order)).tracking, 'AA123456789BR');
   assert.equal((await getOrder(db, 'a', order)).status, 'paid');
 });
+
+test('personalização segue da sacola ao pedido e a reserva soma linhas da mesma variação', async t => {
+  const { sqlite, db, shipping } = fixture(t);
+  t.mock.method(globalThis, 'fetch', async () => shipping());
+  const { encodeBag, lineKey } = await import('../src/modules/shop/cart.ts');
+  sqlite.exec(`UPDATE products SET personalization_label='Nome para gravar', personalization_max=12;
+    UPDATE variants SET stock=3`);
+  const cart = encodeBag(new Map([[lineKey(variant, 'Ana'), 1], [lineKey(variant, 'João_2'), 2]]));
+  sqlite.prepare("UPDATE customers SET cart=? WHERE id='a'").run(cart);
+  const user = { id: 'a', cart };
+  const quote = await makeQuote(db, config, user, 'aa');
+  await createOrder(db, user, quote, '1');
+  const items = sqlite.prepare('SELECT quantity,personalization FROM order_items ORDER BY id').all().map(row => ({ ...row }));
+  assert.deepEqual(items, [{ quantity: 1, personalization: 'Ana' }, { quantity: 2, personalization: 'João_2' }]);
+  assert.deepEqual({ ...sqlite.prepare('SELECT stock,reserved FROM variants').get() }, { stock: 3, reserved: 3 });
+  sqlite.exec("UPDATE orders SET payment_provider='mercado_pago'");
+  await applyPayment(db, status(9, quote, 'approved', 219.70));
+  assert.deepEqual({ ...sqlite.prepare('SELECT stock,reserved FROM variants').get() }, { stock: 0, reserved: 0 });
+});
+
+test('pedido é recusado se a personalização ficar inválida depois da cotação', async t => {
+  const { sqlite, db, shipping } = fixture(t);
+  t.mock.method(globalThis, 'fetch', async () => shipping());
+  const { encodeBag, lineKey } = await import('../src/modules/shop/cart.ts');
+  sqlite.exec("UPDATE products SET personalization_label='Nome', personalization_max=12");
+  const cart = encodeBag(new Map([[lineKey(variant, 'Ana'), 1]]));
+  sqlite.prepare("UPDATE customers SET cart=? WHERE id='a'").run(cart);
+  const user = { id: 'a', cart };
+  const quote = await makeQuote(db, config, user, 'aa');
+  sqlite.exec("UPDATE products SET personalization_label=''");
+  await assert.rejects(createOrder(db, user, quote, '1'), /preço ou o estoque mudou/);
+  assert.equal(sqlite.prepare('SELECT reserved FROM variants').get().reserved, 0);
+});

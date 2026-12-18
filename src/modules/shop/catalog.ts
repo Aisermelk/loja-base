@@ -23,6 +23,7 @@ export type Card = {
   compare_at_cents: number | null;
   is_featured: number;
   shopee_url: string | null;
+  personalization_required: number;
   cover: string | null;
   second: string | null;
   available: number;
@@ -91,7 +92,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
   const page = Math.max(1, Math.min(pages, Math.trunc(Number(params.get('pagina')) || 1)));
   const items = await db
     .prepare(
-      `SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},
+      `SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,p.personalization_required,${highlighted} AS is_featured,${cardPhotos},
       EXISTS(SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved) available
       ${sql} ORDER BY ${sortPrefix}p.created_at DESC,p.rowid DESC LIMIT ? OFFSET ?`,
     )
@@ -140,7 +141,8 @@ export async function showcaseAvailability(db: D1Database) {
 export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
-      `SELECT id,name,description,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url FROM products
+      `SELECT id,name,description,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
+      personalization_label,personalization_max,personalization_required FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -155,6 +157,9 @@ export async function product(db: D1Database, id: string) {
       compare_at_cents: number | null;
       cover_id: string | null;
       shopee_url: string | null;
+      personalization_label: string;
+      personalization_max: number;
+      personalization_required: number;
     }>();
   if (!item) return null;
   const [options, extra, terms] = await Promise.all([

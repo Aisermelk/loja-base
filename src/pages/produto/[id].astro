@@ -4,7 +4,8 @@ import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
 import Icon from '../../components/shop/Icon.astro';
 import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
-import { readCart } from '../../modules/shop/cart';
+import { maxPersonalization, readCart, variantQuantity } from '../../modules/shop/cart';
+import { features } from '../../config/store';
 const [item, cart] = await Promise.all([
   product(env.DB, Astro.params.id ?? ''),
   readCart(env.DB, Astro.cookies, Astro.locals.customer),
@@ -15,7 +16,7 @@ const colors = [...new Set(item?.options.map((v) => v.color))];
 const sizes = [...new Set(item?.options.map((v) => v.size))].sort(sizeOrder);
 const options = (item?.options ?? []).map((v) => ({
   ...v,
-  left: Math.max(0, v.stock - (cart.bag.get(v.id) ?? 0)),
+  left: Math.max(0, v.stock - variantQuantity(cart.bag, v.id)),
 }));
 const start = options.find((v) => v.left > 0)?.color ?? colors[0];
 const available = options.some((v) => v.stock > 0);
@@ -114,6 +115,14 @@ const available = options.some((v) => v.stock > 0);
                   ))}
                 </div>
               </fieldset>
+              {features.personalization && item.personalization_label && (
+                <label class="personalization">
+                  <span>{item.personalization_label}{item.personalization_required ? '' : ' (opcional)'}</span>
+                  <input name="personalization" maxlength={Math.min(item.personalization_max, maxPersonalization)}
+                    required={item.personalization_required === 1} autocomplete="off" />
+                  <small>Até {item.personalization_max} caracteres. Confira a grafia: a peça é feita com este texto.</small>
+                </label>
+              )}
               <p role="status" id="availability">
                 Selecione um tamanho.
               </p>

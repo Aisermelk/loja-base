@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { sizeOrder, type Option } from '../../modules/shop/catalog';
-import { change, choices, key, parseBag, reconcile, saveCart } from '../../modules/shop/cart';
+import {
+  change, choices, cleanPersonalization, key, lineKey, maxPersonalization, parseBag, personalizationProblem, reconcile, saveCart,
+} from '../../modules/shop/cart';
 
 export const GET: APIRoute = async ({ url }) => {
   const product = url.searchParams.get('produto') ?? '';
@@ -23,10 +25,15 @@ export const POST: APIRoute = async ({ request, url, cookies, redirect, locals }
   const id = String(form.get('id') ?? '');
   const action = form.get('remove') === '1' ? 'remove' : String(form.get('action') ?? '');
   const quantity = String(form.get('quantity') ?? '');
+  const text = cleanPersonalization(String(form.get('personalization') ?? '').slice(0, maxPersonalization * 2));
+  const line = lineKey(id, text);
   const requested = parseBag(locals.customer?.cart ?? cookies.get(key)?.value);
   const options = await choices(env.DB, [...requested.keys(), id]);
   const { bag, adjusted } = reconcile(requested, options);
-  const result = change(bag, id, action, quantity, options.find((v) => v.id === id)?.stock ?? 0);
+  const option = options.find((v) => v.id === id);
+  const result = action === 'add' && option && personalizationProblem(option, text)
+    ? 'personalization'
+    : change(bag, line, action, quantity, option?.stock ?? 0);
   const saved = await saveCart(env.DB, cookies, url, bag, locals.customer);
   if (request.headers.get('accept') === 'application/json') {
     const count = saved ? [...bag.values()].reduce((total, n) => total + n, 0) : null;

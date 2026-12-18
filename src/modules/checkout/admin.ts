@@ -20,7 +20,7 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
     o.needs_review,o.shipping_label,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,coalesce(c.guest_email,c.email) AS email,
     l.state AS label_state,l.price_cents AS label_price,l.provider_id AS label_id,
     (SELECT json_group_object(n.recipient,n.state) FROM order_notifications n WHERE n.order_id=o.id) notifications,
-    (SELECT json_group_array(json_object('name',i.name,'quantity',i.quantity,'sku',i.sku))
+    (SELECT json_group_array(json_object('name',i.name,'quantity',i.quantity,'sku',i.sku,'personalization',i.personalization))
       FROM order_items i WHERE i.order_id=o.id) items
     FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN shipping_labels l ON l.order_id=o.id
     WHERE o.checkout IS NOT NULL AND (?='' OR o.status=?) AND (?=0 OR o.rowid<?) AND (?='' OR o.id=?)

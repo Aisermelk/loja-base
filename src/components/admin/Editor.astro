@@ -68,6 +68,25 @@ const category = field('category_id', product?.category_id ?? '');
       <input name="shopee_url" type="url" maxlength="500" placeholder="https://shopee.com.br/…"
         value={field('shopee_url', product?.shopee_url ?? '')} />
     </label> : <input type="hidden" name="shopee_url" value={field('shopee_url', product?.shopee_url ?? '')} />}
+    {features.personalization && <fieldset class="stack personalization-settings">
+      <legend>Personalização (opcional)</legend>
+      <p class="muted">Use para peças feitas sob medida, como gravação de nome. Deixe o nome do campo em branco para vender sem personalização.</p>
+      <label>Nome do campo na loja
+        <input name="personalization_label" maxlength="60" placeholder="Ex.: Nome para gravar"
+          value={field('personalization_label', product?.personalization_label ?? '')} />
+      </label>
+      <div class="cols">
+        <label>Limite de caracteres
+          <input name="personalization_max" type="number" min="1" max="120" step="1"
+            value={field('personalization_max', product?.personalization_max ?? 30)} />
+        </label>
+        <label class="library-choice">
+          <input type="checkbox" name="personalization_required" value="1"
+            checked={form ? form.has('personalization_required') : product?.personalization_required === 1} />
+          <span>Obrigatório para comprar</span>
+        </label>
+      </div>
+    </fieldset>}
     <label>Posição na coleção
       <input name="collection_position" type="number" min="1" max="9999" step="1"
         value={field('collection_position', product?.collection_position ?? '')} />

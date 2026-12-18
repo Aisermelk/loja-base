@@ -108,7 +108,7 @@ const [cart, list, quote, order] = await Promise.all([
 ]);
 if (id && !order) return new Response(null, { status: 404 });
 const subtotal = quote?.items.reduce((sum, item) => sum + item.quantity * item.price_cents, 0) ?? cart.subtotal;
-const lines = order ? JSON.parse(order.checkout) as { name:string; quantity:number; price_cents:number }[] :
+const lines = order ? JSON.parse(order.checkout) as { name:string; quantity:number; price_cents:number; personalization?: string }[] :
   quote?.items ?? cart.items;
 const delivery = order ? JSON.parse(order.delivery_address) as string[] : [];
 const defaultAddress = list[0]?.id;
@@ -123,7 +123,7 @@ const defaultAddress = list[0]?.id;
       <div class="summary">
         {guest && <p>Para acompanhar este pedido, abra esta página no mesmo navegador em que fez a compra.</p>}
         <h2>{statusNames[order.status as keyof typeof statusNames]}</h2>
-        {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
+        {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}{line.personalization && <small class="personalization-note"> · {line.personalization}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
         <p>{order.shipping_label} · {order.delivery_days} dias úteis · {money(order.shipping_cents)}</p>
         <p>{delivery.filter(Boolean).join(' · ')}</p>
         {order.tracking && <p>Rastreio: <strong>{order.tracking}</strong></p>}
@@ -175,7 +175,7 @@ const defaultAddress = list[0]?.id;
         <aside class="summary">
           <h2>Resumo da compra</h2>
           <p>Saiba como usamos seus dados na <a class="under" href="/politica-de-privacidade/" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
-          {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
+          {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}{line.personalization && <small class="personalization-note"> · {line.personalization}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
           <p>Subtotal <strong>{money(subtotal)}</strong></p>
           {quote && (
             <form method="post" class="account-form">
