@@ -98,11 +98,13 @@ ${create ? '1' : '2'}. Publique a loja:
 ${create ? '2' : '3'}. Cadastre os segredos do Worker (cada comando pede o valor):
      npx wrangler secret put INTEGRATION_ENCRYPTION_KEY
         valor gerado agora, guarde no gerenciador de senhas: ${encryption}
-     npm run admin:key -- email-da-administradora
+     npm run admin:key -- seu-email
         e depois: npx wrangler secret put ADMIN_VERIFIER
+        (esta é a chave geral, só sua; não entregue para a cliente)
 
 ${create ? '3' : '4'}. Conecte o domínio ${domain} ao Worker no painel do Cloudflare.
 
 ${create ? '4' : '5'}. Ajuste o visual em src/styles/theme.css e entre no painel em https://${domain}/admin/.
    A Visão geral mostra o checklist do que falta para abrir a loja.
+   O acesso da cliente é gerado no próprio painel, em Configurações › Acessos.
 `);

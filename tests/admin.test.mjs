@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { configured, matches, acceptsRequest } from '../src/modules/admin/auth.ts';
+import { supportVerifier, identify, session, acceptsRequest, unix } from '../src/modules/admin/auth.ts';
+import { createAccess, revokeAccess, expiryFrom, maxAccesses } from '../src/modules/admin/access.ts';
 import { detectImage } from '../src/modules/admin/media.ts';
 import { saveProductWithImages } from '../src/modules/admin/product-images.ts';
 import { encryptSetting, decryptSetting } from '../src/modules/admin/integrations.ts';
@@ -42,22 +43,101 @@ test('movimentos são atômicos, sem saídas acima do saldo ou reenvio duplicado
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_movements').get().n, 2);
 });
 
-test('acesso fechado sem configuração e verificação de e-mail mais chave', async () => {
-  assert.deepEqual(configured({}), []);
-  assert.deepEqual(configured({ ADMIN_VERIFIER: 'errado' }), []);
+function d1Of(db) {
+  return {
+    prepare(sql) {
+      const stmt = db.prepare(sql);
+      let args = [];
+      return {
+        bind(...params) { args = params; return this; },
+        async first(key) { const row = stmt.get(...args); return key ? row?.[key] : (row ?? null); },
+        async all() { return { results: stmt.all(...args) }; },
+        async run() { return { meta: stmt.run(...args) }; },
+      };
+    },
+    async batch(queries) { const out = []; for (const q of queries) out.push(await q.run()); return out; },
+  };
+}
+function cookieJar() {
+  const jar = new Map();
+  return {
+    jar,
+    get: (name) => (jar.has(name) ? { value: jar.get(name) } : undefined),
+    set: (name, value) => jar.set(name, value),
+    delete: (name) => jar.delete(name),
+  };
+}
+const fields = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+
+test('acesso fechado sem chave geral e verificação de e-mail mais chave', async (t) => {
+  assert.equal(supportVerifier({}), null);
+  assert.equal(supportVerifier({ ADMIN_VERIFIER: 'errado' }), null);
+  const db = setup(t);
+  db.exec(readFileSync(new URL('../migrations/0027_admin_access.sql', import.meta.url), 'utf8'));
+  const d1 = d1Of(db);
   const key = randomBytes(32).toString('base64url');
-  const hash = createHash('sha256')
-    .update('admin@example.test\0' + key)
-    .digest('hex');
-  const clientKey = randomBytes(32).toString('base64url');
-  const clientHash = createHash('sha256').update('cliente@example.test\0' + clientKey).digest('hex');
-  const env = { ADMIN_VERIFIER: hash, ADMIN_CLIENT_VERIFIER: clientHash };
-  const verifiers = configured(env);
-  assert.equal(await matches('Admin@example.test', key, verifiers), hash);
-  assert.equal(await matches('Cliente@example.test', clientKey, verifiers), clientHash);
-  assert.equal(await matches('cliente@example.test', key, verifiers), null);
-  assert.equal(await matches('admin@example.test', clientKey, verifiers), null);
-  assert.deepEqual(configured({ ...env, ADMIN_CLIENT_EXPIRES: '1' }), [hash]);
+  const support = createHash('sha256').update('admin@example.test\0' + key).digest('hex');
+  assert.equal((await identify(d1, support, 'Admin@example.test', key))?.role, 'support');
+  assert.equal(await identify(d1, support, 'outro@example.test', key), null);
+  assert.equal(await identify(d1, support, 'admin@example.test', 'senha-curta'), null);
+});
+
+test('gerador cria acesso da cliente com prazo, e revogar encerra a sessão na hora', async (t) => {
+  const db = setup(t);
+  db.exec(readFileSync(new URL('../migrations/0027_admin_access.sql', import.meta.url), 'utf8'));
+  const d1 = d1Of(db);
+  const url = new URL('https://loja.example.test/admin/');
+  const supportKey = randomBytes(32).toString('base64url');
+  const support = createHash('sha256').update('eu@example.test\0' + supportKey).digest('hex');
+
+  const made = await createAccess(d1, fields({ label: 'Maria', email: 'Maria@Example.test', days: '30' }));
+  assert.match(made.key, /^[\w-]{43}$/);
+  assert.equal(made.email, 'maria@example.test');
+  const row = db.prepare('SELECT * FROM admin_access').get();
+  assert.ok(!JSON.stringify(row).includes(made.key), 'a chave nunca é salva');
+  assert.ok(row.expires > unix() + 29 * 86400);
+
+  const who = await identify(d1, support, 'maria@example.test', made.key);
+  assert.equal(who?.role, 'client');
+  assert.ok(db.prepare('SELECT last_used FROM admin_access').get().last_used);
+  const cookies = cookieJar();
+  await session(d1, cookies, url, support).start(who.credential);
+  assert.equal(await session(d1, cookies, url, support).role(), 'client');
+
+  // A chave geral continua separada e com papel próprio.
+  const mine = cookieJar();
+  await session(d1, mine, url, support).start((await identify(d1, support, 'eu@example.test', supportKey)).credential);
+  assert.equal(await session(d1, mine, url, support).role(), 'support');
+
+  // Vencido: login e sessão param de valer.
+  db.exec('UPDATE admin_access SET expires=1');
+  assert.equal(await identify(d1, support, 'maria@example.test', made.key), null);
+  assert.equal(await session(d1, cookies, url, support).role(), null);
+
+  db.exec('UPDATE admin_access SET expires=NULL');
+  assert.equal(await session(d1, cookies, url, support).role(), 'client');
+  await revokeAccess(d1, row.id);
+  assert.equal(await session(d1, cookies, url, support).role(), null);
+  assert.equal(await identify(d1, support, 'maria@example.test', made.key), null);
+  assert.equal(await session(d1, mine, url, support).role(), 'support');
+
+  // Trocar a chave geral derruba só as sessões dela.
+  const other = createHash('sha256').update('eu@example.test\0' + randomBytes(32).toString('base64url')).digest('hex');
+  assert.equal(await session(d1, mine, url, other).role(), null);
+});
+
+test('validade do acesso e limite de acessos', async (t) => {
+  assert.equal(expiryFrom(fields({ days: '0' })), null);
+  assert.equal(expiryFrom(fields({ days: '7' }), 1000), 1000 + 7 * 86400);
+  assert.equal(expiryFrom(fields({ days: 'date', until: '2030-01-31' }), 0), Date.parse('2030-01-31T23:59:59-03:00') / 1000);
+  assert.throws(() => expiryFrom(fields({ days: 'date', until: '2001-01-01' })), /futura/);
+  assert.throws(() => expiryFrom(fields({ days: '-3' })), /inválida/);
+  const db = setup(t);
+  db.exec(readFileSync(new URL('../migrations/0027_admin_access.sql', import.meta.url), 'utf8'));
+  const d1 = d1Of(db);
+  await assert.rejects(createAccess(d1, fields({ email: 'nao-e-email' })), /e-mail/);
+  for (let i = 0; i < maxAccesses; i++) await createAccess(d1, fields({ email: `c${i}@example.test` }));
+  await assert.rejects(createAccess(d1, fields({ email: 'extra@example.test' })), /Limite/);
 });
 
 test('envios exigem a mesma origem e HTTPS fora do ambiente local', () => {

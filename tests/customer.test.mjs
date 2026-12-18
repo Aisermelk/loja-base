@@ -242,3 +242,21 @@ test('WhatsApp de pedido pago registra consentimento e evita novos envios quando
   ]);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM order_notifications WHERE state='accepted'").get().n, 2);
 });
+
+test('senha protegida com PBKDF2 leve, dentro do limite de CPU do plano gratuito', async () => {
+  const { hashPassword, passwordRounds } = await import('../src/modules/customer/credentials.ts');
+  const password = 'uma senha longa de teste';
+  let encoded = '';
+  let spent = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const start = performance.now();
+    encoded = hashPassword(password);
+    spent = Math.min(spent, performance.now() - start);
+  }
+  assert.match(encoded, new RegExp(`^pbkdf2-sha256\\$${passwordRounds}\\$[a-f0-9]{32}\\$[a-f0-9]{64}$`));
+  assert.ok(verify(password, encoded));
+  assert.ok(!verify(password + 'x', encoded));
+  assert.ok(!verify(password, 'scrypt-v1$00$11'));
+  assert.ok(!verify(password, undefined));
+  assert.ok(spent < 10, `levou ${spent.toFixed(1)} ms`);
+});

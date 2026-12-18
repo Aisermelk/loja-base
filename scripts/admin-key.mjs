@@ -1,3 +1,4 @@
+// Generates the support (master) key. Client accesses are generated in the panel (Configurações › Acessos).
 // No credential is committed. Only a verifier for a random 256-bit key goes to Workers.
 import { randomBytes, createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';

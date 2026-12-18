@@ -1,18 +1,18 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { configured, acceptsRequest, session } from '../../../modules/admin/auth';
+import { supportVerifier, acceptsRequest, session } from '../../../modules/admin/auth';
 import { photoResponse } from '../../../modules/shop/photo-response';
 
 export const GET: APIRoute = async ({ cookies, request, url, params }) => {
-  const verifiers = configured(env);
+  const support = supportVerifier(env);
   const id = params.id ?? '';
   const missing = () =>
     new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   if (
-    !verifiers.length ||
+    !support ||
     !acceptsRequest(url, request) ||
     !/^[a-f0-9-]{36}$/.test(id) ||
-    !(await session(env.DB, cookies, url, verifiers).active())
+    !(await session(env.DB, cookies, url, support).role())
   )
     return missing();
   const row = await env.DB.prepare('SELECT mime FROM media WHERE id=?')

@@ -3,34 +3,42 @@ import { timingSafeEqual } from 'node:crypto';
 
 const encoder = new TextEncoder();
 const ttl = 8 * 3600;
-const unix = () => Math.floor(Date.now() / 1000);
+export const unix = () => Math.floor(Date.now() / 1000);
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 export async function digest(value: string) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
 }
-type AdminConfig = Env & {
-  ADMIN_VERIFIER?: string;
-  ADMIN_CLIENT_VERIFIER?: string;
-  ADMIN_CLIENT_EXPIRES?: string;
-};
+type AdminConfig = Env & { ADMIN_VERIFIER?: string };
+export type Role = 'support' | 'client';
 
-export function configured(env: AdminConfig) {
-  const support = env.ADMIN_VERIFIER ?? '';
-  const client = env.ADMIN_CLIENT_VERIFIER ?? '';
-  const expiry = Number(env.ADMIN_CLIENT_EXPIRES ?? '0');
-  const verifiers = [support];
-  if (!env.ADMIN_CLIENT_EXPIRES || (Number.isSafeInteger(expiry) && expiry > unix())) verifiers.push(client);
-  return verifiers.filter(verifier => /^[a-f0-9]{64}$/.test(verifier));
+/** The support (master) verifier. Without it the panel does not exist. */
+export function supportVerifier(env: AdminConfig) {
+  const verifier = env.ADMIN_VERIFIER ?? '';
+  return /^[a-f0-9]{64}$/.test(verifier) ? verifier : null;
 }
-export async function matches(email: string, key: string, verifiers: string[]) {
-  // Only computer-generated keys (32 random bytes) are supported, never human passwords.
+/** Only computer-generated keys (32 random bytes) are accepted, never human passwords. */
+export async function verifierFor(email: string, key: string) {
   if (email.length > 254 || !/^[\w-]{43}$/.test(key)) return null;
-  const candidate = encoder.encode(await digest(email.trim().toLowerCase() + '\0' + key));
-  let matched: string | null = null;
-  for (const verifier of verifiers) {
-    if (timingSafeEqual(candidate, encoder.encode(verifier))) matched = verifier;
-  }
-  return matched;
+  return digest(email.trim().toLowerCase() + '\0' + key);
+}
+export const credentialOf = (verifier: string) => digest(verifier);
+export const newKey = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const same = (a: string, b: string) => timingSafeEqual(encoder.encode(a), encoder.encode(b));
+
+/** Finds who owns an e-mail and key: the support key or an active client access. */
+export async function identify(db: D1Database, support: string, email: string, key: string) {
+  const verifier = await verifierFor(email, key);
+  if (!verifier) return null;
+  const credential = await credentialOf(verifier);
+  if (same(verifier, support)) return { role: 'support' as Role, credential };
+  const access = await db
+    .prepare('UPDATE admin_access SET last_used=?1 WHERE credential=?2 AND (expires IS NULL OR expires>?1) RETURNING id')
+    .bind(unix(), credential)
+    .first<{ id: string }>();
+  return access ? { role: 'client' as Role, credential } : null;
 }
 export function acceptsRequest(url: URL, request: Request) {
   if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
@@ -56,26 +64,32 @@ export async function allowed(db: D1Database, request: Request) {
   return Number(result[2]?.results[0]?.attempts) <= 8;
 }
 
-export function session(db: D1Database, cookies: AstroCookies, url: URL, verifiers: string[]) {
+export function session(db: D1Database, cookies: AstroCookies, url: URL, support: string) {
   const secure = url.protocol === 'https:';
   const name = secure ? '__Host-loja_admin' : 'loja_local_admin';
   const token = cookies.get(name)?.value ?? '';
   const options = { path: '/', httpOnly: true, sameSite: 'strict' as const, secure };
   return {
-    async active() {
-      if (!/^[a-f0-9]{64}$/.test(token)) return false;
-      const credentials = await Promise.all(verifiers.map(digest));
+    /** One query: the session must belong to the current support key or to a client access still valid. */
+    async role(): Promise<Role | null> {
+      if (!/^[a-f0-9]{64}$/.test(token)) return null;
+      const now = unix();
+      const supportCredential = await credentialOf(support);
       const row = await db
-        .prepare('SELECT 1 FROM admin_sessions WHERE digest=? AND credential IN (SELECT value FROM json_each(?)) AND expires>?')
-        .bind(await digest(token), JSON.stringify(credentials), unix())
-        .first();
-      return !!row;
+        .prepare(
+          `SELECT s.credential FROM admin_sessions s WHERE s.digest=?1 AND s.expires>?2 AND (s.credential=?3
+           OR EXISTS (SELECT 1 FROM admin_access a WHERE a.credential=s.credential AND (a.expires IS NULL OR a.expires>?2)))`,
+        )
+        .bind(await digest(token), now, supportCredential)
+        .first<{ credential: string }>();
+      if (!row) return null;
+      return row.credential === supportCredential ? 'support' : 'client';
     },
-    async start(verifier: string) {
+    async start(credential: string) {
       const fresh = hex(crypto.getRandomValues(new Uint8Array(32)));
       await db
         .prepare('INSERT INTO admin_sessions VALUES (?, ?, ?)')
-        .bind(await digest(fresh), await digest(verifier), unix() + ttl)
+        .bind(await digest(fresh), credential, unix() + ttl)
         .run();
       cookies.set(name, fresh, { ...options, maxAge: ttl });
     },

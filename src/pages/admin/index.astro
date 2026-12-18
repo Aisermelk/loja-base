@@ -29,7 +29,9 @@ import { shippingLabelAction } from '../../modules/checkout/shipping-labels';
 import { officialStoreUrl, store } from '../../config/store';
 import { CatalogError } from '../../modules/catalog/input';
 import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
-import { acceptsRequest, allowed, configured, matches, session } from '../../modules/admin/auth';
+import { acceptsRequest, allowed, identify, session, supportVerifier } from '../../modules/admin/auth';
+import Access from '../../components/admin/Access.astro';
+import { accesses, createAccess, maxAccesses, revokeAccess } from '../../modules/admin/access';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
 import { duplicateForm } from '../../modules/admin/duplicate';
 import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
@@ -40,8 +42,8 @@ import { settings, saveSettings, socialChannels, value } from '../../modules/adm
 import '../../styles/admin.css';
 
 const { request, url, cookies } = Astro;
-const verifiers = configured(env);
-if (!verifiers.length) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+const support = supportVerifier(env);
+if (!support) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('X-Frame-Options', 'DENY');
@@ -65,9 +67,10 @@ const sections = {
   media: 'Mídia',
   settings: 'Configurações',
   optimization: 'Otimização',
+  access: 'Acessos',
 } as const;
 type Section = keyof typeof sections;
-const settingsSections = ['settings', 'optimization'] as const;
+const settingsSections = ['settings', 'optimization', 'access'] as const;
 const financeSections = ['finance', 'checkout'] as const;
 const logisticsSections = ['stock', 'delivery'] as const;
 const storefrontSections = ['products', 'taxonomy', 'highlights'] as const;
@@ -86,11 +89,15 @@ if (!Object.hasOwn(sections, view) && !['edit', 'login', 'logout'].includes(view
 const id = url.searchParams.get('id') || undefined;
 const duplicateId = view === 'edit' && !id ? url.searchParams.get('duplicar') || undefined : undefined;
 const sourceId = id ?? duplicateId;
-const access = session(env.DB, cookies, url, verifiers);
-const logged = await access.active();
+const access = session(env.DB, cookies, url, support);
+const role = await access.role();
+const logged = !!role;
+const isSupport = role === 'support';
 const login = '/admin/?view=login';
 if (!logged && view !== 'login') return Astro.redirect(login, 303);
 if (logged && view === 'login') return Astro.redirect('/admin/', 303);
+// Only the support key manages accesses; for everyone else this screen does not exist.
+if (view === 'access' && !isSupport) return new Response(null, { status: 404 });
 if (view === 'logout') {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   await access.end();
@@ -99,6 +106,16 @@ if (view === 'logout') {
 let error = '';
 let form: FormData | undefined;
 let shippingTest = '';
+let createdAccess: Awaited<ReturnType<typeof createAccess>> | undefined;
+const flashName = url.protocol === 'https:' ? '__Host-loja_new_access' : 'loja_local_new_access';
+const flashOptions = { path: '/', httpOnly: true, sameSite: 'strict' as const, secure: url.protocol === 'https:' };
+if (view === 'access' && isSupport && request.method === 'GET') {
+  const flash = cookies.get(flashName)?.value;
+  if (flash) {
+    cookies.delete(flashName, flashOptions);
+    try { createdAccess = JSON.parse(decodeURIComponent(atob(flash))); } catch { createdAccess = undefined; }
+  }
+}
 if (request.method === 'POST') {
   const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : (['settings', 'highlights'].includes(view)) ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
@@ -111,9 +128,9 @@ if (request.method === 'POST') {
     } else {
       form = await request.formData();
       if (view === 'login') {
-        const verifier = await matches(value(form, 'email'), value(form, 'key'), verifiers);
-        if (verifier) {
-          await access.start(verifier);
+        const who = await identify(env.DB, support, value(form, 'email'), value(form, 'key'));
+        if (who) {
+          await access.start(who.credential);
           return Astro.redirect('/admin/', 303);
         }
         Astro.response.status = 401;
@@ -163,6 +180,16 @@ if (request.method === 'POST') {
             if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
             else await saveSettings(env.DB, form);
           }
+        }
+        else if (view === 'access') {
+          if (form.get('action') === 'revoke') {
+            await revokeAccess(env.DB, value(form, 'access_id'));
+            return Astro.redirect('/admin/?view=access&saved=revoked', 303);
+          }
+          // The key travels once in a short-lived cookie, so reloading the page cannot create a duplicate.
+          const made = await createAccess(env.DB, form);
+          cookies.set(flashName, btoa(encodeURIComponent(JSON.stringify(made))), { ...flashOptions, maxAge: 120 });
+          return Astro.redirect('/admin/?view=access&created=1', 303);
         }
         else if (view === 'media') {
           if (form.get('action') === 'delete') {
@@ -215,7 +242,7 @@ const [products, variants, media, movements, gallery, terms, productTags, sortab
   ordering && orderGroup ? orderItems(env.DB, orderGroup, orderParent) : [],
 ]);
 const launch = view === 'home' && !ordering
-  ? await launchChecklist(env.DB, env as Env & ShippingConfig & PaymentConfig, officialStoreUrl(url)?.origin ?? url.origin)
+  ? await launchChecklist(env.DB, env as Env & ShippingConfig & PaymentConfig, officialStoreUrl(url)?.origin ?? url.origin, isSupport)
   : null;
 const product = products.find((p) => p.id === id);
 if (view === 'edit' && id && !product) return new Response('Produto não encontrado.', { status: 404 });
@@ -246,7 +273,9 @@ const notices: Record<string, string> = {
   media: url.searchParams.get('saved') === 'deleted' ? 'Foto removida da biblioteca.' : url.searchParams.get('saved') === 'many' ? 'Imagens adicionadas à biblioteca.' : 'Imagem adicionada à biblioteca.',
   settings: 'Configurações atualizadas.',
   optimization: 'Otimização atualizada.',
+  access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
 };
+const accessList = view === 'access' ? await accesses(env.DB) : [];
 ---
 
 <Base title={title} brand={config.name} icon={config.logo_id ? logo : undefined}>
@@ -346,7 +375,7 @@ const notices: Record<string, string> = {
           </div>
           {inSettings && (
             <nav class="section-nav" aria-label="Configurações">
-              {settingsSections.map(section => (
+              {settingsSections.filter(section => section !== 'access' || isSupport).map(section => (
                 <a href={'/admin/?view=' + section} aria-current={section === view ? 'page' : undefined}>
                   {section === 'settings' ? 'Loja' : sections[section]}
                 </a>
@@ -402,6 +431,7 @@ const notices: Record<string, string> = {
           {view === 'finance' && <Finance />}
           {view === 'checkout' && <CheckoutSettings />}
           {view === 'optimization' && <Optimization form={form} />}
+          {view === 'access' && <Access list={accessList} created={createdAccess} {form} max={maxAccesses} />}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
           {view === 'customers' && <Customers addingLead={addingLead} form={form} />}
           {view === 'edit' && (
