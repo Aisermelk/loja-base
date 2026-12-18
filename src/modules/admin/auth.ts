@@ -1,5 +1,6 @@
 import type { AstroCookies } from 'astro';
 import { timingSafeEqual } from 'node:crypto';
+import { verify as verifyPassword } from '../customer/credentials.ts';
 
 const encoder = new TextEncoder();
 const ttl = 8 * 3600;
@@ -22,23 +23,28 @@ export async function verifierFor(email: string, key: string) {
   return digest(email.trim().toLowerCase() + '\0' + key);
 }
 export const credentialOf = (verifier: string) => digest(verifier);
-export const newKey = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
+/** Random 256-bit token (hex) for invite and reset links, and for access credentials. */
+export const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const same = (a: string, b: string) => timingSafeEqual(encoder.encode(a), encoder.encode(b));
 
-/** Finds who owns an e-mail and key: the support key or an active client access. */
-export async function identify(db: D1Database, support: string, email: string, key: string) {
-  const verifier = await verifierFor(email, key);
-  if (!verifier) return null;
-  const credential = await credentialOf(verifier);
-  if (same(verifier, support)) return { role: 'support' as Role, credential };
+/**
+ * Finds who is logging in: the support key (e-mail + generated key) or a client access
+ * (e-mail + the password the client created). Client passwords use the light PBKDF2.
+ */
+export async function identify(db: D1Database, support: string, email: string, secret: string) {
+  const address = email.trim().toLowerCase();
+  if (address.length > 254 || !secret || secret.length > 128) return null;
+  const verifier = await verifierFor(address, secret);
+  if (verifier && same(verifier, support)) return { role: 'support' as Role, credential: await credentialOf(verifier) };
+  const now = unix();
   const access = await db
-    .prepare('UPDATE admin_access SET last_used=?1 WHERE credential=?2 AND (expires IS NULL OR expires>?1) RETURNING id')
-    .bind(unix(), credential)
-    .first<{ id: string }>();
-  return access ? { role: 'client' as Role, credential } : null;
+    .prepare('SELECT id,password_hash,credential FROM admin_access WHERE email=? AND password_hash IS NOT NULL AND (expires IS NULL OR expires>?)')
+    .bind(address, now)
+    .first<{ id: string; password_hash: string; credential: string }>();
+  // Runs the same work when the e-mail does not exist, so timing does not reveal accesses.
+  if (!verifyPassword(secret, access?.password_hash) || !access) return null;
+  await db.prepare('UPDATE admin_access SET last_used=? WHERE id=?').bind(now, access.id).run();
+  return { role: 'client' as Role, credential: access.credential };
 }
 export function acceptsRequest(url: URL, request: Request) {
   if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
@@ -78,7 +84,8 @@ export function session(db: D1Database, cookies: AstroCookies, url: URL, support
       const row = await db
         .prepare(
           `SELECT s.credential FROM admin_sessions s WHERE s.digest=?1 AND s.expires>?2 AND (s.credential=?3
-           OR EXISTS (SELECT 1 FROM admin_access a WHERE a.credential=s.credential AND (a.expires IS NULL OR a.expires>?2)))`,
+           OR EXISTS (SELECT 1 FROM admin_access a WHERE a.credential=s.credential AND a.password_hash IS NOT NULL
+             AND (a.expires IS NULL OR a.expires>?2)))`,
         )
         .bind(await digest(token), now, supportCredential)
         .first<{ credential: string }>();

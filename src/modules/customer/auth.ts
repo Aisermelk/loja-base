@@ -1,7 +1,8 @@
 import type { AstroCookies } from 'astro';
 import { randomBytes } from 'node:crypto';
-import { digest, now, hashPassword, verify, randomCode, codeHash } from './credentials.ts';
-import { AccountError, profile, newPassword, emailField, field } from './fields.ts';
+import { digest, now, hashPassword, verify } from './credentials.ts';
+import { linkEmail, type Mailer } from '../mail.ts';
+import { AccountError, profile, newPassword, emailField } from './fields.ts';
 import { mergeBags, parseBag, encodeBag, choices, reconcile, key, writeBag } from '../shop/cart.ts';
 
 export interface Customer {
@@ -12,7 +13,6 @@ export interface Customer {
   cart: string;
 }
 type Login = Customer & { password_hash: string };
-type Mail = { EMAIL?: Pick<SendEmail, 'send'>; MAIL_FROM?: string };
 const sessionLifetime = 7 * 24 * 3600;
 const cookieName = (url: URL) => (url.protocol === 'https:' ? '__Host-loja_customer' : 'loja_local_customer');
 const flags = (url: URL) => ({
@@ -70,21 +70,19 @@ export async function signIn(
 ) {
   const email = emailField(form);
   let record: Login;
-  let code = '';
   const token = randomBytes(32).toString('hex');
   const batch: D1PreparedStatement[] = [];
   if (register) {
     const personal = profile(form);
     const password_hash = hashPassword(newPassword(form));
-    code = randomCode();
     record = { id: crypto.randomUUID(), ...personal, email, password_hash, cart: '' };
     batch.push(
       db
         .prepare(
-          `INSERT INTO customers(id,name,email,phone,password_hash,recovery_hash)
-      VALUES(?,?,?,?,?,?)`,
+          `INSERT INTO customers(id,name,email,phone,password_hash)
+      VALUES(?,?,?,?,?)`,
         )
-        .bind(record.id, record.name, email, record.phone, password_hash, codeHash(code)),
+        .bind(record.id, record.name, email, record.phone, password_hash),
     );
   } else {
     const found = await db
@@ -128,55 +126,63 @@ export async function signIn(
   const { id, name, phone } = record;
   return {
     account: { id, name, phone, email, cart: next },
-    code,
     adjusted: merged.limited || available.adjusted,
   };
 }
 
-export function mailEnabled(mail: Mail) {
-  return !!(mail.EMAIL && mail.MAIL_FROM);
+export const resetMailLifetime = 15 * 60;
+export const resetLinkLifetime = 24 * 3600;
+const resetLink = (origin: string, token: string) => new URL('/conta/?' + new URLSearchParams({ aba: 'redefinir', t: token }), origin).href;
+async function issueReset(db: D1Database, where: string, value: string, lifetime: number) {
+  const token = randomBytes(32).toString('hex');
+  const row = await db
+    .prepare(`UPDATE customers SET reset_hash=?,reset_expires=? WHERE ${where} AND guest_email IS NULL RETURNING email,name`)
+    .bind(digest(token), now() + lifetime, value)
+    .first<{ email: string; name: string }>();
+  return row ? { ...row, token } : null;
 }
-export async function sendReset(db: D1Database, mail: Mail, email: string) {
-  if (!mail.EMAIL || !mail.MAIL_FROM) return;
-  const code = randomCode(),
-    hash = codeHash(code);
-  const result = await db
-    .prepare('UPDATE customers SET reset_hash=?,reset_expires=? WHERE email=? AND guest_email IS NULL')
-    .bind(hash, now() + 900, email)
-    .run();
-  if (!result.meta.changes) return;
+
+/** "Esqueci minha senha": e-mails a 15-minute, single-use link when the account exists. */
+export async function sendReset(db: D1Database, mail: Mailer, email: string, origin: string, storeName: string) {
+  const issued = await issueReset(db, 'email=?', email, resetMailLifetime);
+  if (!issued) return;
   try {
-    await mail.EMAIL.send({
-      from: mail.MAIL_FROM,
-      to: email,
-      subject: 'Recuperação de senha da sua conta',
-      text:
-        'Digite este código na página de recuperação de senha em até 15 minutos.\n\n' +
-        code +
-        '\n\nSe você não solicitou a troca, ignore esta mensagem. Não compartilhe o código.',
+    await mail.send({
+      to: issued.email,
+      subject: 'Crie uma nova senha na ' + storeName,
+      ...linkEmail('Criar nova senha', `Olá, ${issued.name}. Recebemos um pedido para trocar a senha da sua conta na ${storeName}. O link vale 15 minutos e funciona uma vez.`,
+        'Criar nova senha', resetLink(origin, issued.token), 'Se você não pediu a troca, ignore este e-mail. Sua senha atual continua valendo.'),
     });
   } catch {
-    await db
-      .prepare('UPDATE customers SET reset_hash=NULL,reset_expires=NULL WHERE reset_hash=?')
-      .bind(hash)
-      .run();
-    console.error('Falha ao enviar o código de recuperação.');
+    await db.prepare('UPDATE customers SET reset_hash=NULL,reset_expires=NULL WHERE reset_hash=?').bind(digest(issued.token)).run();
+    console.error('Falha ao enviar o link de nova senha.');
   }
 }
-export async function recover(db: D1Database, form: FormData) {
-  const email = emailField(form);
-  const hash = codeHash(field(form, 'code', 80));
-  const next = randomCode();
+
+/** For the store panel: a 24-hour, single-use link to send to the customer (e.g. by WhatsApp). */
+export async function adminResetLink(db: D1Database, customerId: string, origin: string) {
+  const issued = await issueReset(db, 'id=?', customerId, resetLinkLifetime);
+  return issued ? { name: issued.name, email: issued.email, link: resetLink(origin, issued.token) } : null;
+}
+
+export async function resetOwner(db: D1Database, token: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
+  return db
+    .prepare('SELECT email FROM customers WHERE reset_hash=? AND reset_expires>? AND guest_email IS NULL')
+    .bind(digest(token), now())
+    .first<string>('email');
+}
+
+/** Uses a reset link once. Changing the password ends every session (trigger invalidate_sessions). */
+export async function resetPassword(db: D1Database, token: string, form: FormData) {
+  const password = newPassword(form);
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new AccountError('Link inválido. Peça um novo.');
   const result = await db
-    .prepare(
-      `UPDATE customers SET password_hash=?,recovery_hash=?,reset_hash=NULL,reset_expires=NULL
-     WHERE email=? AND guest_email IS NULL AND (recovery_hash=? OR (reset_hash=? AND reset_expires>?))`,
-    )
-    .bind(hashPassword(newPassword(form)), codeHash(next), email, hash, hash, now())
+    .prepare(`UPDATE customers SET password_hash=?,reset_hash=NULL,reset_expires=NULL
+     WHERE reset_hash=? AND reset_expires>? AND guest_email IS NULL`)
+    .bind(hashPassword(password), digest(token), now())
     .run();
-  if (!result.meta.changes)
-    throw new AccountError('E-mail ou código inválido. Confira se o código ainda está válido.');
-  return next;
+  if (!result.meta.changes) throw new AccountError('Este link expirou ou já foi usado. Peça um novo.');
 }
 export async function changePassword(db: D1Database, id: string, form: FormData) {
   const hash = await db
@@ -186,14 +192,12 @@ export async function changePassword(db: D1Database, id: string, form: FormData)
   const password = String(form.get('current') ?? '');
   if (!hash || password.length > 128 || !verify(password, hash))
     throw new AccountError('A senha atual está incorreta.');
-  const code = randomCode();
   const result = await db
     .prepare(
-      `UPDATE customers SET password_hash=?,recovery_hash=?,reset_hash=NULL,reset_expires=NULL
+      `UPDATE customers SET password_hash=?,reset_hash=NULL,reset_expires=NULL
     WHERE id=? AND password_hash=?`,
     )
-    .bind(hashPassword(newPassword(form)), codeHash(code), id, hash)
+    .bind(hashPassword(newPassword(form)), id, hash)
     .run();
   if (!result.meta.changes) throw new AccountError('Entre novamente para alterar sua senha.');
-  return code;
 }
