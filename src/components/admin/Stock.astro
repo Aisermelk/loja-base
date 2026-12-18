@@ -1,0 +1,150 @@
+---
+import type { Variant, Movement } from '../../modules/catalog/repository';
+import Icon from './Icon.astro';
+interface Props {
+  variants: Variant[];
+  limit: number;
+  compact?: boolean;
+  movements?: Movement[];
+}
+const { variants, limit, compact, movements } = Astro.props;
+const date = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+---
+
+<section class="panel">
+  <div class="row head">
+    <h2>{compact ? 'Estoque baixo' : 'Saldos por variação'}</h2>
+    {compact ? (
+      <a class="link" href="/admin/?view=stock">
+        Ver estoque <Icon name="arrow" size={16} />
+      </a>
+    ) : (
+      <select id="filter" aria-label="Filtrar saldo">
+        <option value="">Todos os saldos</option>
+        <option value="low">Estoque baixo</option>
+        <option value="empty">Sem estoque</option>
+      </select>
+    )}
+  </div>
+  {!compact && (
+    <input
+      type="search"
+      id="search"
+      placeholder="Buscar por nome, SKU, cor ou tamanho"
+      aria-label="Buscar variação"
+    />
+  )}
+  {compact && (
+    <p class="muted">
+      Até {limit} {limit === 1 ? 'unidade' : 'unidades'} por variação
+    </p>
+  )}
+  {!variants.length && (
+    <p class="empty">{compact ? 'Nenhuma variação em alerta.' : 'Nenhuma variação para exibir.'}</p>
+  )}
+  {variants.map((v) => (
+    <div
+      class="item"
+      data-find={[v.name, v.sku, v.color, v.size].join(' ')}
+      data-status={v.stock === 0 ? 'empty' : v.stock <= limit ? 'low' : 'ok'}
+    >
+      <div class="details">
+        <strong>{v.name}</strong>
+        <small>
+          {v.sku} · {v.color} · {v.size}
+        </small>
+      </div>
+      <span class={'tag ' + (v.stock === 0 ? 'out' : v.stock <= limit ? 'low' : 'published')}>
+        {v.stock} un.
+      {v.available !== v.stock && <small>{v.available} disponíveis</small>}
+      </span>
+      {!compact && (
+        <button
+          class="secondary adjust"
+          data-id={v.id}
+          data-info={v.name + ' · ' + v.color + ' · ' + v.size + ' · ' + v.sku + ' (' + v.stock + ' un.)'}
+        >
+          Ajustar
+        </button>
+      )}
+    </div>
+  ))}
+  {!compact && (
+    <p id="no-results" class="empty" hidden>
+      Nenhuma variação encontrada.
+    </p>
+  )}
+</section>
+{!compact && (
+  <>
+    <section class="panel">
+      <h2>Últimas movimentações</h2>
+      {!movements?.length && <p class="empty">As entradas e saídas registradas aparecerão aqui.</p>}
+      {movements?.map((m) => (
+        <div class="item">
+          <div class="details">
+            <strong>
+              {m.sku} · {m.reason}
+            </strong>
+            <small>{date.format(new Date(m.created_at.replace(' ', 'T') + 'Z'))}</small>
+          </div>
+          <span class={'tag ' + (m.delta > 0 ? 'published' : 'out')}>
+            {m.delta > 0 ? '+' : ''}
+            {m.delta} un.
+          </span>
+        </div>
+      ))}
+    </section>
+    <dialog id="adjust" aria-labelledby="adjust-title">
+      <form method="post" class="stack">
+        <div class="row">
+          <h2 id="adjust-title">Ajustar estoque</h2>
+          <button type="button" class="secondary" aria-label="Fechar" id="close">
+            <Icon name="close" />
+          </button>
+        </div>
+        <p id="info" class="muted"></p>
+        <input type="hidden" name="variant" />
+        <input type="hidden" name="request_id" value={crypto.randomUUID()} />
+        <div class="cols">
+          <label>
+            Movimentação
+            <select name="kind">
+              <option value="in">Entrada</option>
+              <option value="out">Saída</option>
+            </select>
+          </label>
+          <label>
+            Quantidade
+            <input name="quantity" type="number" min="1" max="999999" required />
+          </label>
+        </div>
+        <label>
+          Motivo
+          <input name="reason" placeholder="Ex. Reposição" maxlength="160" required />
+        </label>
+        <button>Confirmar ajuste</button>
+      </form>
+    </dialog>
+  </>
+)}
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('#adjust');
+  if (dialog) {
+    dialog.querySelector('#close')!.addEventListener('click', () => dialog.close());
+    document.querySelectorAll<HTMLButtonElement>('.adjust').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        dialog.querySelector('form')!.reset();
+        dialog.querySelector<HTMLInputElement>('[name=variant]')!.value = btn.dataset.id!;
+        dialog.querySelector('#info')!.textContent = btn.dataset.info!;
+        dialog.showModal();
+      }),
+    );
+  }
+</script>

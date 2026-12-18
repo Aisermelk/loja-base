@@ -1,0 +1,95 @@
+---
+import Icon from './Icon.astro';
+import { labels, type Product, type Variant } from '../../modules/catalog/repository';
+import { store } from '../../config/store';
+interface Props {
+  products: Product[];
+  variants: Variant[];
+  compact?: boolean;
+  categories?: {id:string;name:string;parent_id:string | null}[];
+}
+const { products, variants, compact, categories = [] } = Astro.props;
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const matchedCategories = new Set(categories.filter(item => item.parent_id === category).map(item => item.id));
+matchedCategories.add(category);
+const visible = category && !compact
+  ? products.filter(p => category === 'sem' ? !p.category_id : !!p.category_id && matchedCategories.has(p.category_id))
+  : products;
+const categoryNames = new Map(categories.map(({id,name}) => [id,name]));
+const money = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
+const codes = new Map<string, string>();
+for (const v of variants) codes.set(v.product_id, (codes.get(v.product_id) ?? '') + ' ' + v.sku);
+---
+
+<section class="panel">
+  <div class="row head">
+    <h2>{compact ? 'Últimos produtos' : 'Catálogo'}</h2>
+    {compact ? (
+      <a href="/admin/?view=products" class="link">
+        Ver todos <Icon name="arrow" size={16} />
+      </a>
+    ) : (
+      <div class="row">
+        {products.length > 1 && <a class="button secondary" href="?view=products&ordenar=1">Ordenar</a>}
+        <select aria-label="Filtrar situação" id="filter">
+          <option value="">Todas as situações</option>
+          {Object.entries(labels).map(([k, v]) => <option value={k}>{v}</option>)}
+        </select>
+      </div>
+    )}
+  </div>
+  {!compact && (
+    <input type="search" placeholder="Buscar por nome ou SKU" aria-label="Buscar produto" id="search" />
+  )}
+  {!compact && categories.length > 0 && (
+    <form action="/admin/" class="row">
+      <input type="hidden" name="view" value="products" />
+      <label>Categoria <select name="categoria">
+        <option value="">Todas</option>
+        <option value="sem" selected={category === 'sem'}>Sem categoria</option>
+        {categories.map(({id,name,parent_id}) => <option value={id} selected={category === id}>{parent_id ? '— ' + name : name}</option>)}
+      </select></label>
+      <button class="secondary">Filtrar categoria</button>
+    </form>
+  )}
+  {!visible.length && (
+    <div class="empty">
+      <Icon name="products" size={40} />
+      <h3>Nenhum produto cadastrado</h3>
+      <a class="link" href="/admin/?view=edit">
+        Criar o primeiro produto
+      </a>
+    </div>
+  )}
+  {visible.map((p) => (
+    <a
+      class="item product"
+      data-find={p.name + (codes.get(p.id) ?? '')}
+      data-status={p.status}
+      href={'/admin/?view=edit&id=' + p.id}
+    >
+      <div class="thumb">
+        {p.cover_id ? (
+          <img src={'/admin/media/' + p.cover_id} loading="lazy" alt="" />
+        ) : (
+          <Icon name="products" size={24} />
+        )}
+      </div>
+      <div class="details">
+        <strong>{p.name}</strong>
+        <small>
+          {!compact && p.category_id && categoryNames.get(p.category_id) && `${categoryNames.get(p.category_id)} · `}
+          {p.collection_position !== null && `Posição ${p.collection_position} · `}
+          {p.variants} {p.variants === 1 ? 'variação' : 'variações'} · {p.units} un.
+        </small>
+      </div>
+      <div class="end">
+        <strong>{money.format(p.price_cents / 100)}</strong>
+        <span class={'tag ' + p.status}>{labels[p.status]}</span>
+      </div>
+    </a>
+  ))}
+  <p id="no-results" class="empty" hidden>
+    Nenhum produto encontrado.
+  </p>
+</section>

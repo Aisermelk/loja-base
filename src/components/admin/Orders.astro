@@ -1,0 +1,76 @@
+---
+import { env } from 'cloudflare:workers';
+import { adminOrders } from '../../modules/checkout/admin';
+import { statusNames } from '../../modules/customer/account';
+import { money } from '../../modules/shop/catalog';
+import { canIssueLabel } from '../../modules/checkout/shipping-labels';
+import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
+import ShippingLabel from './ShippingLabel.astro';
+
+const status = Astro.url.searchParams.get('status') ?? '';
+const cursor = Astro.url.searchParams.get('antes') ?? '';
+const requestedOrder = (Astro.url.searchParams.get('pedido') ?? '').slice(0, 36);
+const rows = await adminOrders(env.DB, status, /^\d{1,15}$/.test(cursor) ? cursor : '', requestedOrder);
+const packageDefaults = await shippingSettings(env.DB, env as Env & ShippingDefaults);
+const next = { paid: 'preparing', preparing: 'shipped', shipped: 'delivered' } as const;
+const notificationLabels: Record<string, string> = {
+  pending: 'Aguardando envio ou configuração',
+  sending: 'Enviando',
+  accepted: 'Aceito pelo WhatsApp',
+  failed: 'Falha no envio',
+  uncertain: 'Envio sem confirmação',
+  expired: 'Prazo de envio expirado',
+};
+const notificationRecipients = { store: 'Loja', buyer: 'Comprador' };
+const nextLabel = { preparing: 'Iniciar preparação', shipped: 'Registrar envio', delivered: 'Confirmar entrega' };
+---
+
+<form method="get" class="panel stack">
+  <input type="hidden" name="view" value="orders" />
+  <label>Status <select name="status">
+    <option value="">Todos</option>
+    {Object.entries(statusNames).map(([code, label]) => <option value={code} selected={code === status}>{label}</option>)}
+  </select></label>
+  <button>Filtrar</button>
+</form>
+{rows.length === 0 && <p>Nenhum pedido encontrado.</p>}
+{rows.slice(0, 30).map(order => {
+  const items = JSON.parse(order.items) as { name: string; quantity: number; sku: string }[];
+  const notifications = JSON.parse(order.notifications) as Partial<Record<keyof typeof notificationRecipients, string>>;
+  const address = JSON.parse(order.delivery_address) as string[];
+  const provider = order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
+  const action = order.status in next ? next[order.status as keyof typeof next] : undefined;
+  const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status)
+    && canIssueLabel(order.shipping_label);
+  return (
+    <details class="panel" open={!!requestedOrder}>
+      <summary class="order-summary">{order.number} · {statusNames[order.status]} · {money(order.total_cents)}</summary>
+      <p>{order.name} · {order.email}</p>
+      <ul>{items.map(item => <li>{item.quantity} × {item.name} · {item.sku}</li>)}</ul>
+      <p>{order.shipping_label} · {address.filter(Boolean).join(' · ')}</p>
+      {order.payment_id && <p>Pagamento via {provider}: {order.payment_id.replace(/^infinitepay:/, '')}</p>}
+      {Object.entries(notifications).map(([recipient, state]) => (
+        <p>WhatsApp · {notificationRecipients[recipient as keyof typeof notificationRecipients]} · {notificationLabels[state]}</p>
+      ))}
+      <a href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver pagamento no Financeiro</a>
+      {order.tracking && <p>Rastreio: {order.tracking}</p>}
+      {(order.label_state || canStage) && <ShippingLabel {order} {canStage} {packageDefaults} />}
+      {order.needs_review ? (
+        <p role="status">Pagamento em revisão. Consulte as transações do pedido na plataforma {provider}.</p>
+      ) : action && (
+        <form method="post" class="stack">
+          <input type="hidden" name="order" value={order.id} />
+          <input type="hidden" name="status" value={action} />
+          {action === 'shipped' && <label>Código de rastreio <input name="tracking" value={order.tracking ?? ''} required maxlength="80" /></label>}
+          <button>{nextLabel[action]}</button>
+        </form>
+      )}
+    </details>
+  );
+})}
+{rows.length > 30 && (
+  <a href={'/admin/?view=orders&status=' + encodeURIComponent(status) + '&antes=' + rows[29]?.seq}>Pedidos anteriores</a>
+)}
+<style>
+  .order-summary { cursor: pointer; overflow-wrap: anywhere; }
+</style>

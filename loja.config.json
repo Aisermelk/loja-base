@@ -1,0 +1,16 @@
+{
+  "name": "Minha Loja",
+  "slogan": "Peças escolhidas com carinho",
+  "url": "https://minhaloja.com.br/",
+  "aliases": ["minhaloja.SEU-USUARIO.workers.dev"],
+  "instagram": "",
+  "privacyEmail": "contato@minhaloja.com.br",
+  "searchPlaceholder": "O que você procura?",
+  "locale": "pt-BR",
+  "currency": "BRL",
+  "features": {
+    "shopee": true,
+    "whatsapp": true,
+    "personalization": true
+  }
+}

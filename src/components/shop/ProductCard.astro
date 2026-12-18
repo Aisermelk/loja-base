@@ -1,0 +1,54 @@
+---
+import ShopeeButton from './ShopeeButton.astro';
+import Icon from './Icon.astro';
+import { detail, money, photo, type Card } from '../../modules/shop/catalog';
+
+interface Props {
+  product: Card;
+  eager?: boolean;
+  showFeatured?: boolean;
+}
+const { product: p, eager = false, showFeatured = true } = Astro.props;
+---
+
+<article class="card">
+  <a href={detail(p.id)}>
+    <div class="product-art">
+      {p.cover ? (
+        <img src={photo(p.cover)} alt={p.name} loading={eager ? 'eager' : 'lazy'} />
+      ) : (
+        <Icon name="product" size={64} />
+      )}
+      {p.second && <img class="second" alt="" src={photo(p.second)} loading="lazy" />}
+      {!p.available && <span class="sold">Esgotado</span>}
+    </div>
+    <div class="between">
+      <h3>{p.name}</h3>
+      <Icon name="arrow" size={18} />
+    </div>
+    {showFeatured && p.is_featured === 1 && <small class="featured-caption">Destaque</small>}
+  </a>
+  <div class="quick-buy-row">
+    <p class="product-price">
+      {p.compare_at_cents !== null && <del>{money(p.compare_at_cents)}</del>}
+      <span>{money(p.price_cents)}</span>
+    </p>
+    <div class="quick-buy-actions">
+      {p.available === 1 && <button class="bare quick-buy" type="button" data-quick-buy={p.id}
+        data-product-name={p.name} aria-label={'Adicionar ' + p.name + ' à sacola'} hidden>
+        <Icon name="bag" size={21} />
+      </button>}
+      {p.shopee_url && <ShopeeButton href={p.shopee_url} compact />}
+    </div>
+  </div>
+</article>
+
+<style>
+  .card > a { display: block; }
+  .quick-buy-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+  .quick-buy-actions { display: flex; gap: 4px; margin-inline-start: auto; }
+  .quick-buy-actions:empty { display: none; }
+  .quick-buy { flex: none; min-width: 44px; }
+  .quick-buy[hidden] { display: none; }
+  .quick-buy:hover { background: var(--tan); border-radius: 6px; }
+</style>

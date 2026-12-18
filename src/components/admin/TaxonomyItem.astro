@@ -1,0 +1,77 @@
+---
+import type { Category, Term } from '../../modules/catalog/taxonomy';
+
+interface Props {
+  type: 'categories' | 'tags';
+  item: Term;
+  label: string;
+  parents?: Category[];
+  branchItems?: Category[];
+  form?: FormData;
+  open?: boolean;
+}
+const { type, item, label, parents = [], branchItems, form, open } = Astro.props;
+const category = type === 'categories' ? item as Category : undefined;
+const edit = form?.get('type') === type && form.get('term_id') === item.id ? form : undefined;
+const selectedParent = edit?.get('parent_id') ?? category?.parent_id ?? '';
+const displayName = item.name + (category?.is_featured ? ' · Em destaque' : '');
+---
+<article class="term">
+  {branchItems ? (
+    <details class="term-branch">
+      <summary><strong>{displayName}</strong></summary>
+      {branchItems.length ? (
+        <ul>{branchItems.map(child => <li>{child.name}</li>)}</ul>
+      ) : <p class="muted">Nenhuma subcategoria cadastrada.</p>}
+    </details>
+  ) : (
+    <p class="term-name"><strong>{displayName}</strong></p>
+  )}
+  <details class="term-editor" open={!!edit || open}>
+    <summary class="button secondary" aria-label={'Editar ' + item.name}>Editar</summary>
+    <form method="post" class="stack">
+      <input type="hidden" name="type" value={type} />
+      <input type="hidden" name="term_id" value={item.id} />
+      <label>{'Nome da ' + label}<input name="name" required maxlength="60" value={String(edit?.get('name') ?? item.name)} /></label>
+      {category && (
+        <>
+          {!branchItems?.length && <label>Categoria principal
+            <select name="parent_id">
+              <option value="" selected={selectedParent === ''}>Nenhuma</option>
+              {parents.filter(root => root.id !== item.id).map(root => (
+                <option value={root.id} selected={selectedParent === root.id}>{root.name}</option>
+              ))}
+            </select>
+          </label>}
+          <input type="hidden" name="category_settings" value="1" />
+          <label class="library-choice"><input type="checkbox" name="featured_category" value="1" checked={edit ? edit.get('featured_category') === '1' : !!category.is_featured} /> Destacar na página inicial</label>
+          <label>Título para buscadores <input name="seo_title" maxlength="70" value={String(edit?.get('seo_title') ?? category.seo_title)} /></label>
+          <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{String(edit?.get('seo_description') ?? category.seo_description)}</textarea></label>
+        </>
+      )}
+      <button>{'Salvar ' + label}</button>
+    </form>
+    <slot />
+  </details>
+</article>
+<style>
+  .term { position: relative; border-top: 1px solid var(--line); padding-top: 12px; }
+  .term-name, .term-branch summary {
+    min-height: 44px;
+    padding: 10px 88px 10px 0;
+    overflow-wrap: anywhere;
+  }
+  .term-branch summary { cursor: pointer; }
+  .term-branch :is(ul, p) { margin: 0 0 12px 20px; }
+  .term-branch ul { padding-inline-start: 18px; }
+  .term-editor summary {
+    position: absolute;
+    top: 12px;
+    right: 0;
+    cursor: pointer;
+    list-style: none;
+  }
+  .term-editor summary::-webkit-details-marker { display: none; }
+  .term-editor form { margin: 14px 0; }
+  .term-editor form button { justify-self: start; }
+</style>

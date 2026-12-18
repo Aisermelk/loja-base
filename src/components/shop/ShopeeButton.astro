@@ -1,0 +1,33 @@
+---
+import Icon from './Icon.astro';
+import { features } from '../../config/store';
+
+interface Props { href: string; compact?: boolean }
+const { href, compact = false } = Astro.props;
+---
+
+{features.shopee && <a class:list={['shopee-button', { compact }]} href={href} target="_blank" rel="noopener noreferrer"
+  aria-label="Comprar na Shopee" title="Comprar na Shopee">
+  <Icon name="shopee" size={21} />
+  {!compact && <span>Comprar na Shopee</span>}
+</a>}
+
+<style>
+  .shopee-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: #9c371e;
+    background: #fff8f4;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .shopee-button.compact { padding: 0; }
+  .shopee-button:hover { background: #f5e5dc; }
+</style>

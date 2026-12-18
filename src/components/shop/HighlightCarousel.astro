@@ -1,0 +1,84 @@
+---
+import Icon from './Icon.astro';
+import ProductCard from './ProductCard.astro';
+import { photo } from '../../modules/shop/catalog';
+import type { showcaseHighlights } from '../../modules/shop/highlights';
+
+interface Props { items: Awaited<ReturnType<typeof showcaseHighlights>> }
+const { items } = Astro.props;
+---
+<section class="wrap highlight-section" id="destaques" aria-labelledby="highlight-title" aria-roledescription="carrossel">
+  <div class="between">
+    <h2 id="highlight-title">Destaques</h2>
+    {items.length > 2 && <div class="highlight-controls" data-controls hidden>
+      <button class="bare" type="button" data-prev aria-label="Destaque anterior"><Icon name="back" size={19} /></button>
+      <button class="bare" type="button" data-next aria-label="Próximo destaque"><Icon name="arrow" size={19} /></button>
+    </div>}
+  </div>
+  <div class="highlight-slides" aria-label="Itens em destaque" tabindex={items.length > 2 ? 0 : undefined}>
+    {items.map((item, index) => (
+      <div class="highlight-slide">
+        {item.product ? (
+          <ProductCard product={item.product} eager={index < 2} showFeatured={false} />
+        ) : (
+          <article>
+            <div class="product-art"><img src={photo(item.image)} alt="" loading={index < 2 ? 'eager' : 'lazy'} /></div>
+            <h3>{item.title}</h3>
+          </article>
+        )}
+      </div>
+    ))}
+  </div>
+</section>
+<script>
+  const section = document.getElementById('destaques');
+  const track = section?.querySelector<HTMLElement>('.highlight-slides');
+  const controls = section?.querySelector<HTMLElement>('[data-controls]');
+  if (track && controls) {
+    const prev = controls.querySelector<HTMLButtonElement>('[data-prev]')!;
+    const next = controls.querySelector<HTMLButtonElement>('[data-next]')!;
+    const slide = track.querySelector<HTMLElement>('.highlight-slide')!;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      const remaining = track.scrollWidth - track.clientWidth;
+      controls.hidden = remaining <= 1;
+      prev.disabled = track.scrollLeft <= 1;
+      next.disabled = track.scrollLeft >= remaining - 1;
+    };
+    const move = (direction: number) => track.scrollBy({
+      left: direction * (slide.offsetWidth + parseFloat(getComputedStyle(track).columnGap)),
+      behavior: motion.matches ? 'instant' : 'smooth',
+    });
+    prev.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    track.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(track);
+  }
+</script>
+<style>
+  .highlight-section { padding-top: 24px; }
+  h2 { font-size: clamp(26px, 3.5vw, 42px); }
+  .highlight-controls { display: flex; gap: 4px; }
+  .highlight-controls button { min-width: 36px; }
+  .highlight-controls button:disabled { opacity: .4; cursor: default; }
+  .highlight-slides {
+    --gap: 12px;
+    display: flex;
+    overflow-x: auto;
+    gap: var(--gap);
+    scroll-snap-type: x mandatory;
+    margin-top: 10px;
+    padding: 3px 3px 10px;
+  }
+  .highlight-slide {
+    flex: 0 0 calc((100% - var(--gap)) / 2);
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .highlight-slide article img { width: 100%; height: 100%; object-fit: cover; }
+  .highlight-slide article h3 { margin-top: 10px; }
+  @media (min-width: 761px) {
+    .highlight-slides { --gap: 20px; }
+    .highlight-slide { flex-basis: calc((100% - 2 * var(--gap)) / 3); }
+  }
+</style>

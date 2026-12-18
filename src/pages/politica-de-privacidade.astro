@@ -1,0 +1,49 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../layouts/Shop.astro';
+import { settings } from '../modules/admin/settings';
+import { store } from '../config/store';
+
+const config = await settings(env.DB);
+const email = config.details?.email || store.privacyEmail;
+---
+
+<Shop title="Política de Privacidade" config={config} publicPage={{
+  path: '/politica-de-privacidade/',
+  title: 'Política de Privacidade · ' + config.name,
+  description: 'Como a loja usa seus dados pessoais e como exercer seus direitos.',
+  index: true,
+}}>
+  <article class="wrap inside policy" aria-labelledby="policy-title">
+    <h1 id="policy-title">Política de Privacidade</h1>
+    <p>Esta política explica como a {config.name} usa dados pessoais quando você navega na loja, cria uma conta ou faz um pedido.</p>
+    <p>Responsável pela loja: {config.details?.business_name || config.name}.</p>
+
+    <h2>Dados que usamos</h2>
+    <p>Ao criar uma conta, usamos seu nome, e-mail e dados de autenticação. Para processar um pedido, usamos os dados de contato e de entrega que você fornece, os itens comprados, o valor e a situação do pagamento. Isso também vale para compras sem conta.</p>
+
+    <h2>Por que usamos esses dados</h2>
+    <p>Usamos os dados para manter sua conta e a sacola, calcular o frete, receber o pagamento, entregar e acompanhar o pedido, prestar atendimento e cumprir obrigações legais. Também podemos usar registros necessários para proteger a loja e prevenir fraudes.</p>
+
+    <h2>Com quem compartilhamos</h2>
+    <p>Compartilhamos os dados necessários para cada serviço com a plataforma que hospeda a loja, o provedor que processa o pagamento e os serviços de cotação e entrega escolhidos para o pedido. Os dados do cartão são informados diretamente ao provedor de pagamento. A loja recebe informações sobre a transação e sua situação.</p>
+
+    <p>Se você solicitar a confirmação do pedido por WhatsApp, usamos o número informado e compartilhamos com o provedor de mensagens os dados necessários para enviar essa confirmação.</p>
+
+    <h2>Cookies e preferências</h2>
+    <p>A loja usa cookies para manter a sessão, a sacola e o acesso ao pedido. Quando há ferramentas opcionais de análise ou publicidade configuradas, você pode permitir ou recusar seu uso e alterar sua escolha em <strong>Preferências de rastreamento</strong> no rodapé.</p>
+
+    <h2>Por quanto tempo guardamos os dados</h2>
+    <p>Guardamos os dados pelo tempo necessário para cumprir as finalidades descritas nesta política. Registros de pedidos podem ser conservados pelos prazos exigidos por lei e quando forem necessários para resolver contestações.</p>
+
+    <h2>Seus direitos e contato</h2>
+    <p>Você pode solicitar confirmação do uso dos seus dados, acesso, correção ou exclusão, conforme a LGPD, e pode revogar o consentimento quando ele se aplicar. Envie sua solicitação para <a class="under" href={'mailto:' + email}>{email}</a>.</p>
+  </article>
+</Shop>
+
+<style>
+  .policy { max-width: 48rem; }
+  .policy h1 { font-size: clamp(2rem, 5vw, 3rem); }
+  .policy h2 { margin-top: 1.5rem; font-size: clamp(1.4rem, 3vw, 1.85rem); }
+  .policy p { margin-top: .75rem; line-height: 1.65; }
+</style>

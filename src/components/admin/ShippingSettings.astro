@@ -1,0 +1,33 @@
+---
+import { env } from 'cloudflare:workers';
+import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
+
+const { form } = Astro.props as { form?: FormData };
+const saved = await shippingSettings(env.DB, env as Env & ShippingDefaults);
+const values = (key: keyof typeof saved) => String(form?.get(key) ?? saved[key]);
+const dimensions = [
+  { key: 'length_cm', label: 'Comprimento' },
+  { key: 'width_cm', label: 'Largura' },
+  { key: 'height_cm', label: 'Altura' },
+] as const;
+---
+
+<fieldset class="stack">
+  <legend>Embalagem e expedição</legend>
+  <p>Informe o CEP de expedição e os dados de uma unidade pronta para envio.</p>
+  <label>
+    CEP de expedição
+    <input name="postal_code" value={values('postal_code')} maxlength="9"
+      inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" required />
+  </label>
+  <label>
+    Peso da unidade embalada (g)
+    <input name="weight_grams" type="number" min="1" max="100000" step="1" value={values('weight_grams')} required />
+  </label>
+  {dimensions.map(({ key, label }) => (
+    <label>
+      {label} (cm)
+      <input name={key} type="number" min="0.1" max="999" step="any" value={values(key)} required />
+    </label>
+  ))}
+</fieldset>

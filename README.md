@@ -1,1 +1,131 @@
-# loja-base
+# Bendito Seja
+
+Loja em Astro e TypeScript com painel independente para uma conta administrativa. A vitrine exibe os produtos ativos e a sacola confere a disponibilidade no D1. O checkout usa InfinitePay e Melhor Envio quando as integrações estão configuradas.
+
+## Desenvolvimento local
+
+Use Node.js 24.12 ou superior da linha 24 e npm. Os recursos locais de D1 e R2 usam a pasta ignorada `.wrangler/`. Execute na raiz do projeto.
+
+```sh
+npm ci
+npm run db:local
+npm run types
+npm run admin:key -- admin@example.com --local
+npm run dev
+```
+
+Substitua o e-mail de exemplo pelo login local desejado. O comando de geração cria uma chave aleatória de 32 bytes e a exibe uma única vez. Guarde-a no gerenciador de senhas. O modo local grava em `.dev.vars` apenas o verificador do par e-mail e chave. Execute esse comando uma vez por ambiente, em terminal privado.
+
+Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funciona em loopback. Para trocar a chave local perdida, remova somente a linha ADMIN_VERIFIER de `.dev.vars`, repita a geração e reinicie o servidor.
+
+| Caminho | Comportamento |
+| --- | --- |
+| `/` | Vitrine, busca, ordenação e filtros por cor e tamanho |
+| `/produto/<id>/` | Produto ativo, fotos ampliáveis e escolha da variação |
+| `/fotos/<id>` | Foto vinculada a pelo menos um produto ativo, com verificação no D1 |
+| `/carrinho/` | Sacola com subtotal calculado no servidor |
+| `/checkout/` | Endereço, frete, resumo e detalhe do pedido |
+| `/api/webhooks/infinitepay` | Recebe notificações de pagamento e confirma a transação na InfinitePay |
+| `/conta/` | Cadastro, acesso, recuperação, perfil, endereços e histórico de pedidos |
+| `/api/sacola` | Alterações por POST com verificação de origem e estoque |
+| `/admin/` | Visão geral após login, ou 404 se o verificador não estiver configurado |
+| `/admin/media/<id>` | Imagem privada no R2, acessível com sessão válida |
+| `/api/health` | 200 se as tabelas e o binding R2 existirem, 503 caso contrário |
+
+## Operação
+
+- **Biblioteca** recebe JPG, PNG e WebP de até 5 MB por arquivo. A verificação confere assinatura e tipo declarado. Somente as fotos associadas a produtos ativos têm uma URL pública. O bucket continua privado.
+- **Produtos** permite criar e editar nome, preço, descrição, foto de capa, até oito fotos adicionais, situação e variações. O SKU é único em toda a loja. Cada produto aceita até 50 variações. Ativo publica imediatamente, inclusive se o produto estiver esgotado. Use Rascunho ou Arquivado para ocultar a peça, mantendo seu histórico.
+- **Estoque** registra entradas e saídas por SKU com motivo e exibe as 12 movimentações mais recentes. O saldo inicial é informado ao criar a variação. Produtos arquivados ficam fora dos saldos e alertas da visão geral.
+- **Configurações** altera nome, frase, Instagram e limite do alerta por variação. O limite inicial é de 3 unidades.
+- **Visão geral** mostra quantidades do catálogo e do estoque. A página pública permanece com indexação desativada até o lançamento.
+
+## Vitrine e sacola
+
+O banner em `public/brand/campanha.webp` é ilustrativo, gerado a partir da referência da camiseta do anjo da guarda. Antes do lançamento, valide a estampa com a marca ou substitua o arquivo por uma foto aprovada. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
+
+Para abastecer a vitrine, envie as fotos em Biblioteca, selecione a capa e as fotos adicionais no produto e confira os saldos por SKU. Salve como Ativo. Os filtros de estoque exigem que a cor e o tamanho estejam disponíveis juntos na mesma variação.
+
+Para visitantes, a sacola usa um cookie HTTP-only por até 30 dias, com os códigos das variações e quantidades. Aceita até 50 variações distintas. O servidor reconsulta as peças publicadas no D1 e calcula o subtotal em centavos. Ao abrir a sacola, o sistema remove itens indisponíveis e limita quantidades ao saldo existente. Adicionar à sacola não reserva nem desconta o estoque. O checkout revalida preços e estoque ao criar o pedido.
+
+## Área do cliente
+
+Aplique a migração `0004_customers.sql` junto com as anteriores. O cadastro solicita nome, e-mail e senha de 12 a 128 caracteres. O telefone é opcional. O endereço de e-mail identifica a conta e ainda não passa por confirmação de titularidade. A sessão do comprador dura sete dias e é independente do acesso ao painel.
+
+Ao criar a conta ou entrar, o servidor combina os itens de visitante com a sacola salva no D1, respeitando os saldos e o limite de variações. Sair limpa os cookies de acesso do comprador e da sacola local. Os itens da conta ficam disponíveis no próximo login.
+
+O cliente pode editar nome e telefone, incluir vários endereços e escolher o principal. O histórico mostra somente os pedidos e os itens vinculados ao comprador. A lista começa vazia e é preenchida quando a conta cria pedidos pelo checkout.
+
+### Recuperação de senha
+
+O cadastro exibe uma única vez um código de reserva. Oriente o cliente a guardá-lo em local seguro. Em **Esqueci minha senha**, informe o e-mail, o código e a nova senha. Toda mudança de senha encerra as sessões, invalida os códigos anteriores e exibe um novo código de reserva. O banco guarda apenas os hashes dos códigos e da senha.
+
+Para habilitar a recuperação por e-mail, configure o Cloudflare Email Service com remetente verificado, um binding de envio chamado `EMAIL` e a variável `MAIL_FROM` com o endereço autorizado. Valide a entrega antes da abertura da loja. O código enviado expira em 15 minutos. Sem esses dois parâmetros, a opção de envio fica oculta e a redefinição sem a senha atual depende do código de reserva. Os testes usam um serviço de envio simulado.
+
+## Verificação
+
+```sh
+npm run verify
+npm run preview
+```
+
+A verificação executa os testes do Node com SQLite em memória, gera os tipos dos bindings, verifica o TypeScript e compila. O preview compilado usa a configuração de `dist/server/`. Sem o segredo nesse ambiente, o painel deve retornar 404. Para testar o login normalmente use o servidor de desenvolvimento.
+
+Confira também no navegador se uma variação com saldo 2 recusa a saída de 3 unidades. Abra o mesmo produto em duas abas, altere uma delas e confirme que salvar a versão antiga apresenta um aviso. Ao sair, a URL privada da foto deve deixar de funcionar.
+
+## Configuração para publicação futura
+
+O projeto não provisiona recursos remotos durante os testes. O Worker previsto é `benditoseja`, o D1 é `benditoseja-db` (DB) e o R2 é `benditoseja-storage` (MEDIA). As sessões do painel e dos clientes são armazenadas no D1. A sessão administrativa tem validade de oito horas.
+
+1. Confirme a conta Cloudflare, associe os recursos e o ID correto do D1 e aplique as migrações ao banco de destino antes de servir a página.
+2. Gere credenciais exclusivas para produção em um terminal privado com `npm run admin:key -- email-do-administrador`, trocando o argumento pelo e-mail real e omitindo a opção local.
+3. Cadastre apenas o verificador como segredo ADMIN_VERIFIER no Worker correto. Entregue a chave de acesso ao responsável por canal seguro. Não registre valores no GitHub, em logs ou em variáveis públicas.
+4. Verifique o acesso por HTTPS, a saída da conta, o bloqueio sem credencial e as imagens no bucket de destino. A troca do verificador invalida as sessões vinculadas à chave anterior.
+
+O login administrativo aceita até oito tentativas por endereço IP em uma janela de dez minutos. Para reutilizar o projeto, substitua os recursos, a identidade em `src/config/store.ts` e os arquivos da marca em `public/brand/`. Não copie dados, credenciais ou imagens do cliente.
+
+## Checkout e pedidos
+
+A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de pedidos. O comprador precisa entrar na conta para finalizar a compra. A cotação é válida por 10 minutos. A criação do pedido reserva os itens por 30 minutos e limpa a sacola correspondente. A migração `0007_infinitepay.sql` registra o provedor de cada pedido. O link da InfinitePay expira no fim da reserva e só permite um pagamento. O Worker verifica reservas vencidas a cada cinco minutos e aguarda cinco minutos adicionais após o vencimento do link antes de liberar estoque. Uma aprovação que chega após a liberação da reserva ou com valor divergente fica sinalizada para revisão no painel.
+
+Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.
+
+| Configuração | Uso |
+| --- | --- |
+| `STORE_ORIGIN` | Origem HTTPS exata da loja, sem barra final |
+| `INFINITEPAY_HANDLE` | InfiniteTag da conta recebedora |
+| `INFINITEPAY_API_KEY` | Chave do Checkout Integrado, cadastrada como segredo no Worker |
+| `INFINITEPAY_WEBHOOK_SECRET` | Segredo aleatório exclusivo da loja, com pelo menos 32 caracteres, usado para autenticar a URL de retorno do webhook |
+| `SHIPPING_TOKEN` | Segredo do Melhor Envio no Worker |
+| `SHIPPING_SANDBOX` | Use `1` para o sandbox do Melhor Envio |
+| `SHIPPING_ORIGIN`, `SHIPPING_CONTACT` | CEP de origem com oito dígitos e e-mail de contato da integração |
+| `SHIPPING_PACKAGE` | JSON com `width`, `height`, `length` em centímetros e `weight` em quilogramas para a embalagem de uma unidade |
+
+Em **Configurações → Frete**, informe o CEP de expedição e os dados de uma unidade embalada. Os valores iniciais são 71720-575, 300 g e 10 × 10 × 5 cm. As variáveis antigas de origem e embalagem funcionam como valores iniciais, se já estiverem configuradas. Ao salvar no painel, os dados do D1 passam a valer para as próximas cotações.
+
+A cotação envia a quantidade por linha e as medidas de uma unidade embalada. Confirme no sandbox como os serviços cotam compras com múltiplas unidades antes de habilitar a operação. O link envia a URL do webhook à InfinitePay na criação. A loja consulta `/payment_check` e confere a referência do pedido e o valor original, em centavos. A InfinitePay pode cobrar do comprador uma diferença de parcelamento. O retorno do comprador abre o pedido e também pode confirmar a transação. Estornos são operados na plataforma de pagamento. Pedidos antigos que já tentaram criar links no Mercado Pago mantêm esse provedor e usam `PAYMENT_TOKEN` e `PAYMENT_WEBHOOK_SECRET` se estiverem configurados.
+
+### Avisos de pagamento pelo WhatsApp
+
+A migração `0021_purchase_notifications.sql` registra os avisos de pedidos que passam de pendente para pago. O Worker processa os avisos a cada cinco minutos. O status de cada aviso aparece em Pedidos. O recebimento pelo comprador é opcional e exige confirmação no checkout.
+
+Configure os valores no Worker. Use um segredo para `WHATSAPP_TOKEN` e conceda ao token acesso a mensagens do número remetente.
+
+| Variável | Valor |
+| --- | --- |
+| `WHATSAPP_PHONE_NUMBER_ID` | ID do número remetente na API oficial da Meta |
+| `WHATSAPP_STORE_TO` | WhatsApp da loja no formato `55DDDNUMERO`, diferente do remetente e autorizado a receber avisos |
+| `WHATSAPP_STORE_TEMPLATE` | Modelo aprovado em pt_BR para a loja, com quatro variáveis no corpo, na ordem número do pedido, nome do comprador, itens e total |
+| `WHATSAPP_BUYER_TEMPLATE` | Modelo aprovado em pt_BR para o comprador, com três variáveis no corpo, na ordem número do pedido, total e link de acompanhamento |
+| `STORE_ORIGIN` | Origem HTTPS da loja, sem caminho, para o link de acompanhamento |
+
+No modelo do comprador, informe que pedidos feitos sem conta devem ser abertos no mesmo navegador usado na compra. Configure apenas os modelos dos destinatários que deseja ativar. Avisos pendentes expiram após 24 horas. Em caso de resposta incerta da API, o envio não é repetido automaticamente para evitar mensagens duplicadas.
+
+
+Use **Pedidos** no painel para separar a compra, registrar a postagem e confirmar a entrega. Para pedidos sinalizados, consulte o provedor pela referência do pedido.
+
+Para emitir etiquetas, aplique a migração `0025_shipping_labels.sql`. O token do Melhor Envio deve autorizar cotação, carrinho, compra, consulta de envios, geração e impressão. A compra usa o saldo da carteira do lojista.
+
+Em um pedido pago com PAC ou SEDEX, abra **Etiqueta do Melhor Envio**. Informe remetente, dados fiscais, CPF e telefone do destinatário e as medidas do pacote final. A emissão pelo painel atende envios comerciais com NF-e em pacote único. Prepare a etiqueta para conferir o preço, confirme a compra e gere a impressão privada. O painel salva o rastreio quando a transportadora o disponibiliza e o lojista registra a postagem após despachar.
+
+Se a inclusão no carrinho ficar sem confirmação, consulte o Melhor Envio pelo número do pedido antes de criar outra etiqueta. Se a compra ficar sem confirmação, use **Consultar situação da compra** para reconciliar o estado sem repetir a cobrança.

@@ -1,0 +1,236 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../../layouts/Shop.astro';
+import ShopeeButton from '../../components/shop/ShopeeButton.astro';
+import Icon from '../../components/shop/Icon.astro';
+import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
+import { readCart } from '../../modules/shop/cart';
+const [item, cart] = await Promise.all([
+  product(env.DB, Astro.params.id ?? ''),
+  readCart(env.DB, Astro.cookies, Astro.locals.customer),
+]);
+if (!item) Astro.response.status = 404;
+const first = item?.images[0];
+const colors = [...new Set(item?.options.map((v) => v.color))];
+const sizes = [...new Set(item?.options.map((v) => v.size))].sort(sizeOrder);
+const options = (item?.options ?? []).map((v) => ({
+  ...v,
+  left: Math.max(0, v.stock - (cart.bag.get(v.id) ?? 0)),
+}));
+const start = options.find((v) => v.left > 0)?.color ?? colors[0];
+const available = options.some((v) => v.stock > 0);
+---
+
+<Shop title={item?.name ?? 'Produto indisponível'} cart={cart} publicPage={item ? {
+  path: '/produto/' + encodeURIComponent(item.id) + '/',
+  index: true, title: item.seo_title, description: item.seo_description || item.description.trim().slice(0, 180) || item.name,
+  image: first ? photo(first) : undefined,
+  product: { name: item.name, price: item.price_cents / 100, available },
+} : undefined}>
+  <div class="wrap inside">
+    <a class="return" href="/#colecao">
+      <Icon name="back" size={17} /> Voltar à coleção
+    </a>
+    {!item ? (
+      <div class="empty">
+        <h1>Produto indisponível</h1>
+        <a class="under" href="/#colecao">
+          Conheça as outras peças
+        </a>
+      </div>
+    ) : (
+      <div class="detail">
+        <section aria-label="Mídia do produto" class="gallery">
+          {first ? (
+            <>
+              <button type="button" class="bare product-art expand" aria-label="Ampliar foto">
+                <img id="main-photo" src={photo(first)} alt={item.name} fetchpriority="high" />
+                <span>
+                  <Icon name="zoom" />
+                </span>
+              </button>
+              {item.images.length > 1 && (
+                <div class="thumbs">
+                  {item.images.map((id, i) => (
+                    <button
+                      type="button"
+                      class="bare"
+                      aria-label={'Ver foto ' + (i + 1)}
+                      aria-pressed={i === 0 ? 'true' : 'false'}
+                    >
+                      <img src={photo(id)} alt="" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <dialog id="zoom" aria-label="Foto ampliada">
+                <button class="bare" aria-label="Fechar foto">
+                  <Icon name="close" />
+                </button>
+                <img src={photo(first)} alt={item.name} />
+              </dialog>
+            </>
+          ) : (
+            <div class="product-art">
+              <Icon name="product" size={90} />
+            </div>
+          )}
+          {item.video_id && <video class="product-video" controls playsinline preload="none"
+            aria-label={'Vídeo de ' + item.name} src={'/videos/' + item.video_id} />}
+        </section>
+        <section class="buy">
+          <h1>{item.name}</h1>
+          <p class="price product-price">
+            {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
+            <span>{money(item.price_cents)}</span>
+          </p>
+          {item.tags.length > 0 && <nav class="collection-tabs" aria-label="Tags do produto">
+            {item.tags.map(tag => <a href={'/?tag=' + encodeURIComponent(tag.slug) + '#colecao'}>{tag.name}</a>)}
+          </nav>}
+          {item.description && <p class="description">{item.description}</p>}
+          {available ? (
+            <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} id="options">
+              <input name="action" value="add" type="hidden" />
+              <input name="id" type="hidden" />
+              <fieldset>
+                <legend>Cor</legend>
+                <div class="choices">
+                  {colors.map((c) => (
+                    <label>
+                      <input type="radio" name="color" value={c} checked={c === start} required />
+                      <span class="cap">{c}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Tamanho</legend>
+                <div class="choices">
+                  {sizes.map((s) => (
+                    <label>
+                      <input type="radio" name="size" value={s} required />
+                      <span>{s}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p role="status" id="availability">
+                Selecione um tamanho.
+              </p>
+              <div class="buy-actions">
+                <div class="quantity">
+                  <button type="button" class="bare" aria-label="Diminuir quantidade" id="less">
+                    <Icon name="minus" size={16} />
+                  </button>
+                  <input
+                    aria-label="Quantidade"
+                    name="quantity"
+                    type="number"
+                    step="1"
+                    min="1"
+                    value="1"
+                    required
+                    inputmode="numeric"
+                  />
+                  <button type="button" class="bare" aria-label="Aumentar quantidade" id="more">
+                    <Icon name="plus" size={16} />
+                  </button>
+                </div>
+                <button class="cta" id="add-bag" disabled>
+                  <Icon name="bag" size={19} />
+                  Adicionar à sacola
+                </button>
+                {item.shopee_url && <ShopeeButton href={item.shopee_url} />}
+              </div>
+              <noscript>Ative o JavaScript para escolher a variação.</noscript>
+            </form>
+          ) : (
+            <>
+              <p class="unavailable">Esgotado</p>
+              {item.shopee_url && <ShopeeButton href={item.shopee_url} />}
+            </>
+          )}
+          {cart.count > 0 && (
+            <a href="/carrinho/" class="under">
+              Ver minha sacola ({cart.count})
+            </a>
+          )}
+        </section>
+      </div>
+    )}
+  </div>
+</Shop>
+<script>
+  import type { Option } from '../../modules/shop/catalog';
+  const image = document.querySelector<HTMLImageElement>('#main-photo');
+  const zoom = document.querySelector<HTMLDialogElement>('#zoom');
+  if (image && zoom) {
+    const thumbs = document.querySelectorAll<HTMLButtonElement>('.thumbs button');
+    thumbs.forEach((button) =>
+      button.addEventListener('click', () => {
+        image.src = button.querySelector('img')!.src;
+        thumbs.forEach((t) => t.setAttribute('aria-pressed', String(t === button)));
+      }),
+    );
+    document.querySelector('.expand')!.addEventListener('click', () => {
+      zoom.querySelector('img')!.src = image.src;
+      zoom.showModal();
+    });
+    zoom.addEventListener('click', () => zoom.close());
+  }
+  const form = document.querySelector<HTMLFormElement>('#options');
+  if (form) {
+    const options: (Option & { left: number })[] = JSON.parse(form.dataset.options!);
+    const sizeButtons = form.querySelectorAll<HTMLInputElement>('[name=size]');
+    const qty = form.querySelector<HTMLInputElement>('[name=quantity]')!;
+    const id = form.querySelector<HTMLInputElement>('[name=id]')!;
+    const status = document.getElementById('availability')!;
+    const submit = form.querySelector<HTMLButtonElement>('#add-bag')!;
+    const less = form.querySelector<HTMLButtonElement>('#less')!;
+    const more = form.querySelector<HTMLButtonElement>('#more')!;
+    const sync = () => {
+      const color = form.querySelector<HTMLInputElement>('[name=color]:checked')?.value;
+      const choices = options.filter((v) => v.color === color);
+      for (const radio of sizeButtons) {
+        const option = choices.find((v) => v.size === radio.value);
+        radio.disabled = !option?.left;
+        if (radio.disabled) radio.checked = false;
+      }
+      const size = form.querySelector<HTMLInputElement>('[name=size]:checked')?.value;
+      const selected = choices.find((v) => v.size === size);
+      id.value = selected?.id ?? '';
+      qty.max = String(selected?.left ?? 1);
+      qty.disabled = !selected;
+      submit.disabled = !selected;
+      less.disabled = !selected || Number(qty.value) <= 1;
+      more.disabled = !selected || Number(qty.value) >= Number(qty.max);
+      status.textContent = selected
+        ? selected.left === 1
+          ? '1 unidade disponível'
+          : selected.left + ' unidades disponíveis'
+        : choices.some((v) => v.left > 0)
+          ? 'Selecione um tamanho.'
+          : choices.some((v) => v.stock > 0)
+            ? 'Todas as unidades desta cor já estão na sacola.'
+            : 'Cor esgotada.';
+    };
+    form.addEventListener('change', (e) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === 'radio') qty.value = '1';
+      sync();
+    });
+    qty.addEventListener('input', sync);
+    less.addEventListener('click', () => {
+      qty.stepDown();
+      sync();
+    });
+    more.addEventListener('click', () => {
+      qty.stepUp();
+      sync();
+    });
+    sync();
+  }
+</script>
+
+<style>
+  .product-video { display: block; width: 100%; max-height: 36rem; background: #161412; }
+</style>

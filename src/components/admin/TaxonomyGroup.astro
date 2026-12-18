@@ -1,0 +1,50 @@
+---
+import TaxonomyItem from './TaxonomyItem.astro';
+import type { Category, Term } from '../../modules/catalog/taxonomy';
+interface Props {
+  type: 'categories' | 'tags';
+  items: Term[];
+  parent?: Category;
+  parents?: Category[];
+  form?: FormData;
+}
+const { type, items, parent, parents = [], form } = Astro.props;
+const categories = type === 'categories';
+const submitted = form?.get('type') === type ? form : undefined;
+const creating = submitted && !submitted.has('term_id') && (submitted.get('parent_id') || null) === (parent?.id ?? null);
+const label = parent ? 'subcategoria' : categories ? 'categoria' : 'tag';
+const sortLink = '?view=taxonomy&ordenar=1' + (parent ? '&pai=' + encodeURIComponent(parent.id) : '');
+---
+<div class="stack">
+  <div class="term-actions">
+    <details class="term-create" open={!!creating}>
+      <summary class="button secondary" aria-label={'Adicionar ' + label}>Adicionar</summary>
+      <form method="post" class="row">
+        <input type="hidden" name="type" value={type} />
+        {parent && <input type="hidden" name="parent_id" value={parent.id} />}
+        <label>{'Nome da ' + label}
+          <input name="name" required maxlength="60" value={creating ? String(submitted.get('name') ?? '') : ''} />
+        </label>
+        {categories && <label class="library-choice">
+          <input type="checkbox" name="featured_category" value="1" checked={creating && submitted.get('featured_category') === '1'} /> Destacar na página inicial
+        </label>}
+        <button>{'Salvar ' + label}</button>
+      </form>
+    </details>
+    {categories && items.length > 1 && (
+      <a class="button secondary term-sort" href={sortLink}
+        aria-label={parent ? 'Ordenar subcategorias' : 'Ordenar categorias'}>Ordenar</a>
+    )}
+  </div>
+  <slot>
+    {items.map(item => <TaxonomyItem {type} {item} {label} {parents} {form} />)}
+  </slot>
+</div>
+<style>
+  .term-actions { display: grid; }
+  .term-actions > * { grid-area: 1 / 1; }
+  .term-sort { align-self: start; justify-self: end; }
+  .term-create summary { width: fit-content; cursor: pointer; list-style: none; }
+  .term-create summary::-webkit-details-marker { display: none; }
+  .term-create form { margin-top: 14px; }
+</style>

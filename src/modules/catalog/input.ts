@@ -1,0 +1,50 @@
+export class CatalogError extends Error {}
+
+export const maxProductPhotos = 8;
+
+function field(value: FormDataEntryValue | null | undefined, max: number, label: string) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
+    throw new CatalogError('Preencha o campo ' + label + ' corretamente.');
+  }
+  return value.trim();
+}
+
+export function priceInCents(input: string) {
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(input)) {
+    throw new CatalogError('Informe um preço sem separador de milhar, como 69,90.');
+  }
+  const [whole, fraction = ''] = input.split(/[.,]/);
+  const price = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!price) throw new CatalogError('O preço precisa ser maior que zero.');
+  return price;
+}
+
+export function readDraft(form: FormData) {
+  const name = field(form.get('name'), 120, 'nome');
+  const price = priceInCents(field(form.get('price'), 9, 'preço'));
+  const [skus, colors, sizes, stocks] = [
+    form.getAll('sku'), form.getAll('color'), form.getAll('size'), form.getAll('stock'),
+  ];
+  if (skus.length < 1 || skus.length > 50 ||
+      [colors, sizes, stocks].some(values => values.length !== skus.length)) {
+    throw new CatalogError('Cadastre de 1 a 50 variações completas por envio.');
+  }
+  const codes = new Set<string>();
+  const pairs = new Set<string>();
+  const variants = skus.map((value, index) => {
+    const sku = field(value, 48, 'SKU').toUpperCase();
+    const color = field(colors[index], 40, 'cor').toLocaleLowerCase('pt-BR').normalize();
+    const size = field(sizes[index], 16, 'tamanho').toUpperCase().normalize();
+    const units = field(stocks[index], 6, 'estoque');
+    if (!/^[A-Z0-9._-]{1,48}$/.test(sku)) throw new CatalogError('Use letras sem acento, números, ponto, hífen ou sublinhado no SKU.');
+    if (!/^\d{1,6}$/.test(units)) throw new CatalogError('O estoque deve ser um número inteiro entre 0 e 999999.');
+    const pair = JSON.stringify([color, size]);
+    if (codes.has(sku) || pairs.has(pair)) throw new CatalogError('Cada variação precisa de um SKU exclusivo e de uma combinação diferente de cor e tamanho.');
+    codes.add(sku);
+    pairs.add(pair);
+    return { sku, color, size, stock: Number(units) };
+  });
+  return { name, price, variants };
+}
+
+export type Draft = ReturnType<typeof readDraft>;

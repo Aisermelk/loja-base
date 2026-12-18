@@ -1,0 +1,100 @@
+---
+import { states } from '../../modules/customer/fields';
+import type { Address } from '../../modules/customer/account';
+interface Props {
+  current?: Address;
+  form?: FormData;
+  name: string;
+  guestContact?: boolean;
+}
+const { current, form, name, guestContact } = Astro.props;
+const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 'recipient' ? name : ''));
+---
+
+<form method="post" class="account-form">
+  <input type="hidden" name="action" value="save" />
+  <input type="hidden" name="id" value={current?.id ?? ''} />
+  {guestContact && <label>E-mail para contato
+    <input name="email" type="email" autocomplete="email" maxlength="254" required value={String(form?.get('email') ?? '')} />
+  </label>}
+  <label>
+    Nome de quem recebe
+    <input
+      name="recipient"
+      value={val('recipient')}
+      maxlength="100"
+      autocomplete="shipping name"
+      required
+    />
+  </label>
+  <div class="field-pair">
+    <label>
+      CEP
+      <input
+        name="postal_code"
+        value={val('postal_code')}
+        maxlength="9"
+        autocomplete="shipping postal-code"
+        placeholder="00000-000"
+        inputmode="numeric"
+        pattern="[0-9]{5}-?[0-9]{3}"
+        required
+      />
+    </label>
+    <label>
+      Estado
+      <select name="state" autocomplete="shipping address-level1" required>
+        <option value="">Selecione</option>
+        {states.map((s) => (
+          <option value={s} selected={val('state') === s}>
+            {s}
+          </option>
+        ))}
+      </select>
+    </label>
+  </div>
+  <label>
+    Cidade
+    <input
+      name="city"
+      value={val('city')}
+      maxlength="100"
+      autocomplete="shipping address-level2"
+      required
+    />
+  </label>
+  <label>
+    Bairro
+    <input name="district" value={val('district')} maxlength="100" required />
+  </label>
+  <label>
+    Rua ou avenida
+    <input
+      name="street"
+      value={val('street')}
+      maxlength="150"
+      autocomplete="shipping address-line1"
+      required
+    />
+  </label>
+  <div class="field-pair">
+    <label>
+      Número
+      <input name="number" value={val('number')} maxlength="16" required />
+    </label>
+    <label>
+      Complemento
+      <input
+        name="extra"
+        value={val('extra')}
+        maxlength="100"
+        autocomplete="shipping address-line2"
+        placeholder="Opcional"
+      />
+    </label>
+  </div>
+  <button class="cta">Salvar endereço</button>
+  <a href="/conta/?aba=enderecos" class="under center">
+    Cancelar
+  </a>
+</form>

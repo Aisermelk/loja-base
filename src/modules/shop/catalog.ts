@@ -1,0 +1,177 @@
+import { store } from '../../config/store.ts';
+
+const currency = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
+export const money = (cents: number) => currency.format(cents / 100);
+export const photo = (id: string) => '/fotos/' + id;
+export const detail = (id: string) => '/produto/' + id + '/';
+const order = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'XXG', 'EG', 'EGG'];
+export function sizeOrder(a: string, b: string) {
+  const first = order.indexOf(a),
+    second = order.indexOf(b);
+  return (
+    (first < 0 ? 100 : first) - (second < 0 ? 100 : second) ||
+    a.localeCompare(b, store.locale, { numeric: true })
+  );
+}
+
+export type Card = {
+  id: string;
+  name: string;
+  price_cents: number;
+  compare_at_cents: number | null;
+  is_featured: number;
+  shopee_url: string | null;
+  cover: string | null;
+  second: string | null;
+  available: number;
+};
+export type Option = { id: string; color: string; size: string; stock: number };
+export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
+ (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
+
+export async function collection(db: D1Database, params: URLSearchParams) {
+  const q = (params.get('q') ?? '').trim().slice(0, 100);
+  const size = (params.get('tamanho') ?? '').slice(0, 16);
+  const color = (params.get('cor') ?? '').slice(0, 40);
+  const sort = params.get('ordem');
+  const categorySlug = (params.get('categoria') ?? '').slice(0,60);
+  const tag = (params.get('tag') ?? '').slice(0,60);
+  const section = params.get('vitrine');
+  const category = section === 'ofertas' || section === 'destaques' ? section : '';
+  const ordering = {
+    menor: 'p.price_cents ASC, ',
+    maior: 'p.price_cents DESC, ',
+    recentes: '',
+  };
+  const sortPrefix = sort && Object.hasOwn(ordering, sort)
+    ? ordering[sort as keyof typeof ordering]
+    : 'p.collection_position ASC NULLS LAST, ';
+  const where = ["p.status='published'", "p.deleted_at IS NULL"];
+  if (category === 'ofertas') where.push('p.compare_at_cents IS NOT NULL');
+  if (category === 'destaques') where.push(highlighted);
+  const args: string[] = [];
+  if (categorySlug) {
+    where.push(`EXISTS (SELECT 1 FROM categories c LEFT JOIN categories child ON child.id=p.category_id
+      WHERE c.slug=? AND (c.id=p.category_id OR c.id=child.parent_id))`);
+    args.push(categorySlug);
+  }
+  if (tag) {
+    where.push('EXISTS (SELECT 1 FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id=p.id AND t.slug=?)');
+    args.push(tag);
+  }
+  if (q) {
+    where.push(`(instr(lower(p.name || ' ' || p.description),lower(?)) > 0 OR EXISTS (
+      SELECT 1 FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id=p.id AND instr(lower(t.name),lower(?))>0
+    ))`);
+    args.push(q,q);
+  }
+  if (size || color) {
+    where.push(`EXISTS (SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved
+      ${size ? 'AND v.size=?' : ''} ${color ? 'AND v.color=?' : ''})`);
+    if (size) args.push(size);
+    if (color) args.push(color);
+  }
+  const sql = ' FROM products p WHERE ' + where.join(' AND ');
+  const [total, opts] = await Promise.all([
+    db
+      .prepare('SELECT COUNT(*)' + sql)
+      .bind(...args)
+      .first<number>('COUNT(*)'),
+    db
+      .prepare(
+        `SELECT DISTINCT v.color,v.size FROM variants v JOIN products p ON p.id=v.product_id
+      WHERE p.status='published' AND v.removed_at IS NULL AND v.stock>v.reserved`,
+      )
+      .all<{ color: string; size: string }>(),
+  ]);
+  const limit = 12;
+  const pages = Math.max(1, Math.ceil((total ?? 0) / limit));
+  const page = Math.max(1, Math.min(pages, Math.trunc(Number(params.get('pagina')) || 1)));
+  const items = await db
+    .prepare(
+      `SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},
+      EXISTS(SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved) available
+      ${sql} ORDER BY ${sortPrefix}p.created_at DESC,p.rowid DESC LIMIT ? OFFSET ?`,
+    )
+    .bind(...args, limit, (page - 1) * limit)
+    .all<Card>();
+  return {
+    items: items.results,
+    total: total ?? 0,
+    page,
+    pages,
+    q,
+    size,
+    color,
+    sort,
+    category,
+    categorySlug,
+    tag,
+    sizes: [...new Set(opts.results.map((v) => v.size))].sort(sizeOrder),
+    colors: [...new Set(opts.results.map((v) => v.color))].sort((a, b) =>
+      a.localeCompare(b, store.locale),
+    ),
+  };
+}
+
+export type Offer = Pick<Card, 'id' | 'name' | 'price_cents' | 'compare_at_cents' | 'cover'>;
+export const inStock = 'EXISTS(SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved)';
+const highlighted = 'EXISTS(SELECT 1 FROM storefront_highlights h WHERE h.product_id=p.id)';
+const onOffer = 'p.compare_at_cents > p.price_cents';
+
+export async function showcaseOffers(db: D1Database) {
+  return (await db.prepare(`SELECT p.id,p.name,p.price_cents,p.compare_at_cents,
+    coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) AS cover
+    FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}
+    ORDER BY ${highlighted} DESC,p.created_at DESC,p.rowid DESC LIMIT 4`).all<Offer>()).results;
+}
+
+export async function showcaseAvailability(db: D1Database) {
+  const row = await db.prepare(`SELECT
+    EXISTS(SELECT 1 FROM storefront_highlights h LEFT JOIN products p ON p.id=h.product_id
+      WHERE h.image_id IS NOT NULL OR (p.status='published' AND p.deleted_at IS NULL)) AS highlights,
+    EXISTS(SELECT 1 FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}) AS offers`)
+    .first<{ highlights: number; offers: number }>();
+  return { highlights: !!row?.highlights, offers: !!row?.offers };
+}
+
+export async function product(db: D1Database, id: string) {
+  const item = await db
+    .prepare(
+      `SELECT id,name,description,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url FROM products
+    WHERE id=? AND status='published'`,
+    )
+    .bind(id)
+    .first<{
+      id: string;
+      name: string;
+      description: string;
+      seo_title: string;
+      seo_description: string;
+      video_id: string | null;
+      price_cents: number;
+      compare_at_cents: number | null;
+      cover_id: string | null;
+      shopee_url: string | null;
+    }>();
+  if (!item) return null;
+  const [options, extra, terms] = await Promise.all([
+    db
+      .prepare('SELECT id,color,size,stock-reserved AS stock FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color')
+      .bind(id)
+      .all<Option>(),
+    db
+      .prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
+      .bind(id)
+      .all<{ media_id: string }>(),
+    db.prepare(`SELECT name,slug FROM tags WHERE id IN
+      (SELECT tag_id FROM product_tags WHERE product_id=?) ORDER BY name`)
+      .bind(id).all<{name:string;slug:string}>(),
+  ]);
+  return {
+    ...item,
+    tags: terms.results,
+    options: options.results.sort((a, b) => sizeOrder(a.size, b.size)),
+    images: [...(item.cover_id ? [item.cover_id] : []), ...extra.results.map((m) => m.media_id)],
+  };
+}

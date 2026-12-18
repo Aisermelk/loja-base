@@ -1,0 +1,96 @@
+---
+interface Props { pixel: string; tag: string; analytics: string }
+const { pixel, tag, analytics } = Astro.props;
+---
+<div data-tracking data-pixel={pixel} data-tag={tag} data-analytics={analytics}>
+  <button type="button" class="tracking-settings" data-preferences hidden>Preferências de rastreamento</button>
+  <section class="tracking-banner" aria-label="Preferências de rastreamento" hidden>
+    <p>Você pode permitir tags de medição e publicidade para ajudar a loja a entender as visitas.</p>
+    <div>
+      <button type="button" class="cta" data-allow>Permitir</button>
+      <button type="button" class="cta" data-decline>Recusar</button>
+    </div>
+  </section>
+</div>
+<script>
+  type Pixel = ((...args: unknown[]) => void) & {
+    callMethod?: (...args: unknown[]) => void;
+    queue: unknown[][];
+    push?: Pixel;
+    loaded: boolean;
+    version: string;
+  };
+  const root = document.querySelector<HTMLElement>('[data-tracking]');
+  if (root) {
+    const banner = root.querySelector<HTMLElement>('section')!;
+    const preferences = root.querySelector<HTMLButtonElement>('[data-preferences]')!;
+    const key = 'bs-tracking-consent-v1';
+    const { pixel, tag, analytics } = root.dataset;
+    let active = false;
+
+    function loadScript(url: string) {
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = url;
+      document.head.appendChild(script);
+    }
+    function activate() {
+      if (active) return;
+      active = true;
+      const tracking = window as Window & {
+        dataLayer?: unknown[];
+        fbq?: Pixel;
+        _fbq?: Pixel;
+      };
+      if (tag || analytics) {
+        const layer = tracking.dataLayer ??= [];
+        if (tag) {
+          layer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+          loadScript('https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(tag));
+        } else {
+          function gtag(..._args: unknown[]) { layer.push(arguments); }
+          gtag('js', new Date());
+          gtag('config', analytics);
+          loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(analytics!));
+        }
+      }
+      if (pixel && !tracking.fbq) {
+        const fbq: Pixel = Object.assign(function (...args: unknown[]) {
+          if (fbq.callMethod) fbq.callMethod.apply(fbq, args);
+          else fbq.queue.push(args);
+        }, { queue: [] as unknown[][], loaded: true, version: '2.0' });
+        fbq.push = fbq;
+        tracking.fbq = tracking._fbq = fbq;
+        fbq('init', pixel);
+        fbq('track', 'PageView');
+        loadScript('https://connect.facebook.net/en_US/fbevents.js');
+      }
+    }
+    function choose(allow: boolean) {
+      try { localStorage.setItem(key, allow ? 'allow' : 'deny'); }
+      catch { /* Keep the preference for this page when storage is unavailable. */ }
+      banner.hidden = true;
+      preferences.hidden = false;
+      preferences.focus();
+      if (allow) activate();
+      else if (active) location.reload();
+    }
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(key); } catch { /* Ask on this page. */ }
+    if (saved === 'allow') activate();
+    banner.hidden = saved === 'allow' || saved === 'deny';
+    preferences.hidden = !banner.hidden;
+    preferences.onclick = () => {
+      banner.hidden = !banner.hidden;
+      if (!banner.hidden) banner.querySelector('button')?.focus();
+    };
+    root.querySelector<HTMLButtonElement>('[data-allow]')!.onclick = () => choose(true);
+    root.querySelector<HTMLButtonElement>('[data-decline]')!.onclick = () => choose(false);
+  }
+</script>
+<style>
+  .tracking-settings { display: block; margin: 0 auto 18px; border: 0; background: none; text-decoration: underline; }
+  .tracking-banner { position: fixed; z-index: 4; bottom: 12px; left: 12px; max-width: min(29rem, calc(100vw - 24px)); padding: 16px; background: #fff; color: #221f1b; border: 1px solid #cfc6b6; border-radius: 10px; box-shadow: 0 6px 30px #0003; }
+  .tracking-banner div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  [hidden] { display: none; }
+</style>

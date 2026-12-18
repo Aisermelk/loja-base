@@ -1,0 +1,57 @@
+---
+import { env } from 'cloudflare:workers';
+import { finance, paymentLabels } from '../../modules/checkout/finance';
+import { money } from '../../modules/shop/catalog';
+
+const { rows, totals, from, to, status, order } = await finance(env.DB, Astro.url.searchParams);
+const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short' });
+const next = new URLSearchParams(Astro.url.searchParams);
+if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
+---
+<form method="get" class="panel stack">
+  <input type="hidden" name="view" value="finance" />
+  {order && <input type="hidden" name="pedido" value={order} />}
+  <h2>Filtrar pagamentos</h2>
+  <p class="muted">O período usa a data de criação do pedido em UTC. Os valores representam os pedidos da loja.</p>
+  <div class="cols">
+    <label>Pedidos de <input type="date" name="de" value={from} /></label>
+    <label>Pedidos até <input type="date" name="ate" value={to} /></label>
+  </div>
+  <label>Status
+    <select name="status">
+      <option value="">Todos</option>
+      {Object.entries(paymentLabels).map(([key, label]) => <option value={key} selected={key === status}>{label}</option>)}
+    </select>
+  </label>
+  <div class="row"><button>Filtrar</button><a href="?view=finance">Limpar filtros</a></div>
+</form>
+<section class="panel stack">
+  <h2>Resumo por status</h2>
+  <dl class="finance-totals">
+    {Object.entries(paymentLabels).map(([key, label]) => {
+      const total = totals.find(item => item.payment_status === key);
+      return <div><dt>{label}</dt><dd>{money(total?.cents ?? 0)} <small>({total?.count ?? 0})</small></dd></div>;
+    })}
+  </dl>
+  <p class="muted">Valores brutos dos pedidos. Consulte taxas e repasses no provedor.</p>
+</section>
+<section class="panel stack">
+  <h2>Pagamentos por pedido</h2>
+  {rows.length === 0 && <p>Nenhum pagamento encontrado.</p>}
+  {rows.slice(0, 30).map(row => (
+    <article class="payment-row">
+      <div>
+        <a href={'?view=orders&pedido=' + encodeURIComponent(row.id)}>Pedido {row.number}</a>
+        <small>{date.format(new Date(row.created_at.replace(' ', 'T') + 'Z'))} · {row.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago'}</small>
+      </div>
+      <div>{paymentLabels[row.payment_status]} · <strong>{money(row.total_cents)}</strong></div>
+    </article>
+  ))}
+  {rows.length > 30 && <a href={'?' + next}>Pagamentos anteriores</a>}
+</section>
+<style>
+  .finance-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 12px; margin: 0; }
+  dd { margin: 4px 0 0; font-weight: 700; }
+  .payment-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .payment-row small { display: block; }
+</style>

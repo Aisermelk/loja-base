@@ -1,0 +1,103 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../layouts/Shop.astro';
+import Icon from '../components/shop/Icon.astro';
+import { money, photo, detail } from '../modules/shop/catalog';
+import { readCart, saveCart, messages } from '../modules/shop/cart';
+const cart = await readCart(env.DB, Astro.cookies, Astro.locals.customer);
+if (cart.adjusted && !(await saveCart(env.DB, Astro.cookies, Astro.url, cart.bag, Astro.locals.customer)))
+  return Astro.redirect('/carrinho/?aviso=conflict', 303);
+const code = cart.adjusted ? 'adjusted' : (Astro.url.searchParams.get('aviso') ?? '');
+const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof messages] : '';
+---
+
+<Shop title="Sacola" cart={cart}>
+  <div class="wrap inside">
+    <a class="return" href="/#colecao">
+      <Icon name="back" size={17} /> Voltar à coleção
+    </a>
+    <h1>Minha sacola</h1>
+    {notice && (
+      <p class="notice" role="status">
+        {notice}
+      </p>
+    )}
+    {cart.count === 0 ? (
+      <div class="empty">
+        <Icon name="bag" size={36} />
+        <h2>Sua sacola está vazia</h2>
+        <a class="cta" href="/#colecao">
+          Conheça a coleção <Icon name="arrow" />
+        </a>
+      </div>
+    ) : (
+      <div class="cart">
+        <section aria-label="Itens da sacola">
+          {cart.items.map((v) => (
+            <article class="line">
+              <a class="product-art" href={detail(v.product_id)} aria-label={v.name}>
+                {v.cover ? <img src={photo(v.cover)} alt={v.name} /> : <Icon name="product" size={36} />}
+              </a>
+              <div class="line-info">
+                <h2>
+                  <a href={detail(v.product_id)}>{v.name}</a>
+                </h2>
+                <p>
+                  <span class="cap">{v.color}</span> · {v.size}
+                </p>
+                <p>{money(v.price_cents)} por unidade</p>
+                <form class="line-actions" method="post" action="/api/sacola">
+                  <input type="hidden" name="id" value={v.id} />
+                  <input type="hidden" name="action" value="set" />
+                  <div class="quantity">
+                    <button
+                      class="bare"
+                      name="quantity"
+                      value={v.quantity - 1}
+                      disabled={v.quantity <= 1}
+                      aria-label="Diminuir quantidade"
+                    >
+                      <Icon name="minus" size={16} />
+                    </button>
+                    <span>{v.quantity}</span>
+                    <button
+                      class="bare"
+                      name="quantity"
+                      value={v.quantity + 1}
+                      disabled={v.quantity >= v.stock}
+                      aria-label="Aumentar quantidade"
+                    >
+                      <Icon name="plus" size={16} />
+                    </button>
+                  </div>
+                  <button class="bare under" type="submit" name="remove" value="1">
+                    Remover
+                  </button>
+                </form>
+              </div>
+              <strong>{money(v.quantity * v.price_cents)}</strong>
+            </article>
+          ))}
+        </section>
+        <aside class="summary">
+          <h2>Resumo</h2>
+          {!Astro.locals.customer && (
+            <a href="/conta/?origem=sacola" class="under">
+              Entrar para salvar a sacola
+            </a>
+          )}
+          <div class="between">
+            <p>
+              Subtotal ({cart.count} {cart.count === 1 ? 'item' : 'itens'})
+            </p>
+            <strong>{money(cart.subtotal)}</strong>
+          </div>
+          <p>A reserva é feita ao criar o pedido.</p>
+          <a class="cta" href="/checkout/">
+            Finalizar compra <Icon name="arrow" size={18} />
+          </a>
+        </aside>
+      </div>
+    )}
+  </div>
+</Shop>

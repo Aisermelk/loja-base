@@ -1,0 +1,400 @@
+---
+import { labels, type Product, type Variant } from '../../modules/catalog/repository';
+import type { Media } from '../../modules/admin/media';
+import { features } from '../../config/store';
+interface Props {
+  product?: Product;
+  variants: Variant[];
+  media: Media[];
+  gallery: string[];
+  form?: FormData;
+  categories: {id:string; name:string; parent_id:string | null}[];
+  tags: {id:string; name:string}[];
+  productTags: string[];
+}
+const { product, variants, media, form, categories, tags, productTags } = Astro.props;
+const field = (key: string, fallback: string | number = '', i = 0) =>
+  String(form?.getAll(key)[i] ?? fallback);
+const count = form ? Math.max(1, Math.min(50, form.getAll('sku').length)) : Math.max(variants.length, 1);
+const selected = form ? form.getAll('gallery').map(String) : Astro.props.gallery;
+const coverField = field('cover', product?.cover_id ?? '');
+const cover = coverField.startsWith('upload:') ? (product?.cover_id ?? '') : coverField;
+const photos = [...new Set([cover, ...selected])].flatMap(id => {
+  const image = media.find(item => item.id === id);
+  return image ? [image] : [];
+});
+const tagIds = form ? form.getAll('tag').map(String) : productTags;
+const category = field('category_id', product?.category_id ?? '');
+
+---
+
+<form method="post" enctype="multipart/form-data" class="stack" id="editor">
+  <input type="hidden" name="revision" value={field('revision', product?.revision ?? 0)} />
+  <section class="panel stack">
+    <h2>Informações do produto</h2>
+    <label>
+      Nome do produto
+      <input name="name" value={field('name', product?.name)} required maxlength="120" />
+    </label>
+    <div class="cols">
+      <label>
+        Preço normal (R$)
+        <input
+          name="price"
+          inputmode="decimal"
+          placeholder="69,90"
+          maxlength="9"
+          value={field('price', product ? ((product.compare_at_cents ?? product.price_cents) / 100).toFixed(2).replace('.', ',') : '')}
+          required
+        />
+      </label>
+      <label>
+        Preço promocional (R$)
+        <input name="promotion_price" inputmode="decimal" maxlength="9"
+          value={field('promotion_price', product?.compare_at_cents ? (product.price_cents / 100).toFixed(2).replace('.', ',') : '')} />
+      </label>
+      <label>
+        Situação
+        <select name="status">
+          {Object.entries(labels).map(([k, v]) => (
+            <option value={k} selected={field('status', product?.status ?? 'draft') === k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+    {features.shopee ? <label>Link do anúncio na Shopee (opcional)
+      <input name="shopee_url" type="url" maxlength="500" placeholder="https://shopee.com.br/…"
+        value={field('shopee_url', product?.shopee_url ?? '')} />
+    </label> : <input type="hidden" name="shopee_url" value={field('shopee_url', product?.shopee_url ?? '')} />}
+    <label>Posição na coleção
+      <input name="collection_position" type="number" min="1" max="9999" step="1"
+        value={field('collection_position', product?.collection_position ?? '')} />
+      <small>Use 1 para os primeiros lugares. Sem posição, o produto entra na ordem dos mais recentes.</small>
+    </label>
+    <label>Categoria
+      <select name="category_id">
+        <option value="">Sem categoria</option>
+        {categories.map(item => <option value={item.id} selected={item.id === category}>{item.parent_id ? '— ' + item.name : item.name}</option>)}
+      </select>
+    </label>
+    {tags.length > 0 && <fieldset>
+      <legend>Tags</legend>
+      {tags.map(tag => <label class="library-choice">
+        <input type="checkbox" name="tag" value={tag.id} checked={tagIds.includes(tag.id)} />
+        <span>{tag.name}</span>
+      </label>)}
+    </fieldset>}
+    <label>
+      Descrição
+      <textarea
+        rows="4"
+        name="description"
+        maxlength="4000"
+      >{field('description',product?.description)}</textarea>
+    </label>
+    <details class="stack">
+      <summary>SEO do produto</summary>
+      <label>Título para buscadores <input name="seo_title" maxlength="70" value={field('seo_title', product?.seo_title)} /></label>
+      <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{field('seo_description', product?.seo_description)}</textarea></label>
+    </details>
+    <p class="muted">
+      Cada produto precisa de pelo menos uma foto. Ao salvar como Ativo, ele aparece na loja. Para ocultá-lo, use
+      Rascunho ou Arquivado.
+    </p>
+  </section>
+  <section class="panel stack">
+    <h2>Fotos do produto</h2>
+    <button type="button" id="add-images" class="secondary" aria-haspopup="dialog" aria-controls="image-source">Adicionar imagens</button>
+    <input type="file" id="image-upload" name="image_upload" accept="image/jpeg,image/png,image/webp" multiple hidden />
+    <dialog id="image-source" aria-labelledby="image-source-title">
+      <div class="stack">
+        <h3 id="image-source-title">Adicionar imagens</h3>
+        <button type="button" id="open-library" class="secondary" aria-haspopup="dialog" aria-controls="product-library">Galeria da loja</button>
+        <button type="button" id="open-device" class="secondary">Dispositivo</button>
+        <button type="button" id="close-source" class="secondary">Cancelar</button>
+      </div>
+    </dialog>
+    <p class="muted">Até oito fotos por produto no total, incluindo a capa. Formatos JPG, PNG ou WebP, até 5 MB por foto.</p>
+    <div id="upload-preview" class="gallery"></div>
+    <template id="upload-photo">
+      <figure>
+        <img alt="" />
+        <label class="library-choice">
+          <input type="radio" name="cover" />
+          <span>Usar como capa</span>
+        </label>
+      </figure>
+    </template>
+    <div id="selected-library" class="gallery">
+      {photos.map(item => (
+        <figure data-chosen={item.id}>
+          <img src={'/admin/media/' + item.id} alt="" loading="lazy" />
+          <input type="hidden" name="gallery" value={item.id} />
+          <label class="library-choice">
+            <input type="radio" name="cover" value={item.id} checked={cover === item.id}
+              aria-label={'Usar ' + item.name + ' como capa'} />
+            <span>Usar como capa</span>
+          </label>
+        </figure>
+      ))}
+    </div>
+    <dialog id="product-library" aria-labelledby="library-title">
+      <div class="stack">
+        <h3 id="library-title">Galeria da loja</h3>
+        <label>Procurar na biblioteca
+          <input type="search" id="library-search" autocomplete="off" />
+        </label>
+        {media.length === 0 && <p>Nenhuma imagem na biblioteca.</p>}
+        <p id="library-no-results" class="muted" role="status" hidden>Nenhuma foto encontrada.</p>
+        <div class="gallery">
+          {media.map(item => (
+            <figure data-library-name={item.name}>
+              <label class="library-thumbnail" title={item.name}>
+                <img src={'/admin/media/' + item.id} alt="" loading="lazy" />
+                <input type="checkbox" value={item.id} data-library-photo aria-label={item.name} />
+              </label>
+            </figure>
+          ))}
+        </div>
+        <div class="row">
+          <button type="button" id="apply-library">Usar fotos selecionadas</button>
+          <button type="button" id="close-library" class="secondary">Cancelar</button>
+        </div>
+      </div>
+    </dialog>
+    <template id="library-photo-template">
+      <figure>
+        <img alt="" loading="lazy" />
+        <input type="hidden" name="gallery" />
+        <label class="library-choice">
+          <input type="radio" name="cover" />
+          <span>Usar como capa</span>
+        </label>
+      </figure>
+    </template>
+  </section>
+  <section class="panel stack">
+    <h2>Vídeo do produto</h2>
+    <label>Carregar vídeo <input type="file" name="video_upload" accept="video/mp4,.mp4" /></label>
+    <p class="muted">Um vídeo MP4 de até 20 MB por produto.</p>
+    {product?.video_id && <label class="library-choice">
+      <input type="checkbox" name="remove_video" value="1" checked={form?.get('remove_video') === '1'} />
+      <span>Remover vídeo atual</span>
+    </label>}
+  </section>
+  <section class="panel stack">
+    <h2>Variações</h2>
+    <p class="muted">
+      O SKU é o código exclusivo da peça. Para ajustar o saldo de uma variação já cadastrada, use Estoque.
+      Mantenha pelo menos uma variação. As remoções entram em vigor ao salvar.
+    </p>
+    <div id="removed-variants">
+      {form?.getAll('remove_variant').map(id => <input type="hidden" name="remove_variant" value={String(id)} />)}
+    </div>
+    <div class="stack" id="variants">
+      {Array.from({ length: count }, (_, i) => {
+        const id = field('variant_id', variants[i]?.id ?? '', i);
+        const current = variants.find((v) => v.id === id);
+        return (
+          <fieldset>
+            <legend>Variação {i + 1}</legend>
+            <input type="hidden" name="variant_id" value={id} />
+            <label>
+              SKU
+              <input name="sku" value={field('sku', current?.sku, i)} maxlength="48" required />
+            </label>
+            <label>
+              Cor
+              <input name="color" value={field('color', current?.color, i)} maxlength="40" required />
+            </label>
+            <label>
+              Tamanho
+              <input name="size" value={field('size', current?.size, i)} maxlength="16" required />
+            </label>
+            <label>
+              Estoque
+              <input
+                name="stock"
+                value={current?.stock ?? field('stock', '0', i)}
+                type="number"
+                min="0"
+                max="999999"
+                readonly={!!current}
+                required
+              />
+            </label>
+            <button type="button" class="secondary remove" hidden={count === 1}>
+              Remover variação
+            </button>
+          </fieldset>
+        );
+      })}
+    </div>
+    <button id="add" type="button" class="secondary" disabled={count >= 50}>
+      Adicionar variação
+    </button>
+  </section>
+  <div class="actions">
+    <a href="/admin/?view=products">Cancelar</a>
+    <button type="submit">Salvar produto</button>
+  </div>
+</form>
+<style>
+  #image-source { width: min(24rem, calc(100% - 2rem)); }
+  #product-library { width: min(46rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; }
+  .feature-preview { max-width: 100%; max-height: 12rem; object-fit: contain; object-position: left; }
+  .gallery:empty { display: none; }
+  .library-choice { display: flex; gap: 0.5rem; align-items: center; }
+  .library-choice input { flex: none; width: auto; }
+  .library-thumbnail {
+    display: block;
+    position: relative;
+    cursor: pointer;
+  }
+  .library-thumbnail img { display: block; }
+  .library-thumbnail input {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+  .library-thumbnail:has(input:checked) img { outline: 3px solid var(--ink); outline-offset: -3px; }
+</style>
+<script>
+  const editor = document.querySelector<HTMLFormElement>('#editor')!;
+  const addImages = document.querySelector<HTMLButtonElement>('#add-images')!;
+  const source = document.querySelector<HTMLDialogElement>('#image-source')!;
+  const upload = document.querySelector<HTMLInputElement>('#image-upload')!;
+  addImages.addEventListener('click', () => source.showModal());
+  document.querySelector('#close-source')!.addEventListener('click', () => source.close());
+  document.querySelector('#open-device')!.addEventListener('click', () => {
+    source.close();
+    upload.click();
+  });
+  const library = document.querySelector<HTMLDialogElement>('#product-library')!;
+  const chosen = document.querySelector<HTMLElement>('#selected-library')!;
+  const template = document.querySelector<HTMLTemplateElement>('#library-photo-template')!;
+  const search = document.querySelector<HTMLInputElement>('#library-search')!;
+  const photos = library.querySelectorAll<HTMLElement>('[data-library-name]');
+  const noPhotos = library.querySelector<HTMLElement>('#library-no-results')!;
+  const normalizeName = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
+
+  function filterLibrary() {
+    const query = normalizeName(search.value.trim());
+    let matches = 0;
+    photos.forEach(photo => {
+      const visible = normalizeName(photo.dataset.libraryName ?? '').includes(query);
+      photo.hidden = !visible;
+      if (visible) matches++;
+    });
+    noPhotos.hidden = !query || matches > 0;
+  }
+  document.querySelector('#open-library')?.addEventListener('click', () => {
+    const current = new Set(Array.from(chosen.querySelectorAll<HTMLInputElement>('[name="gallery"]'), field => field.value));
+    library.querySelectorAll<HTMLInputElement>('[data-library-photo]').forEach(field => {
+      field.checked = current.has(field.value);
+    });
+    search.value = '';
+    filterLibrary();
+    source.close();
+    library.showModal();
+  });
+  document.querySelector('#close-library')?.addEventListener('click', () => library.close());
+  library.addEventListener('close', () => addImages.focus());
+  search.addEventListener('input', filterLibrary);
+
+  document.querySelector('#apply-library')?.addEventListener('click', () => {
+    const cover = editor.querySelector<HTMLInputElement>('[name="cover"]:checked')?.value;
+    const checked = Array.from(library.querySelectorAll<HTMLInputElement>('[data-library-photo]:checked'));
+    const selectedIds = new Set(checked.map(field => field.value));
+    for (const old of chosen.querySelectorAll<HTMLElement>('[data-chosen]')) {
+      if (!selectedIds.has(old.dataset.chosen ?? '')) old.remove();
+      else selectedIds.delete(old.dataset.chosen ?? '');
+    }
+    for (const field of checked) {
+      if (!selectedIds.has(field.value)) continue;
+      const name = field.closest<HTMLElement>('figure')?.dataset.libraryName ?? '';
+      const fragment = template.content.cloneNode(true) as DocumentFragment;
+      const tile = fragment.querySelector('figure')!;
+      tile.dataset.chosen = field.value;
+      tile.querySelector('img')!.src = '/admin/media/' + field.value;
+      tile.querySelector<HTMLInputElement>('input[name="gallery"]')!.value = field.value;
+      const radio = tile.querySelector<HTMLInputElement>('input[name="cover"]')!;
+      radio.value = field.value;
+      radio.setAttribute('aria-label', 'Usar ' + name + ' como capa');
+      chosen.appendChild(fragment);
+      if (field.value === cover) radio.checked = true;
+    }
+    library.close();
+  });
+
+  const preview = document.querySelector<HTMLElement>('#upload-preview')!;
+  const photo = document.querySelector<HTMLTemplateElement>('#upload-photo')!;
+  let previewUrls: string[] = [];
+  upload.addEventListener('change', () => {
+    const currentCover = editor.querySelector<HTMLInputElement>('input[name="cover"]:checked');
+    const replacingUpload = !!currentCover && preview.contains(currentCover);
+    const files = Array.from(upload.files ?? []);
+    previewUrls.forEach(url => URL.revokeObjectURL(url));
+    previewUrls = [];
+    preview.replaceChildren();
+    if (!files.length && replacingUpload) {
+      const fallback = chosen.querySelector<HTMLInputElement>('input[name="cover"][checked]') ??
+        chosen.querySelector<HTMLInputElement>('input[name="cover"]');
+      if (fallback) fallback.checked = true;
+    }
+    files.forEach((file, index) => {
+      const item = photo.content.cloneNode(true) as DocumentFragment;
+      const image = item.querySelector('img')!;
+      const choice = item.querySelector('input')!;
+      const url = URL.createObjectURL(file);
+      previewUrls.push(url);
+      image.src = url;
+      choice.value = 'upload:' + index;
+      choice.setAttribute('aria-label', 'Usar ' + file.name + ' como capa');
+      preview.appendChild(item);
+      if (index === 0 && (replacingUpload || (!currentCover && !chosen.children.length))) choice.checked = true;
+    });
+  });
+
+  const variants = document.querySelector<HTMLElement>('#variants')!;
+  const add = document.querySelector<HTMLButtonElement>('#add')!;
+  function update() {
+    const rows = variants.querySelectorAll('fieldset');
+    rows.forEach((row, i) => {
+      row.querySelector('legend')!.textContent = 'Variação ' + (i + 1);
+      row.querySelector('button')!.hidden = rows.length === 1;
+    });
+    add.disabled = rows.length >= 50;
+  }
+  add.addEventListener('click', () => {
+    const next = variants.querySelector('fieldset')!.cloneNode(true) as HTMLFieldSetElement;
+    next.querySelectorAll('input').forEach((input) => {
+      input.value = input.name === 'stock' ? '0' : '';
+      input.readOnly = false;
+    });
+    variants.appendChild(next);
+    update();
+    next.querySelector<HTMLInputElement>('[name=sku]')!.focus();
+  });
+  variants.addEventListener('click', (event) => {
+    if (!(event.target instanceof HTMLButtonElement) || variants.childElementCount <= 1) return;
+    const row = event.target.closest('fieldset')!;
+    const id = row.querySelector<HTMLInputElement>('[name=variant_id]')!.value;
+    if (id) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'remove_variant';
+      input.value = id;
+      document.getElementById('removed-variants')!.appendChild(input);
+    }
+    row.remove();
+    update();
+    add.focus();
+  });
+</script>

@@ -1,0 +1,50 @@
+---
+import type { Category, taxonomy } from '../../modules/catalog/taxonomy';
+import TaxonomyItem from './TaxonomyItem.astro';
+import TaxonomyGroup from './TaxonomyGroup.astro';
+
+interface Props {
+  terms: Awaited<ReturnType<typeof taxonomy>>;
+  form?: FormData;
+}
+const { terms, form } = Astro.props;
+const parents = terms.categories.filter(category => !category.parent_id);
+const children = new Map<string, Category[]>();
+for (const category of terms.categories) {
+  if (!category.parent_id) continue;
+  if (!children.has(category.parent_id)) children.set(category.parent_id, []);
+  children.get(category.parent_id)!.push(category);
+}
+const submittedParent = form?.get('parent_id');
+const submittedId = form?.get('term_id');
+const activeParent = Astro.url.searchParams.get('pai');
+---
+
+<section class="panel stack">
+  <h2>Categorias</h2>
+  <TaxonomyGroup type="categories" items={parents} {parents} {form}>
+    {parents.map(parent => {
+      const items = children.get(parent.id) ?? [];
+      return (
+        <TaxonomyItem type="categories" item={parent} label="categoria" {parents} branchItems={items} {form}
+          open={activeParent === parent.id || submittedParent === parent.id || items.some(item => item.id === submittedId)}>
+          <div class="subcategories stack">
+            <h3>Subcategorias</h3>
+            <TaxonomyGroup type="categories" {items} {parent} {parents} {form} />
+          </div>
+        </TaxonomyItem>
+      );
+    })}
+  </TaxonomyGroup>
+</section>
+<section class="panel stack">
+  <h2>Tags</h2>
+  <TaxonomyGroup type="tags" items={terms.tags} {form} />
+</section>
+<style>
+  .subcategories {
+    margin-inline-start: 16px;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--line);
+  }
+</style>

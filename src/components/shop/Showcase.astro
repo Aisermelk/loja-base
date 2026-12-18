@@ -1,0 +1,93 @@
+---
+import Icon from './Icon.astro';
+import { detail, money, photo, type Offer } from '../../modules/shop/catalog';
+
+interface Props {
+  items: Offer[];
+}
+const { items } = Astro.props;
+---
+{items.length > 0 && (
+  <section id="ofertas" class="wrap showcase" aria-labelledby="ofertas-title">
+    <h2 id="ofertas-title">Ofertas</h2>
+    <div class="showcase-grid">
+      {items.map(item => {
+        const image = item.cover;
+        return (
+          <a class="showcase-card" href={detail(item.id)}>
+            <div class="showcase-image">
+              {image ? <img src={photo(image)} alt="" loading="lazy" /> : <Icon name="product" size={40} />}
+            </div>
+            <h3>{item.name}</h3>
+            <p>
+              {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
+              <strong>{money(item.price_cents)}</strong>
+            </p>
+          </a>
+        );
+      })}
+      <a class="more-offers under" href="/?vitrine=ofertas#colecao">Ver todas <Icon name="arrow" size={16} /></a>
+    </div>
+  </section>
+)}
+<style>
+  .showcase {
+    padding-top: clamp(24px, 4vw, 55px);
+  }
+  .showcase-grid {
+    display: flex;
+    align-items: start;
+    overflow-x: auto;
+    gap: 10px;
+    margin-top: 10px;
+    padding-bottom: 8px;
+    scroll-snap-type: x proximity;
+  }
+  .showcase-card {
+    flex: 0 0 clamp(66px, 19vw, 144px);
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .more-offers {
+    flex: none;
+    align-self: center;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 8px;
+  }
+  .showcase-image {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--tan);
+  }
+  .showcase-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .showcase-card h3 {
+    margin-top: 8px;
+    font: 500 clamp(12px, 1.2vw, 15px)/1.25 Arial, sans-serif;
+    letter-spacing: normal;
+  }
+  .showcase-card p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    font-size: 12px;
+  }
+  .showcase-card del {
+    color: var(--muted);
+  }
+  .showcase-card:hover h3 {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (max-width: 600px) {
+    .showcase h2 { font-size: 30px; }
+  }
+</style>

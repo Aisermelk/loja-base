@@ -1,0 +1,192 @@
+---
+import { env } from 'cloudflare:workers';
+import Tracking from '../components/shop/Tracking.astro';
+import { optimization, canonicalOrigin } from '../modules/shop/optimization';
+import Base from './Base.astro';
+import Icon from '../components/shop/Icon.astro';
+import { features, store } from '../config/store';
+import { settings, socialChannels, type Settings } from '../modules/admin/settings';
+import { usedCategories } from '../modules/catalog/taxonomy';
+import { showcaseAvailability } from '../modules/shop/catalog';
+import { readCart, type Cart } from '../modules/shop/cart';
+import '../styles/shop.css';
+interface Props {
+  title: string;
+  config?: Settings;
+  cart?: Cart;
+  menuCategories?: { name: string; slug: string; parent_id: string | null }[];
+  showcaseLinks?: { highlights: boolean; offers: boolean };
+  publicPage?: {
+    path: string; index: boolean; home?: boolean; title?: string; description?: string; image?: string;
+    product?: { name: string; price: number; available: boolean };
+  };
+}
+const { publicPage } = Astro.props;
+const [config, cart, optimize, showcase, categories] = await Promise.all([
+  Astro.props.config ?? settings(env.DB),
+  Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
+  publicPage ? optimization(env.DB) : null,
+  Astro.props.showcaseLinks ?? showcaseAvailability(env.DB),
+  Astro.props.menuCategories ?? usedCategories(env.DB, true),
+]);
+const menuLinks = [
+  ...(showcase.highlights ? [{ href: '/#destaques', label: 'Destaques', icon: 'star' as const }] : []),
+  ...(showcase.offers ? [{ href: '/#ofertas', label: 'Promoções', icon: 'tag' as const }] : []),
+];
+const firstName = Astro.locals.customer?.name.trim().split(/\s+/)[0];
+const origin = optimize && canonicalOrigin(optimize, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN);
+const canonical = publicPage && origin ? new URL(publicPage.path, origin).href : '';
+const shareImage = optimize?.image_id ?? config.banner_id ?? config.mobile_banner_id;
+const image = origin ? new URL(publicPage?.image ?? (shareImage ? '/fotos/' + shareImage : store.banner), origin).href : '';
+const title = publicPage?.title || (publicPage?.home && optimize?.title) || Astro.props.title + ' · ' + config.name;
+const description = (publicPage?.home && optimize?.description) || publicPage?.description || config.slogan;
+const seo = publicPage && optimize ? {
+  index: publicPage.index && !!optimize.indexing, canonical, title, description, image,
+  product: publicPage.product && {
+    '@context': 'https://schema.org', '@type': 'Product', name: publicPage.product.name, description, image,
+    offers: { '@type': 'Offer', url: canonical, priceCurrency: store.currency, price: publicPage.product.price,
+      availability: 'https://schema.org/' + (publicPage.product.available ? 'InStock' : 'OutOfStock') },
+  },
+} : undefined;
+const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
+const details = config.details;
+const whatsappLink = features.whatsapp && details?.whatsapp ? 'https://wa.me/' + details.whatsapp : undefined;
+const links = [
+  { label: 'E-mail', icon: 'mail' as const, href: details?.email && 'mailto:' + encodeURIComponent(details.email).replace('%40', '@') },
+  { label: 'WhatsApp', icon: 'whatsapp' as const, href: whatsappLink },
+  { label: 'Instagram', icon: 'instagram' as const, href: config.instagram && 'https://www.instagram.com/' + config.instagram + '/' },
+  ...Object.entries(socialChannels).map(([key, channel]) => ({
+    label: channel.label, icon: key as keyof typeof socialChannels, href: details?.[key as keyof typeof socialChannels],
+  })),
+].filter(link => link.href);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined}>
+  <a class="skip" href="#conteudo">
+    Pular para o conteúdo
+  </a>
+  <header class="mast">
+    <div class="wrap top">
+      <div class="mast-links">
+        <button class="bare" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="nav-dialog" data-open="nav-dialog">
+          <Icon name="menu" />
+        </button>
+      </div>
+      <a class="mark" href="/">
+        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="128" height="128" />
+      </a>
+      <div class="tools">
+        <button class="bare" aria-label="Buscar produtos" data-open="search-dialog">
+          <Icon name="search" />
+        </button>
+        <a class="bag-link" href="/carrinho/" aria-label={'Sacola, ' + cart.count + ' itens'}>
+          <Icon name="bag" />
+          <span class="desktop">Sacola</span>
+          <span class="count">{cart.count}</span>
+        </a>
+      </div>
+    </div>
+  </header>
+  <dialog class="drawer" id="nav-dialog" aria-label="Menu principal">
+    <div class="drawer-header">
+      <button class="bare" data-close aria-label="Fechar menu">
+        <Icon name="close" />
+      </button>
+      <a class="drawer-brand" href="/" aria-label={config.name + ' — início'}>
+        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="144" height="144" />
+      </a>
+    </div>
+    <div class="drawer-navigation">
+      {menuLinks.length > 0 && <nav aria-label="Atalhos da loja">
+        {menuLinks.map(link => <a href={link.href}><Icon name={link.icon} size={20} />{link.label}</a>)}
+      </nav>}
+      {categories.length > 0 && <nav aria-label="Categorias">
+        {categories.map(term => <a class:list={[{ 'drawer-subcategory': term.parent_id }]} href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}><Icon name="product" size={20} />{term.name}</a>)}
+      </nav>}
+    </div>
+    <nav class="drawer-bottom" aria-label={whatsappLink ? 'Atendimento e conta' : 'Conta'}>
+      {whatsappLink && <a href={whatsappLink} target="_blank" rel="noopener noreferrer">
+        <Icon name="whatsapp" size={20} />
+        <span>Fale conosco</span>
+      </a>}
+      <a class="drawer-account" href="/conta/">
+        <Icon name="user" />
+        <span>{firstName || 'Entre ou cadastre-se'}</span>
+      </a>
+    </nav>
+  </dialog>
+  <dialog class="search-dialog" id="search-dialog" aria-label="Buscar produtos">
+    <div class="between">
+      <strong>Buscar na loja</strong>
+      <button class="bare" aria-label="Fechar busca" data-close>
+        <Icon name="close" />
+      </button>
+    </div>
+    <form action="/#colecao">
+      <input
+        type="search"
+        name="q"
+        maxlength="100"
+        placeholder={store.searchPlaceholder}
+        aria-label="Termo de busca"
+        autofocus
+        required
+      />
+      <button class="cta" aria-label="Pesquisar">
+        <Icon name="search" />
+      </button>
+    </form>
+  </dialog>
+  <main id="conteudo">
+    <slot />
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <a class="mark" href="/">
+        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="128" height="128" loading="lazy" alt={config.name} />
+      </a>
+      <nav aria-label="Rodapé">
+        <a href="/#colecao">Coleção</a>
+        <a href="/carrinho/">Sacola</a>
+        <a href="/politica-de-privacidade/">Política de Privacidade</a>
+      </nav>
+      {links.length > 0 && (
+        <nav id="contatos" class="contact-links" aria-label="Contatos">
+          {links.map(({ label, href, icon }) => (
+            <a class="contact-button" href={href} aria-label={label} title={label}
+              target={icon === 'mail' ? undefined : '_blank'} rel="noopener">
+              <Icon name={icon} size={21} />
+            </a>
+          ))}
+        </nav>
+      )}
+      {(details?.business_name || details?.tax_id) && (
+        <div class="business-details">
+          {details.business_name && <p>{details.business_name}</p>}
+          {details.tax_id && <p>CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</p>}
+        </div>
+      )}
+    </div>
+    {optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
+      <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
+    )}
+  </footer>
+</Base>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
+    const dialog = document.getElementById(button.dataset.open!) as HTMLDialogElement;
+    button.addEventListener('click', (event) => {
+      dialog.toggleAttribute('data-opened-by-pointer', event.detail > 0);
+      dialog.showModal();
+    });
+    dialog.addEventListener('keydown', () => dialog.removeAttribute('data-opened-by-pointer'));
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog || (event.target as HTMLElement).closest('a,[data-close]'))
+        dialog.close();
+    });
+  }
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload();
+  });
+</script>

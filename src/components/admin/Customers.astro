@@ -1,0 +1,62 @@
+---
+import { env } from 'cloudflare:workers';
+import { contacts, contactOrders, stages } from '../../modules/admin/crm';
+import { statusNames } from '../../modules/customer/account';
+import { money } from '../../modules/shop/catalog';
+const { addingLead, form } = Astro.props as { addingLead: boolean; form?: FormData };
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0,100);
+const option = params.get('etapa') ?? '';
+const stage = Object.hasOwn(stages, option) ? option : '';
+const cursor = Number(params.get('antes')) || 0;
+const id = params.get('cliente') ?? '';
+const list = addingLead ? [] : await contacts(env.DB,q,stage,Number.isSafeInteger(cursor) ? cursor : 0);
+const purchases = !addingLead && id ? await contactOrders(env.DB,id) : [];
+const next = list.length > 30 ? list[29]?.position : undefined;
+---
+{addingLead ? (
+  <form method="post" class="panel stack">
+    <label>Nome <input name="name" required maxlength="100" value={String(form?.get('name') ?? '')} /></label>
+    <label>E-mail <input name="email" type="email" required maxlength="254" value={String(form?.get('email') ?? '')} /></label>
+    <label>Telefone <input name="phone" type="tel" maxlength="30" value={String(form?.get('phone') ?? '')} /></label>
+    <input type="hidden" name="stage" value="novo" />
+    <div class="row"><button>Salvar lead</button><a href="/admin/?view=customers">Cancelar</a></div>
+  </form>
+) : <>
+<form class="panel stack" method="get">
+  <input type="hidden" name="view" value="customers" />
+  <label>Buscar por nome, e-mail ou telefone <input name="q" type="search" value={q} maxlength="100" /></label>
+  <label>Etapa
+    <select name="etapa">
+      <option value="">Todas</option>
+      {Object.entries(stages).map(([key,label]) => <option value={key} selected={key===stage}>{label}</option>)}
+    </select>
+  </label>
+  <button>Buscar</button>
+</form>
+{list.length === 0 && <p>Nenhum contato encontrado.</p>}
+{list.slice(0,30).map(person => (
+  <details class="panel" open={id===person.id}>
+    <summary>{person.name} · {stages[person.stage]}</summary>
+    <p>{person.email} {person.phone && ' · ' + person.phone}</p>
+    {person.source === 'customer' && <a class="link" href={'/admin/?'+new URLSearchParams({view:'customers',q,etapa:stage,antes:String(cursor),cliente:person.id})}>{person.orders} pedidos</a>}
+    {id === person.id && purchases.length > 0 && (
+      <ul>
+        {purchases.map(order => <li>{order.number} · {statusNames[order.status as keyof typeof statusNames]} · {money(order.total_cents)}</li>)}
+      </ul>
+    )}
+    <form method="post" class="stack">
+      <input type="hidden" name="contact_id" value={person.id} />
+      <input type="hidden" name="source" value={person.source} />
+      <label>Etapa
+        <select name="stage">
+          {Object.entries(stages).map(([key,label]) => <option value={key} selected={person.stage===key}>{label}</option>)}
+        </select>
+      </label>
+      <label>Anotações internas <textarea name="notes" maxlength="2000">{person.notes}</textarea></label>
+      <button>Salvar contato</button>
+    </form>
+  </details>
+))}
+{next !== undefined && <a class="link" href={'/admin/?'+new URLSearchParams({view:'customers',q,etapa:stage,antes:String(next)})}>Próxima página</a>}
+</>}

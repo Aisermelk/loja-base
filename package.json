@@ -1,0 +1,29 @@
+{
+  "name": "loja-base",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0 <25"
+  },
+  "scripts": {
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "types": "wrangler types",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "npm run types && astro check",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "npm test && npm run check && npm run build",
+    "admin:key": "node scripts/admin-key.mjs"
+  },
+  "dependencies": {
+    "astro": "7.5.0",
+    "@astrojs/cloudflare": "14.4.11"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "typescript": "6.0.3",
+    "wrangler": "4.173.1"
+  }
+}

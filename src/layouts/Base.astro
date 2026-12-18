@@ -1,0 +1,41 @@
+---
+import { store } from '../config/store';
+interface Props {
+  title: string;
+  brand?: string;
+  icon?: string;
+  seo?: { index: boolean; canonical: string; title: string; description: string; image: string; product?: object };
+}
+const { seo } = Astro.props;
+---
+<!doctype html>
+<html lang={store.locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content={seo?.index ? 'index,follow' : 'noindex,nofollow'} />
+    {seo && <>
+      <link rel="canonical" href={seo.canonical} />
+      <meta name="description" content={seo.description} />
+      <meta property="og:title" content={seo.title} />
+      <meta property="og:description" content={seo.description} />
+      <meta property="og:url" content={seo.canonical} />
+      <meta property="og:image" content={seo.image} />
+      <meta property="og:type" content={seo.product ? 'product' : 'website'} />
+      <meta name="twitter:card" content="summary_large_image" />
+      {seo.product && <script type="application/ld+json" set:html={JSON.stringify(seo.product).replace(/</g, '\\u003c')} />}
+    </>}
+    <link rel="icon" type={Astro.props.icon ? undefined : 'image/svg+xml'} href={Astro.props.icon ?? store.logo} />
+    <title>{seo?.title ?? (Astro.props.title + ' · ' + (Astro.props.brand ?? store.name))}</title>
+  </head>
+  <body><slot /></body>
+</html>
+<style is:global>
+  * { box-sizing: border-box; }
+  body, h1, h2, p { margin: 0; }
+  body { font-family: Arial, sans-serif; color: #221f1b; background: #faf9f6; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus-outline-color, #ad8342); outline-offset: 4px; }
+</style>

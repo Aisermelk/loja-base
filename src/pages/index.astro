@@ -1,0 +1,212 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../layouts/Shop.astro';
+import StoreBanner from '../components/shop/StoreBanner.astro';
+import HighlightCarousel from '../components/shop/HighlightCarousel.astro';
+import QuickBuy from '../components/shop/QuickBuy.astro';
+import ProductCard from '../components/shop/ProductCard.astro';
+import Showcase from '../components/shop/Showcase.astro';
+import Icon from '../components/shop/Icon.astro';
+import { settings } from '../modules/admin/settings';
+import { usedCategories } from '../modules/catalog/taxonomy';
+import { showcaseHighlights } from '../modules/shop/highlights';
+import { collection, showcaseOffers } from '../modules/shop/catalog';
+const params = Astro.url.searchParams;
+const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina'].some(key => params.has(key));
+const [config, data, categoriesList, highlights, offers] = await Promise.all([
+  settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
+  isHome ? showcaseHighlights(env.DB) : [],
+  isHome ? showcaseOffers(env.DB) : [],
+]);
+const { q, color, size, sort, category, categorySlug, tag, colors, sizes, items, page, pages, total } = data;
+const filtered = !!(q || size || color || categorySlug || tag || sort);
+const categories = [
+  { key: '', label: 'Toda a coleção' },
+  { key: 'destaques', label: 'Destaques' },
+  { key: 'ofertas', label: 'Ofertas' },
+] as const;
+const categoryLink = (key: string) => {
+  const values = new URLSearchParams(params);
+  values.delete('pagina');
+  if (key) values.set('vitrine', key);
+  else values.delete('vitrine');
+  return '/' + (values.size ? '?' + values : '') + '#colecao';
+};
+const currentCategory = categoriesList.find(term => term.slug === categorySlug);
+const canonicalParams = new URLSearchParams();
+if (currentCategory) canonicalParams.set('categoria', currentCategory.slug);
+if (page > 1 && !q && !size && !color && !tag && !category) canonicalParams.set('pagina', String(page));
+const canIndex = [...params.keys()].every(key => key === 'categoria' || key === 'pagina') &&
+  (!params.has('categoria') || !!currentCategory) && (!params.has('pagina') || params.get('pagina') === String(page));
+const featuredCategories = isHome ? categoriesList.filter(term => term.is_featured) : [];
+const link = (n: number) => {
+  const values = new URLSearchParams(params);
+  values.set('pagina', String(n));
+  return '/?' + values + '#colecao';
+};
+---
+
+<Shop title={currentCategory?.name ?? config.slogan} config={config}
+  menuCategories={categoriesList} showcaseLinks={isHome ? { highlights: !!highlights.length, offers: !!offers.length } : undefined} publicPage={{
+  path: '/' + (canonicalParams.size ? '?' + canonicalParams : ''),
+  index: canIndex, home: !currentCategory,
+  title: currentCategory?.seo_title,
+  description: currentCategory?.seo_description || (currentCategory ? 'Conheça a coleção ' + currentCategory.name + ' da ' + config.name + '.' : undefined),
+}}>
+  {isHome ? (
+    <StoreBanner banner={config.banner_id} mobileBanner={config.mobile_banner_id} slogan={config.slogan} name={config.name} />
+  ) : (
+    <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
+  )}
+  {highlights.length > 0 && <HighlightCarousel items={highlights} />}
+  <Showcase items={offers} />
+  <section class="wrap collection" id="colecao" aria-labelledby="title">
+    <div class="between">
+      <h2 id="title">{q ? 'Resultados da busca' : 'Coleção'}</h2>
+      {(total > 0 || filtered) && (
+        <button
+          class="bare filters-toggle"
+          aria-controls="filters"
+          aria-expanded={filtered ? 'true' : 'false'}
+        >
+          <Icon name="filter" size={18} /> Filtros {filtered ? 'ativos' : ''}
+        </button>
+      )}
+    </div>
+    {featuredCategories.length > 0 && (
+      <nav class="featured-categories" aria-label="Categorias em destaque">
+        {featuredCategories.map(term => (
+          <a href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}>{term.name}</a>
+        ))}
+      </nav>
+    )}
+    {categoriesList.length > 0 && (
+      <nav class="collection-tabs" aria-label="Categorias">
+        <a href="/#colecao" aria-current={!categorySlug && !category ? 'page' : undefined}>Todas as categorias</a>
+        {categoriesList.map(item => (
+          <a href={'/?categoria=' + encodeURIComponent(item.slug) + '#colecao'}
+            aria-current={categorySlug === item.slug ? 'page' : undefined}>{item.name}</a>
+        ))}
+      </nav>
+    )}
+    <nav class="collection-tabs" aria-label="Vitrine">
+      {categories.map(({ key, label }) => (
+        <a href={categoryLink(key)} aria-current={category === key ? 'page' : undefined}>{label}</a>
+      ))}
+    </nav>
+    {filtered && (
+      <div class="active-filters">
+        {q && <span>“{q}”</span>}
+        {color && <span class="cap">{color}</span>}
+        {size && <span>{size}</span>}
+        {categorySlug && <span>{categoriesList.find(item => item.slug === categorySlug)?.name ?? 'Categoria'}</span>}
+        {tag && <span>{tag}</span>}
+        <a class="under" href="/#colecao">
+          Limpar filtros
+        </a>
+      </div>
+    )}
+    {(total > 0 || filtered) && (
+      <form action="/#colecao" class="filters" id="filters" hidden={!filtered}>
+        {q && <input name="q" type="hidden" value={q} />}
+        {category && <input name="vitrine" type="hidden" value={category} />}
+        {tag && <input name="tag" type="hidden" value={tag} />}
+        {categoriesList.length > 0 && <label>
+          Categoria
+          <select name="categoria">
+            <option value="">Todas as categorias</option>
+            {categoriesList.map(item => <option value={item.slug} selected={item.slug === categorySlug}>{item.parent_id ? '— ' + item.name : item.name}</option>)}
+          </select>
+        </label>}
+        <label>
+          Cor
+          <select name="cor" class="cap">
+            <option value="">Todas</option>
+            {colors.map((c) => (
+              <option value={c} selected={c === color}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Tamanho
+          <select name="tamanho">
+            <option value="">Todos</option>
+            {sizes.map((s) => (
+              <option value={s} selected={s === size}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Ordenar por
+          <select name="ordem">
+            <option value="">Ordem da loja</option>
+            <option value="recentes" selected={sort === 'recentes'}>Mais recentes</option>
+            <option value="menor" selected={sort === 'menor'}>
+              Menor preço
+            </option>
+            <option value="maior" selected={sort === 'maior'}>
+              Maior preço
+            </option>
+          </select>
+        </label>
+        <button class="cta">Aplicar filtros</button>
+      </form>
+    )}
+    {items.length > 0 ? (
+      <div class="grid">
+        {items.map((p, i) => (
+          <ProductCard product={p} eager={i < 2} />
+        ))}
+      </div>
+    ) : (
+      <div class="empty">
+        {filtered || category ? (
+          <>
+            <h3>Nenhuma peça encontrada</h3>
+            <a class="under" href="/#colecao">
+              Ver a coleção completa
+            </a>
+          </>
+        ) : (
+          <>
+            <h3>Em breve, as primeiras peças.</h3>
+            {config.instagram && <a class="under" href={'https://www.instagram.com/' + config.instagram + '/'}>
+              Acompanhe pelo Instagram
+            </a>}
+          </>
+        )}
+      </div>
+    )}
+    {pages > 1 && (
+      <nav class="pager" aria-label="Páginas da coleção">
+        {page > 1 && (
+          <a href={link(page - 1)}>
+            <Icon name="back" /> Anterior
+          </a>
+        )}
+        <span>
+          {page} de {pages}
+        </span>
+        {page < pages && (
+          <a href={link(page + 1)}>
+            Próxima <Icon name="arrow" />
+          </a>
+        )}
+      </nav>
+    )}
+  </section>
+  <QuickBuy />
+</Shop>
+<script>
+  const filters = document.getElementById('filters');
+  const toggle = document.querySelector('.filters-toggle');
+  toggle?.addEventListener('click', () => {
+    if (!filters) return;
+    filters.hidden = !filters.hidden;
+    toggle.setAttribute('aria-expanded', String(!filters.hidden));
+  });
+</script>

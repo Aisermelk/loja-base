@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo da loja">
+  <rect width="128" height="128" rx="28" fill="#1f1d1a"/>
+  <path d="M40 52h48l-4 44H44z" fill="none" stroke="#f6efe3" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M52 52v-6a12 12 0 0 1 24 0v6" fill="none" stroke="#f6efe3" stroke-width="6" stroke-linecap="round"/>
+</svg>

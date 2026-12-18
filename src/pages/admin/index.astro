@@ -1,0 +1,571 @@
+---
+import { env } from 'cloudflare:workers';
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/admin/Icon.astro';
+import Editor from '../../components/admin/Editor.astro';
+import Products from '../../components/admin/Products.astro';
+import Stock from '../../components/admin/Stock.astro';
+import Orders from '../../components/admin/Orders.astro';
+import StoreImageSettings from '../../components/admin/StoreImageSettings.astro';
+import { saveStoreImage } from '../../modules/admin/store-images';
+import Highlights from '../../components/admin/Highlights.astro';
+import { saveHighlight } from '../../modules/admin/highlights';
+import SortCatalog from '../../components/admin/SortCatalog.astro';
+import Taxonomy from '../../components/admin/Taxonomy.astro';
+import Optimization from '../../components/admin/Optimization.astro';
+import { saveOptimization } from '../../modules/shop/optimization';
+import Finance from '../../components/admin/Finance.astro';
+import CheckoutSettings from '../../components/admin/CheckoutSettings.astro';
+import DeliverySettings from '../../components/admin/DeliverySettings.astro';
+import Customers from '../../components/admin/Customers.astro';
+import { saveCheckout, saveDelivery } from '../../modules/admin/integrations';
+import { saveContact } from '../../modules/admin/crm';
+import { orderItems, saveOrder } from '../../modules/catalog/order';
+import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
+import { saveShippingSettings } from '../../modules/checkout/shipping-settings';
+import { testCarrierQuote, type ShippingConfig } from '../../modules/checkout/shipping';
+import { updateOrder } from '../../modules/checkout/admin';
+import { shippingLabelAction } from '../../modules/checkout/shipping-labels';
+import { officialStoreUrl, store } from '../../config/store';
+import { CatalogError } from '../../modules/catalog/input';
+import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
+import { acceptsRequest, allowed, configured, matches, session } from '../../modules/admin/auth';
+import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
+import { upload, library, maxBytes, deleteImage } from '../../modules/admin/media';
+import { settings, saveSettings, socialChannels, value } from '../../modules/admin/settings';
+import '../../styles/admin.css';
+
+const { request, url, cookies } = Astro;
+const verifiers = configured(env);
+if (!verifiers.length) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Frame-Options', 'DENY');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+Astro.response.headers.set(
+  'Content-Security-Policy',
+  "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'",
+);
+
+const sections = {
+  home: 'Visão geral',
+  products: 'Produtos',
+  taxonomy: 'Categorias',
+  highlights: 'Destaques',
+  checkout: 'Checkout',
+  delivery: 'Entregas',
+  customers: 'Cliente',
+  stock: 'Estoque',
+  orders: 'Pedidos',
+  finance: 'Financeiro',
+  media: 'Mídia',
+  settings: 'Configurações',
+  optimization: 'Otimização',
+} as const;
+type Section = keyof typeof sections;
+const settingsSections = ['settings', 'optimization'] as const;
+const financeSections = ['finance', 'checkout'] as const;
+const logisticsSections = ['stock', 'delivery'] as const;
+const storefrontSections = ['products', 'taxonomy', 'highlights'] as const;
+const keys = ['products', 'orders', 'stock', 'customers', 'finance', 'media'] as const;
+const view = url.searchParams.get('view') ?? 'home';
+const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
+const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
+const orderParent = orderGroup === 'categories' ? url.searchParams.get('pai') || null : null;
+const addingLead = view === 'customers' && url.searchParams.get('novo') === 'lead';
+const inSettings = settingsSections.some(section => section === view);
+const inFinance = financeSections.some(section => section === view);
+const inLogistics = logisticsSections.some(section => section === view);
+const storefrontSection = view === 'edit' ? 'products' : storefrontSections.find(section => section === view);
+if (!Object.hasOwn(sections, view) && !['edit', 'login', 'logout'].includes(view))
+  return new Response(null, { status: 404 });
+const id = url.searchParams.get('id') || undefined;
+const access = session(env.DB, cookies, url, verifiers);
+const logged = await access.active();
+const login = '/admin/?view=login';
+if (!logged && view !== 'login') return Astro.redirect(login, 303);
+if (logged && view === 'login') return Astro.redirect('/admin/', 303);
+if (view === 'logout') {
+  if (request.method !== 'POST') return new Response(null, { status: 405 });
+  await access.end();
+  return Astro.redirect(login, 303);
+}
+let error = '';
+let form: FormData | undefined;
+let shippingTest = '';
+if (request.method === 'POST') {
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : (['media', 'settings', 'highlights'].includes(view)) ? maxBytes + 16384 : 131072;
+  try {
+    const length = request.headers.get('content-length');
+    if (length && Number(length) > max)
+      throw new CatalogError(ordering ? 'A lista é grande demais para enviar.' : 'Formulário muito grande. Use fotos de até 5 MB e vídeo de até 20 MB.');
+    if (view === 'login' && !(await allowed(env.DB, request))) {
+      Astro.response.status = 429;
+      error = 'Muitas tentativas. Aguarde dez minutos e tente novamente.';
+    } else {
+      form = await request.formData();
+      if (view === 'login') {
+        const verifier = await matches(value(form, 'email'), value(form, 'key'), verifiers);
+        if (verifier) {
+          await access.start(verifier);
+          return Astro.redirect('/admin/', 303);
+        }
+        Astro.response.status = 401;
+        error = 'E-mail ou chave de acesso inválidos.';
+      } else {
+        if (ordering && orderGroup && form.get('action') === 'sort') {
+          await saveOrder(env.DB, orderGroup, form, orderParent);
+          const parentQuery = orderParent ? '&pai=' + encodeURIComponent(orderParent) : '';
+          return Astro.redirect('/admin/?view=' + view + '&saved=order' + parentQuery, 303);
+        }
+        if (view === 'edit') {
+          if (form.get('action') === 'delete') {
+            if (!id) throw new CatalogError('Selecione o produto a excluir.');
+            await removeProduct(env.DB, id);
+            return Astro.redirect('/admin/?view=products&saved=deleted', 303);
+          }
+          await saveProductWithImages(env, form, id);
+        }
+        else if (view === 'taxonomy') {
+          await saveTerm(env.DB, form);
+          const parent = form.get('type') === 'categories' ? value(form, 'parent_id') : '';
+          return Astro.redirect('/admin/?view=taxonomy&saved=1' + (parent ? '&pai=' + encodeURIComponent(parent) : ''), 303);
+        }
+        else if (view === 'highlights') await saveHighlight(env, form);
+        else if (view === 'optimization') await saveOptimization(env.DB, form);
+        else if (view === 'checkout') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
+        else if (view === 'customers') await saveContact(env.DB, form);
+        else if (view === 'delivery') {
+          if (form.get('action') === 'test_carrier') {
+            shippingTest = await testCarrierQuote(env.DB, env as Env & ShippingConfig, value(form, 'test_cep'));
+          } else if (form.get('action') === 'shipping') await saveShippingSettings(env.DB, form);
+          else await saveDelivery(env, form);
+        }
+        else if (view === 'stock') await changeStock(env.DB, form);
+        else if (view === 'orders') {
+          if (String(form.get('action') ?? '').startsWith('label_')) {
+            const printUrl = await shippingLabelAction(env.DB, env as Env & ShippingConfig, form);
+            if (printUrl) return Astro.redirect(printUrl, 303);
+            return Astro.redirect('/admin/?view=orders&saved=label&pedido=' + encodeURIComponent(value(form, 'order')), 303);
+          }
+          await updateOrder(env.DB, form);
+        }
+        else if (view === 'settings') {
+          if (form.get('action') === 'shipping') await saveShippingSettings(env.DB, form);
+          else {
+            const action = form.get('action');
+            if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
+            else await saveSettings(env.DB, form);
+          }
+        }
+        else if (view === 'media') {
+          if (form.get('action') === 'delete') {
+            await deleteImage(env, value(form, 'media_id'));
+            return Astro.redirect('/admin/?view=media&saved=deleted', 303);
+          }
+          await upload(env, form);
+        }
+        else return new Response(null, { status: 405 });
+        if (!shippingTest) return Astro.redirect('/admin/?view=' + (view === 'edit' ? 'products' : view) + '&saved=1', 303);
+      }
+    }
+  } catch (e) {
+    const invalid = e instanceof CatalogError;
+    Astro.response.status = invalid ? 422 : 500;
+    error = invalid ? e.message : 'Não foi possível salvar. Confira os dados e tente novamente.';
+    if (!invalid) console.error('Falha administrativa em', view);
+  }
+}
+const config = await settings(env.DB);
+const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
+const storeForm = form && !form.has('action') ? form : undefined;
+const title =
+  view === 'login'
+    ? 'Acesso administrativo'
+    : view === 'edit'
+      ? id
+        ? 'Editar produto'
+        : 'Novo produto'
+      : addingLead ? 'Adicionar lead' : storefrontSection ? 'Vitrine' : inLogistics ? 'Logística' : inFinance ? 'Financeiro' : sections[view as Section];
+const [products, variants, media, movements, gallery, terms, productTags, sortableItems] = await Promise.all([
+  !ordering && ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
+  (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && id)
+    ? inventory(env.DB, view === 'edit' ? id : undefined, view === 'products')
+    : [],
+  !ordering && ['media', 'edit', 'highlights', 'settings'].includes(view) ? library(env.DB) : [],
+  view === 'stock' ? history(env.DB) : [],
+  view === 'edit' && id
+    ? env.DB.prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
+        .bind(id)
+        .all<{ media_id: string }>()
+        .then((r) => r.results.map((x) => x.media_id))
+    : [],
+  !ordering && ['products', 'edit', 'taxonomy'].includes(view) ? taxonomy(env.DB) : { categories: [], tags: [] },
+  view === 'edit' && id
+    ? env.DB.prepare('SELECT tag_id FROM product_tags WHERE product_id=?').bind(id).all<{tag_id:string}>()
+        .then(r => r.results.map(tag => tag.tag_id))
+    : [],
+  ordering && orderGroup ? orderItems(env.DB, orderGroup, orderParent) : [],
+]);
+const product = products.find((p) => p.id === id);
+if (view === 'edit' && id && !product) return new Response('Produto não encontrado.', { status: 404 });
+const alerts = variants.filter((v) => v.stock <= config.low_stock);
+const metrics = [
+  {
+    label: 'Produtos ativos',
+    number: products.filter((p) => p.status === 'published').length,
+    icon: 'products',
+  },
+  { label: 'Rascunhos', number: products.filter((p) => p.status === 'draft').length, icon: 'home' },
+  { label: 'Unidades em estoque', number: variants.reduce((t, v) => t + v.stock, 0), icon: 'stock' },
+  { label: 'Variações em alerta', number: alerts.length, icon: 'warning' },
+] as const;
+const selectedForDeletion = view === 'media' ? media.find(item => item.id === url.searchParams.get('excluir')) : undefined;
+const notices: Record<string, string> = {
+  products: url.searchParams.get('saved') === 'deleted' ? 'Produto excluído do catálogo.' : url.searchParams.get('saved') === 'order' ? 'Ordem dos produtos salva.' : 'Produto salvo.',
+  taxonomy: url.searchParams.get('saved') === 'order' ? 'Ordem das categorias salva.' : 'Categoria ou tag salva.',
+  checkout: 'Checkout atualizado.',
+  delivery: 'Entregas atualizadas.',
+  highlights: url.searchParams.get('saved') === 'order' ? 'Ordem dos destaques salva.' : 'Destaques atualizados.',
+  customers: 'Contato salvo.',
+  stock: 'Ajuste registrado.',
+  orders: url.searchParams.get('saved') === 'label' ? 'Etiqueta atualizada.' : 'Pedido atualizado.',
+  media: url.searchParams.get('saved') === 'deleted' ? 'Foto removida da biblioteca.' : 'Imagem adicionada à biblioteca.',
+  settings: 'Configurações atualizadas.',
+  optimization: 'Otimização atualizada.',
+};
+---
+
+<Base title={title} brand={config.name} icon={config.logo_id ? logo : undefined}>
+  {view === 'login' ? (
+    <main class="login">
+      <div class="signin">
+        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="152" height="152" alt={config.name} />
+        <form method="post" class="stack">
+          <h1>{title}</h1>
+          {error && (
+            <p class="error" role="alert">
+              {error}
+            </p>
+          )}
+          <label>
+            E-mail
+            <input
+              type="email"
+              name="email"
+              autocomplete="username"
+              required
+              maxlength="254"
+              value={form ? value(form, 'email') : ''}
+            />
+          </label>
+          <label>
+            Chave de acesso
+            <input type="password" name="key" autocomplete="current-password" required maxlength="100" />
+          </label>
+          <button>
+            <Icon name="lock" size={16} /> Entrar no painel
+          </button>
+        </form>
+      </div>
+    </main>
+  ) : (
+    <div class="shell">
+      <button class="shade" aria-label="Fechar menu" hidden></button>
+      <aside id="sidebar">
+        <div class="brand">
+          <a href="/admin/" aria-label="Visão geral" aria-current={view === 'home' ? 'page' : undefined}>
+            <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="144" height="144" alt={config.name} />
+          </a>
+        </div>
+        <nav aria-label="Administração">
+          {keys.map((key) => (
+            <a
+              href={'/admin/?view=' + key}
+              aria-current={(key === 'products' ? !!storefrontSection : key === 'stock' ? inLogistics : key === 'finance' ? inFinance : view === key) ? 'page' : undefined}
+            >
+              <Icon name={key === 'finance' ? 'checkout' : key} />
+              {key === 'products' ? 'Vitrine' : key === 'stock' ? 'Logística' : sections[key]}
+            </a>
+          ))}
+        </nav>
+        <div class="foot">
+          <a href={store.url} target="_blank" rel="noopener">
+            <Icon name="open" /> Ver loja
+          </a>
+          <a href="/admin/?view=settings" aria-current={inSettings ? 'page' : undefined}>
+            <Icon name="settings" /> Configurações
+          </a>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header>
+          <button
+            id="menu"
+            class="secondary"
+            aria-label="Menu"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          >
+            <Icon name="menu" />
+          </button>
+          <strong>{config.name}</strong>
+          <span class="muted">Administração</span>
+        </header>
+        <main class="stack page">
+          <div class="row headline">
+            <h1>{title}</h1>
+            {['home', 'products'].includes(view) && (
+              <a class="button" href="/admin/?view=edit">
+                <Icon name="plus" size={17} /> Novo produto
+              </a>
+            )}
+            {view === 'customers' && !addingLead && (
+              <a class="button" href="/admin/?view=customers&novo=lead">
+                <Icon name="plus" size={17} /> Adicionar lead
+              </a>
+            )}
+            {view === 'edit' && (
+              <a class="link" href="/admin/?view=products">
+                Voltar
+              </a>
+            )}
+          </div>
+          {inSettings && (
+            <nav class="section-nav" aria-label="Configurações">
+              {settingsSections.map(section => (
+                <a href={'/admin/?view=' + section} aria-current={section === view ? 'page' : undefined}>
+                  {section === 'settings' ? 'Loja' : sections[section]}
+                </a>
+              ))}
+            </nav>
+          )}
+          {(inLogistics || inFinance || (storefrontSection && view !== 'edit')) && (
+            <nav class="section-nav" aria-label={inLogistics ? 'Logística' : inFinance ? 'Financeiro' : 'Vitrine'}>
+              {(inLogistics ? logisticsSections : inFinance ? financeSections : storefrontSections).map(section => (
+                <a href={'/admin/?view=' + section} aria-current={view === section ? 'page' : undefined}>
+                  {section === 'finance' ? 'Pagamentos' : sections[section]}
+                </a>
+              ))}
+            </nav>
+          )}
+          {error ? (
+            <p class="error" role="alert">
+              {error}
+            </p>
+          ) : (
+            url.searchParams.has('saved') &&
+            notices[view] && (
+              <p role="status" class="success">
+                {notices[view]}
+              </p>
+            )
+          )}
+          {view === 'home' && (
+            <>
+              <div class="metrics">
+                {metrics.map((m) => (
+                  <div>
+                    <Icon name={m.icon} />
+                    <span>{m.label}</span>
+                    <strong>{m.number}</strong>
+                  </div>
+                ))}
+              </div>
+              <div class="overview">
+                <Products products={products.slice(0, 5)} variants={variants} compact />
+                <Stock variants={alerts.slice(0, 5)} limit={config.low_stock} compact />
+              </div>
+            </>
+          )}
+          {ordering && <SortCatalog items={sortableItems} view={view} parentId={orderParent} />}
+          {view === 'products' && !ordering && (
+            <Products products={products} variants={variants} categories={terms.categories} />
+          )}
+          {view === 'orders' && <Orders />}
+          {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
+          {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
+          {view === 'finance' && <Finance />}
+          {view === 'checkout' && <CheckoutSettings />}
+          {view === 'optimization' && <Optimization form={form} />}
+          {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
+          {view === 'customers' && <Customers addingLead={addingLead} form={form} />}
+          {view === 'edit' && (
+            <>
+              <Editor gallery={gallery} product={product} variants={variants} media={media} form={form}
+                categories={terms.categories} tags={terms.tags} productTags={productTags} />
+              {product && (
+                <details class="panel">
+                  <summary>Excluir produto</summary>
+                  <form method="post" class="stack">
+                    <input type="hidden" name="action" value="delete" />
+                    <p>O produto sairá da vitrine e do catálogo. Pedidos anteriores ficam disponíveis no histórico.</p>
+                    <button type="submit">Confirmar exclusão de {product.name}</button>
+                  </form>
+                </details>
+              )}
+            </>
+          )}
+          {view === 'stock' && (
+            <Stock variants={variants} limit={config.low_stock} movements={movements} />
+          )}
+          {view === 'media' && (
+            <>
+              <form class="panel stack" method="post" enctype="multipart/form-data">
+                <label>
+                  Nova imagem
+                  <input type="file" name="image" required accept="image/png,image/jpeg,image/webp" />
+                </label>
+                <div class="row">
+                  <span class="muted">JPG, PNG ou WebP até 5 MB</span>
+                  <button>Enviar imagem</button>
+                </div>
+              </form>
+              <section class="panel stack">
+                <h2>Imagens da loja</h2>
+                {selectedForDeletion && (
+                  <section class="stack" aria-labelledby="confirm-image-delete">
+                    <h3 id="confirm-image-delete">Excluir {selectedForDeletion.name}?</h3>
+                    <form method="post" action="/admin/?view=media" class="stack">
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="media_id" value={selectedForDeletion.id} />
+                      <p>A exclusão é permanente.</p>
+                      {selectedForDeletion.in_use === 1 && (
+                        <p>A foto será retirada dos produtos em que está em uso. Se for a última foto de algum deles, a exclusão será bloqueada.</p>
+                      )}
+                      {selectedForDeletion.is_feature_banner === 1 && <p>A foto também sairá do carrossel de Destaques.</p>}
+                      {selectedForDeletion.is_logo === 1 && <p>A loja e o painel voltarão a usar a logo padrão.</p>}
+                      {(selectedForDeletion.is_banner === 1 || selectedForDeletion.is_mobile_banner === 1) && <p>A tela que usa essa imagem passará a mostrar o outro banner disponível ou o padrão da loja.</p>}
+                      <div class="row">
+                        <button type="submit">Excluir definitivamente</button>
+                        <a class="link" href="/admin/?view=media">Cancelar</a>
+                      </div>
+                    </form>
+                  </section>
+                )}
+                {media.length === 0 && (
+                  <p class="empty">As fotos enviadas aqui poderão ser usadas como capa dos produtos.</p>
+                )}
+                <div class="gallery">
+                  {media.map((m) => (
+                    <figure>
+                      <img src={'/admin/media/' + m.id} loading="lazy" alt={m.name} />
+                      <figcaption>
+                        {m.name}
+                        <small>{Math.ceil(m.bytes / 1024)} KB</small>
+                        {m.in_use === 1 && <small>Em uso</small>}
+                        {m.is_feature_banner === 1 && <small>Banner de Destaques</small>}
+                        {m.is_logo === 1 && <small>Logo da loja</small>}
+                        {m.is_banner === 1 && <small>Banner computador</small>}
+                        {m.is_mobile_banner === 1 && <small>Banner celular</small>}
+                        <a class="link" href={'/admin/?view=media&excluir=' + m.id} aria-label={'Excluir foto ' + m.name}>
+                          Excluir foto
+                        </a>
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+          {view === 'settings' && (
+            <form method="post" class="panel stack settings">
+              <h2>Dados da loja</h2>
+              <label>
+                Nome da loja
+                <input name="name" maxlength="80" value={storeForm ? value(storeForm, 'name') : config.name} required />
+              </label>
+              <label>
+                Frase de abertura
+                <input name="slogan" maxlength="120" value={storeForm ? value(storeForm, 'slogan') : config.slogan} required />
+              </label>
+              <label>
+                Razão social
+                <input name="business_name" maxlength="150" value={storeForm ? value(storeForm, 'business_name') : config.details?.business_name} />
+              </label>
+              <label>
+                CNPJ
+                <input name="tax_id" maxlength="18" inputmode="numeric" value={storeForm ? value(storeForm, 'tax_id') : config.details?.tax_id} />
+              </label>
+              <label>
+                Alerta de estoque baixo (unidades por variação)
+                <input
+                  type="number"
+                  name="low_stock"
+                  min="0"
+                  max="9999"
+                  value={storeForm ? value(storeForm, 'low_stock') : config.low_stock}
+                  required
+                />
+              </label>
+              <h2>Contatos</h2>
+              <p class="muted">Os canais preenchidos aparecem no rodapé da vitrine.</p>
+              <label>E-mail de atendimento
+                <input name="email" type="email" maxlength="254" value={storeForm ? value(storeForm, 'email') : config.details?.email} />
+              </label>
+              <label>WhatsApp com DDD
+                <input name="whatsapp" type="tel" maxlength="24" value={storeForm ? value(storeForm, 'whatsapp') : config.details?.whatsapp} />
+              </label>
+              <label>Usuário do Instagram
+                <input name="instagram" maxlength="31" value={storeForm ? value(storeForm, 'instagram') : config.instagram} />
+              </label>
+              {Object.entries(socialChannels).map(([key, channel]) => (
+                <label>Link do {channel.label}
+                  <input name={key} type="url" maxlength="500" placeholder="https://" value={storeForm ? value(storeForm, key) : config.details?.[key as keyof typeof socialChannels]} />
+                </label>
+              ))}
+              <button>Salvar dados e contatos</button>
+            </form>
+          )}
+          {view === 'settings' && <>
+            <StoreImageSettings kind="logo" imageId={config.logo_id} {media} />
+            <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} />
+            <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} />
+          </>}
+          {inSettings && (
+            <form method="post" action="/admin/?view=logout">
+              <button class="secondary"><Icon name="logout" /> Sair</button>
+            </form>
+          )}
+        </main>
+      </div>
+    </div>
+  )}
+</Base>
+<script>
+  const menu = document.querySelector<HTMLButtonElement>('#menu');
+  const shade = document.querySelector<HTMLButtonElement>('.shade');
+  function toggle(open: boolean) {
+    if (!menu || !shade) return;
+    document.querySelector('#sidebar')!.classList.toggle('visible', open);
+    menu.setAttribute('aria-expanded', String(open));
+    shade.hidden = !open;
+    if (open) document.querySelector<HTMLElement>('nav a')?.focus();
+    else menu.focus();
+  }
+  menu?.addEventListener('click', () => toggle(true));
+  shade?.addEventListener('click', () => toggle(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && shade && !shade.hidden) toggle(false);
+  });
+  const search = document.querySelector<HTMLInputElement>('#search');
+  const filter = document.querySelector('#filter') as HTMLSelectElement | null;
+  function update() {
+    if (!search || !filter) return;
+    const rows = document.querySelectorAll<HTMLElement>('[data-find]');
+    let count = 0;
+    rows.forEach((row) => {
+      const match =
+        !filter.value ||
+        row.dataset.status === filter.value ||
+        (filter.value === 'low' && row.dataset.status === 'empty');
+      row.hidden =
+        !match ||
+        !row.dataset.find!.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
+      if (!row.hidden) count++;
+    });
+    document.querySelector<HTMLElement>('#no-results')!.hidden = !!count || !rows.length;
+  }
+  search?.addEventListener('input', update);
+  filter?.addEventListener('change', update);
+</script>

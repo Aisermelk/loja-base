@@ -1,0 +1,1 @@
+ALTER TABLE store_settings ADD COLUMN logo_id TEXT REFERENCES media(id) ON DELETE SET NULL;

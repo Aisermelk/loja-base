@@ -1,0 +1,80 @@
+---
+import { env } from 'cloudflare:workers';
+import { highlights } from '../../modules/shop/highlights';
+import type { Product } from '../../modules/catalog/repository';
+import type { Media } from '../../modules/admin/media';
+interface Props { products: Product[]; media: Media[]; form?: FormData }
+const { products, media, form } = Astro.props;
+const rows = await highlights(env.DB);
+const id = Astro.url.searchParams.get('id') ?? '';
+const editing = rows.find(row => row.id === id);
+const openEditor = !!editing || Astro.url.searchParams.has('novo') || (form && form.get('action') !== 'delete');
+---
+{openEditor ? (
+  <form method="post" enctype="multipart/form-data" class="panel stack">
+    <h2>{editing ? 'Editar destaque' : 'Novo destaque'}</h2>
+    {editing && <input type="hidden" name="id" value={editing.id} />}
+    <label>Título
+      <input name="title" maxlength="120" required value={String(form?.get('title') ?? editing?.title ?? '')} />
+    </label>
+    <label>Imagem da Biblioteca (opcional para produto vinculado)
+      <select name="image_id">
+        <option value="">Selecionar imagem</option>
+        {media.map(image => (
+          <option value={image.id} selected={image.id === (form?.get('image_id') ?? editing?.image_id)}>{image.name}</option>
+        ))}
+      </select>
+    </label>
+    <label>Ou carregar uma imagem
+      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" />
+    </label>
+    <label>Produto vinculado
+      <select name="product_id">
+        <option value="">Sem produto</option>
+        {products.map(product => (
+          <option value={product.id} selected={product.id === (form?.get('product_id') ?? editing?.product_id)}>{product.name}</option>
+        ))}
+      </select>
+    </label>
+    <small>Na loja, o destaque vinculado usa a foto e o preço do produto. Destaques sem produto precisam de uma imagem.</small>
+    <label>Posição no carrossel
+      <input name="position" type="number" min="0" max="9999" value={String(form?.get('position') ?? editing?.position ?? 0)} />
+      <small>Os números menores aparecem primeiro.</small>
+    </label>
+    <div class="row"><button>Salvar destaque</button><a href="?view=highlights">Cancelar</a></div>
+  </form>
+) : (
+  <section class="panel stack">
+    <div class="row headline">
+      <h2>Destaques</h2>
+      <div class="row">
+        {rows.length > 1 && <a class="button secondary" href="?view=highlights&ordenar=1">Ordenar</a>}
+        <a class="button" href="?view=highlights&novo=1">Novo destaque</a>
+      </div>
+    </div>
+    {rows.length === 0 && <p>Nenhum destaque cadastrado.</p>}
+    {rows.map(row => (
+      <article class="stack highlight-row">
+        <div class="row">
+          {row.image_id && <img src={'/admin/media/' + row.image_id} width="96" height="64" alt="" loading="lazy" />}
+          <div><strong>{row.title}</strong><p>{products.find(item => item.id === row.product_id)?.name ?? 'Sem produto'}</p><small>Posição {row.position}</small></div>
+          <a class="button secondary" href={'?view=highlights&id=' + row.id}>Editar</a>
+        </div>
+        <details>
+          <summary>Excluir destaque</summary>
+          <form method="post" class="stack">
+            <input type="hidden" name="action" value="delete" />
+            <input type="hidden" name="id" value={row.id} />
+            <p>Retirar {row.title} do carrossel?</p>
+            <div><button>Confirmar exclusão</button></div>
+          </form>
+        </details>
+      </article>
+    ))}
+  </section>
+)}
+<style>
+  .highlight-row { border-top: 1px solid var(--line); padding-top: 12px; }
+  .highlight-row img { object-fit: cover; }
+  summary { cursor: pointer; }
+</style>

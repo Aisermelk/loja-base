@@ -1,0 +1,100 @@
+---
+import { states } from '../../modules/customer/fields';
+import { money } from '../../modules/shop/catalog';
+
+interface Props {
+  order: { id: string; label_state: string | null; label_price: number | null; label_id: string | null };
+  canStage: boolean;
+  packageDefaults: { postal_code: string; weight_grams: number; height_cm: number; width_cm: number; length_cm: number };
+}
+const { order, canStage, packageDefaults } = Astro.props;
+const action = '/admin/?view=orders&pedido=' + encodeURIComponent(order.id);
+const fields = [
+  { name: 'sender_name', label: 'Nome ou razão social', max: 100 },
+  { name: 'sender_document', label: 'CPF ou CNPJ, só números', max: 14, pattern: '([0-9]{11}|[0-9]{14})' },
+  { name: 'sender_state_register', label: 'Inscrição estadual', max: 20 },
+  { name: 'sender_phone', label: 'Telefone com DDD, só números', max: 11, pattern: '[0-9]{10,11}' },
+  { name: 'sender_street', label: 'Rua do remetente', max: 150 },
+  { name: 'sender_number', label: 'Número', max: 16 },
+  { name: 'sender_extra', label: 'Complemento', max: 100, optional: true },
+  { name: 'sender_district', label: 'Bairro', max: 100 },
+  { name: 'sender_city', label: 'Cidade', max: 100 },
+];
+const parcel = [
+  { name: 'width', label: 'Largura (cm)', value: packageDefaults.width_cm },
+  { name: 'height', label: 'Altura (cm)', value: packageDefaults.height_cm },
+  { name: 'length', label: 'Comprimento (cm)', value: packageDefaults.length_cm },
+  { name: 'weight', label: 'Peso (kg)', value: packageDefaults.weight_grams / 1000 },
+];
+---
+<details class="panel stack" open={!!order.label_state}>
+  <summary>Etiqueta do Melhor Envio</summary>
+  {order.label_id && <p>Envio no Melhor Envio: {order.label_id}</p>}
+  {order.label_state === 'adding' && <p role="status">Inclusão sem confirmação. Confira o carrinho no Melhor Envio pelo número do pedido antes de criar outra etiqueta.</p>}
+  {!order.label_state && canStage && (
+    <form method="post" {action} class="stack">
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_stage" />
+      <fieldset>
+        <legend>Remetente</legend>
+        <p>CEP de expedição: {packageDefaults.postal_code}</p>
+        {fields.map(field => (
+          <label>{field.label}
+            <input name={field.name} maxlength={field.max} pattern={field.pattern} required={!field.optional} />
+          </label>
+        ))}
+        <label>UF
+          <select name="sender_state" required>
+            <option value="">Selecione</option>
+            {states.map(state => <option value={state}>{state}</option>)}
+          </select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Destinatário e nota fiscal</legend>
+        <label>CPF do destinatário, só números
+          <input name="recipient_cpf" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" required />
+        </label>
+        <label>Telefone do destinatário com DDD
+          <input name="recipient_phone" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required />
+        </label>
+        <label>Chave da NF-e, 44 números
+          <input name="invoice_key" inputmode="numeric" pattern="[0-9]{44}" maxlength="44" required />
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Pacote único</legend>
+        {parcel.map(field => (
+          <label>{field.label}
+            <input type="number" name={field.name} min="0.001" max="999" step="0.001" value={field.value} required />
+          </label>
+        ))}
+      </fieldset>
+      <button>Preparar etiqueta e ver preço</button>
+    </form>
+  )}
+  {order.label_state === 'staged' && canStage && order.label_price !== null && (
+    <form method="post" {action} class="stack">
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_buy" />
+      <input type="hidden" name="price_cents" value={order.label_price} />
+      <p>Valor no Melhor Envio: {money(order.label_price)}. A compra usa o saldo da carteira Melhor Envio.</p>
+      <button>Confirmar compra por {money(order.label_price)}</button>
+    </form>
+  )}
+  {order.label_state === 'buying' && (
+    <form method="post" {action} class="stack">
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_sync" />
+      <p>A compra aguarda confirmação do Melhor Envio.</p>
+      <button>Consultar situação da compra</button>
+    </form>
+  )}
+  {['paid','generated'].includes(order.label_state ?? '') && (
+    <form method="post" {action} class="stack">
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_print" />
+      <button>{order.label_state === 'paid' ? 'Gerar e imprimir etiqueta' : 'Imprimir etiqueta'}</button>
+    </form>
+  )}
+</details>

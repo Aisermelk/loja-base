@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { configured, matches, acceptsRequest } from '../src/modules/admin/auth.ts';
+import { detectImage } from '../src/modules/admin/media.ts';
+import { saveProductWithImages } from '../src/modules/admin/product-images.ts';
+import { encryptSetting, decryptSetting } from '../src/modules/admin/integrations.ts';
+import { parseSettings } from '../src/modules/admin/settings.ts';
+
+function setup(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const migrate = (file) =>
+    db.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
+  migrate('0001_catalog.sql');
+  db.exec("INSERT INTO products(id,name,price_cents) VALUES('p','Camiseta',6990)");
+  db.exec("INSERT INTO variants VALUES('v','p','A-M','preta','M',4)");
+  migrate('0002_admin.sql');
+  return db;
+}
+
+test('a migração preserva produtos e bloqueia edições antigas', (t) => {
+  const db = setup(t);
+  assert.equal(db.prepare('SELECT price_cents FROM products').get().price_cents, 6990);
+  db.exec('UPDATE products SET revision=1, price_cents=7990');
+  assert.throws(() => db.exec('UPDATE products SET revision=1, price_cents=8990'), /stale_product/);
+  assert.equal(db.prepare('SELECT price_cents FROM products').get().price_cents, 7990);
+});
+
+test('movimentos são atômicos, sem saídas acima do saldo ou reenvio duplicado', (t) => {
+  const db = setup(t);
+  const move = db.prepare(
+    "INSERT INTO stock_movements(request_id,variant_id,delta,reason) VALUES(?,'v',?,'Teste')",
+  );
+  move.run('a', 2);
+  move.run('b', -5);
+  assert.throws(() => move.run('b', -1), /UNIQUE/);
+  assert.throws(() => move.run('c', -2), /CHECK/);
+  assert.equal(db.prepare('SELECT stock FROM variants').get().stock, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_movements').get().n, 2);
+});
+
+test('acesso fechado sem configuração e verificação de e-mail mais chave', async () => {
+  assert.deepEqual(configured({}), []);
+  assert.deepEqual(configured({ ADMIN_VERIFIER: 'errado' }), []);
+  const key = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256')
+    .update('admin@example.test\0' + key)
+    .digest('hex');
+  const clientKey = randomBytes(32).toString('base64url');
+  const clientHash = createHash('sha256').update('cliente@example.test\0' + clientKey).digest('hex');
+  const env = { ADMIN_VERIFIER: hash, ADMIN_CLIENT_VERIFIER: clientHash };
+  const verifiers = configured(env);
+  assert.equal(await matches('Admin@example.test', key, verifiers), hash);
+  assert.equal(await matches('Cliente@example.test', clientKey, verifiers), clientHash);
+  assert.equal(await matches('cliente@example.test', key, verifiers), null);
+  assert.equal(await matches('admin@example.test', clientKey, verifiers), null);
+  assert.deepEqual(configured({ ...env, ADMIN_CLIENT_EXPIRES: '1' }), [hash]);
+});
+
+test('envios exigem a mesma origem e HTTPS fora do ambiente local', () => {
+  const u = new URL('https://example.test/admin/');
+  const req = (origin) => new Request(u, { method: 'POST', headers: { origin } });
+  assert.ok(acceptsRequest(u, req(u.origin)));
+  assert.ok(!acceptsRequest(u, req('https://outro.example.test')));
+  assert.ok(!acceptsRequest(u, new Request(u, { method: 'POST' })));
+  assert.ok(!acceptsRequest(new URL('http://example.test'), new Request(u)));
+});
+
+test('rejeita SVG e reconhece o cabeçalho da logo PNG', () => {
+  assert.equal(detectImage(new TextEncoder().encode('<svg><script>alert(1)</script></svg>')), null);
+  assert.equal(
+    detectImage(readFileSync(new URL('../tests/fixtures/foto.png', import.meta.url))),
+    'image/png',
+  );
+});
+
+test('valida o limite de estoque e o nome de usuário do Instagram', () => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({
+    name: 'Loja',
+    slogan: 'Frase',
+    instagram: '@loja',
+    low_stock: '2',
+  }))
+    f.set(k, v);
+  assert.equal(parseSettings(f).instagram, 'loja');
+  f.set('low_stock', '-1');
+  assert.throws(() => parseSettings(f));
+  f.set('low_stock', '0');
+  f.set('instagram', 'https://example.test');
+  assert.throws(() => parseSettings(f));
+});
+
+
+test('salva capa com campos de galeria em branco enviados pelo navegador', async () => {
+  const files = [];
+  const form = new FormData();
+  for (const [name, value] of Object.entries({
+    name: 'Camiseta', price: '69,90', status: 'draft', sku: 'A-M',
+    color: 'Preta', size: 'M', stock: '0', variant_id: '',
+  })) form.set(name, value);
+  const png = readFileSync(new URL('../tests/fixtures/foto.png', import.meta.url));
+  form.set('cover_upload', new File([png], 'capa.png', { type: 'image/png' }));
+  form.append('gallery_upload', '');
+  form.append('gallery_upload', new File([], 'blob', { type: 'application/octet-stream' }));
+  await saveProductWithImages({
+    MEDIA: { put: async (key) => files.push(key) },
+    DB: {
+      prepare: (sql) => ({ bind: (...params) => ({ sql, params }) }),
+      batch: async (statements) => {
+        const [media, product] = statements;
+        assert.match(media.sql, /INSERT INTO media/);
+        assert.match(product.sql, /INSERT INTO products/);
+        assert.equal(product.params[4], media.params[0]);
+      },
+    },
+  }, form);
+  assert.equal(files.length, 1);
+});
+
+test('exclusão protege a última foto de todos os produtos e promove a próxima capa', (t) => {
+  const db = setup(t);
+  for (const filename of ['0003_gallery.sql', '0008_media_deletions.sql'])
+    db.exec(readFileSync(new URL('../migrations/' + filename, import.meta.url), 'utf8'));
+  db.exec(`
+    INSERT INTO media (id,name,mime,bytes) VALUES
+      ('a','capa.png','image/png',1),('b','frente.png','image/png',1),('c','costas.png','image/png',1);
+    UPDATE products SET cover_id='a' WHERE id='p';
+    INSERT INTO product_images VALUES ('p','b',0),('p','c',1);
+    INSERT INTO products (id,name,price_cents,cover_id) VALUES ('q','Outro',6990,'a');
+  `);
+  assert.throws(() => db.exec("DELETE FROM media WHERE id='a'"), /media_last_photo/);
+  assert.equal(db.prepare("SELECT cover_id FROM products WHERE id='p'").get().cover_id, 'a');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM media_deletions').get().n, 0);
+
+  db.exec("INSERT INTO product_images VALUES ('q','b',0); DELETE FROM media WHERE id='a'");
+  assert.deepEqual(db.prepare('SELECT cover_id FROM products ORDER BY id').all().map(row => row.cover_id), ['b', 'b']);
+  assert.deepEqual(db.prepare('SELECT media_id FROM product_images').all().map(row => row.media_id), ['c']);
+  assert.ok(db.prepare('SELECT revision FROM products').all().every(row => row.revision === 1));
+  assert.equal(db.prepare('SELECT id FROM media_deletions').get().id, 'a');
+  assert.throws(() => db.exec("DELETE FROM media WHERE id='b'"), /media_last_photo/);
+
+  db.exec("DELETE FROM media WHERE id='c'");
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM product_images').get().n, 0);
+  assert.equal(db.prepare("SELECT revision FROM products WHERE id='p'").get().revision, 2);
+});
+
+test('cadastro exige uma foto mesmo no rascunho', async () => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries({
+    name: 'Camiseta', price: '69,90', status: 'draft', sku: 'A-M',
+    color: 'Preta', size: 'M', stock: '0', variant_id: '',
+  })) form.set(name, value);
+  await assert.rejects(saveProductWithImages({}, form), /pelo menos uma foto/);
+});
+
+test('bloqueia nove fotos por produto antes de enviar os arquivos', async () => {
+  const form = new FormData();
+  for (let i = 0; i < 9; i++)
+    form.append('image_upload', new File(['foto'], `${i}.jpg`, { type: 'image/jpeg' }));
+  await assert.rejects(saveProductWithImages({}, form), /até oito fotos, incluindo a capa/);
+});
+
+
+test('credenciais criptografadas variam a cada gravação e são vinculadas ao campo', async () => {
+  const config = { INTEGRATION_ENCRYPTION_KEY: 'd'.repeat(64) };
+  const first = await encryptSetting(config, 'infinitepay_key', 'chave-de-teste');
+  const second = await encryptSetting(config, 'infinitepay_key', 'chave-de-teste');
+  assert.notEqual(first, second);
+  assert.equal(first.includes('chave-de-teste'), false);
+  assert.equal(await decryptSetting(config, 'infinitepay_key', first), 'chave-de-teste');
+  assert.equal(await decryptSetting(config, 'shipping_token', first), undefined);
+});
+
+test('Contatos opcionais aceitam links dos canais e normalizam o WhatsApp', () => {
+  const form = new FormData();
+  for (const [field, value] of Object.entries({
+    name: 'Minha loja', slogan: 'Minha coleção', low_stock: '3',
+    email: 'loja+contato@example.com', whatsapp: '(61) 99999-9999',
+    shopee: 'https://br.shp.ee/loja', youtube: 'https://www.youtube.com/@loja',
+  })) form.set(field, value);
+  const settings = parseSettings(form);
+  assert.equal(settings.instagram, '');
+  assert.equal(settings.details.whatsapp, '5561999999999');
+  assert.equal(settings.details.shopee, 'https://br.shp.ee/loja');
+  form.set('youtube', 'https://www.youtube.com.example.com/@loja');
+  assert.throws(() => parseSettings(form), /link HTTPS/);
+  form.set('youtube', 'javascript:alert(1)');
+  assert.throws(() => parseSettings(form), /link HTTPS/);
+});

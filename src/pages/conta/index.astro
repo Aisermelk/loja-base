@@ -1,0 +1,423 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../../layouts/Shop.astro';
+import Icon from '../../components/shop/Icon.astro';
+import Address from '../../components/customer/Address.astro';
+import Password from '../../components/customer/Password.astro';
+import { acceptsRequest } from '../../modules/admin/auth';
+import { addresses, changeAddress, orders, statusNames } from '../../modules/customer/account';
+import {
+  logout,
+  throttle,
+  signIn,
+  recover,
+  changePassword,
+  sendReset,
+  mailEnabled,
+} from '../../modules/customer/auth';
+import { emailField, AccountError, profile, field } from '../../modules/customer/fields';
+import { money } from '../../modules/shop/catalog';
+import '../../styles/account.css';
+
+const { request, url, cookies, locals } = Astro;
+if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Frame-Options', 'DENY');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+Astro.response.headers.set(
+  'Content-Security-Policy',
+  "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'",
+);
+const db = env.DB;
+const mail = env as Env & { EMAIL?: SendEmail; MAIL_FROM?: string };
+const hasMail = mailEnabled(mail);
+const fromBag = url.searchParams.get('origem') === 'sacola';
+const fromCheckout = url.searchParams.get('origem') === 'checkout';
+const origin = fromCheckout ? '&origem=checkout' : fromBag ? '&origem=sacola' : '';
+const nav = {
+  perfil: { title: 'Meus dados', icon: 'user' },
+  enderecos: { title: 'Endereços', icon: 'pin' },
+  pedidos: { title: 'Meus pedidos', icon: 'bag' },
+  senha: { title: 'Segurança', icon: 'lock' },
+} as const;
+const tabs = Object.keys(nav) as (keyof typeof nav)[];
+const labels = { entrar: 'Entrar', cadastro: 'Criar conta', recuperar: 'Recuperar senha' };
+const raw = url.searchParams.get('aba') ?? (locals.customer ? 'perfil' : 'entrar');
+const isPublic = Object.hasOwn(labels, raw);
+if (!isPublic && !Object.hasOwn(nav, raw)) return Astro.redirect('/conta/', 303);
+if (isPublic === !!locals.customer) return Astro.redirect('/conta/', 303);
+const tab = raw as keyof typeof nav | keyof typeof labels;
+const title = isPublic ? labels[tab as keyof typeof labels] : nav[tab as keyof typeof nav].title;
+const edit = url.searchParams.get('editar');
+const manage = tab === 'enderecos' && edit !== null;
+const signedIn = locals.customer;
+let error = '',
+  notice = '',
+  code = '',
+  continueURL = '/conta/';
+let form: FormData | undefined;
+if (request.method === 'POST') {
+  try {
+    if (
+      !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded') ||
+      Number(request.headers.get('content-length')) > 16384
+    )
+      return new Response(null, { status: 400 });
+    form = await request.formData();
+    const action = field(form, 'action', 20);
+    if (!signedIn) {
+      const email = emailField(form);
+      if (action === 'email' && tab === 'recuperar' && hasMail) {
+        if (await throttle(db, request, 'email', email)) await sendReset(db, mail, email);
+        notice = 'Se este e-mail estiver cadastrado, você receberá um código válido por 15 minutos.';
+      } else if (!(await throttle(db, request, 'auth', email))) {
+        Astro.response.status = 429;
+        error = 'Muitas tentativas. Aguarde dez minutos antes de repetir.';
+      } else if (tab === 'recuperar' && action === 'recover') {
+        code = await recover(db, form);
+        notice = 'Senha redefinida. Entre novamente com sua nova senha.';
+      } else if ((tab === 'cadastro' || tab === 'entrar') && action === 'login') {
+        const result = await signIn(db, cookies, url, form, tab === 'cadastro');
+        locals.customer = result.account;
+        continueURL = result.adjusted ? '/carrinho/?aviso=merged' : fromCheckout ? '/checkout/' : fromBag ? '/carrinho/' : '/conta/';
+        code = result.code;
+        if (!code) return Astro.redirect(continueURL, 303);
+        notice = 'Sua conta foi criada. Guarde o código abaixo antes de continuar.';
+      } else return new Response(null, { status: 400 });
+    } else if (action === 'logout') {
+      await logout(db, cookies, url);
+      return Astro.redirect('/conta/?saiu=1', 303);
+    } else if (tab === 'perfil' && action === 'profile') {
+      const data = profile(form);
+      await db
+        .prepare('UPDATE customers SET name=?,phone=? WHERE id=?')
+        .bind(data.name, data.phone, signedIn.id)
+        .run();
+      return Astro.redirect('/conta/?salvo=1', 303);
+    } else if (tab === 'senha' && action === 'change') {
+      if (!(await throttle(db, request, 'password', signedIn.email))) {
+        Astro.response.status = 429;
+        error = 'Aguarde dez minutos e tente novamente.';
+      } else {
+        code = await changePassword(db, signedIn.id, form);
+        await logout(db, cookies, url);
+        locals.customer = null;
+        notice = 'Senha alterada. Todas as sessões foram encerradas.';
+      }
+    } else if (tab === 'enderecos') {
+      if (action === 'save' && (!manage || (edit === 'novo' ? '' : edit) !== form.get('id')))
+        throw new AccountError('Reabra o endereço para editar.');
+      await changeAddress(db, signedIn.id, form, action);
+      return Astro.redirect('/conta/?aba=enderecos&salvo=1', 303);
+    } else return new Response(null, { status: 400 });
+  } catch (e) {
+    const expected = e instanceof AccountError;
+    Astro.response.status = expected ? 422 : 500;
+    error = expected ? e.message : 'Não foi possível concluir. Tente novamente em instantes.';
+    if (!expected) console.error('Falha na operação da conta do comprador.');
+  }
+} else if (url.searchParams.has('salvo') && signedIn)
+  notice = tab === 'enderecos' ? 'Endereços atualizados.' : 'Dados atualizados.';
+else if (url.searchParams.has('saiu') && !signedIn) notice = 'Você saiu da sua conta.';
+const user = locals.customer;
+const [list, purchases] = await Promise.all([
+  user && tab === 'enderecos' ? addresses(db, user.id) : [],
+  user && tab === 'pedidos' ? orders(db, user.id) : [],
+]);
+const current = list.find((a) => a.id === edit);
+if (manage && edit !== 'novo' && !current) return Astro.redirect('/conta/?aba=enderecos', 303);
+const input = (name: string, fallback = '') => String(form?.get(name) ?? fallback);
+const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone: 'America/Sao_Paulo' });
+---
+
+<Shop title={code ? 'Código de recuperação' : title}>
+  <div class="wrap account">
+    {code ? (
+      <section class="auth-box">
+        <Icon name="lock" size={28} />
+        <h1>Código de recuperação</h1>
+        <p>{notice}</p>
+        <p>Use este código se esquecer sua senha. Ele vale uma única vez e não será exibido de novo.</p>
+        <output id="backup">{code}</output>
+        <button class="bare under" id="copy-code">
+          Copiar código
+        </button>
+        <a class="cta" href={continueURL}>
+          {user ? 'Continuar' : 'Entrar na conta'}
+        </a>
+      </section>
+    ) : !user ? (
+      <section class="auth-box">
+        <p class="eyebrow">Minha conta</p>
+        <h1>{title}</h1>
+        {tab === 'recuperar' && (
+          <p>Digite o código que você guardou ao criar a conta ou ao alterar sua senha.</p>
+        )}
+        {fromBag && tab !== 'recuperar' && <p>Seus itens serão reunidos na sacola da conta.</p>}
+        {notice && (
+          <p class="note" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p class="note problem" role="alert">
+            {error}
+          </p>
+        )}
+        <form class="account-form" method="post">
+          {tab === 'cadastro' && (
+            <label>
+              Nome completo
+              <input
+                name="name"
+                autocomplete="name"
+                maxlength="100"
+                minlength="2"
+                value={input('name')}
+                required
+              />
+            </label>
+          )}
+          <label>
+            E-mail
+            <input
+              name="email"
+              type="email"
+              autocomplete="username"
+              maxlength="254"
+              value={input('email')}
+              required
+            />
+          </label>
+          {tab === 'recuperar' && (
+            <>
+              <label>
+                Código de recuperação
+                <input name="code" type="text" autocomplete="one-time-code" maxlength="80" required />
+              </label>
+            </>
+          )}
+          <Password login={tab === 'entrar'} />
+          {tab === 'entrar' && (
+            <a href="/conta/?aba=recuperar" class="under">
+              Esqueci minha senha
+            </a>
+          )}
+          {tab === 'cadastro' && <p>Saiba como usamos seus dados na <a class="under" href="/politica-de-privacidade/" target="_blank" rel="noopener">Política de Privacidade</a>.</p>}
+          <button class="cta" name="action" value={tab === 'recuperar' ? 'recover' : 'login'}>
+            {tab === 'recuperar' ? 'Redefinir senha' : title}
+            <Icon name="arrow" size={18} />
+          </button>
+        </form>
+        {tab === 'recuperar' && hasMail && (
+          <details>
+            <summary>Não tenho meu código</summary>
+            <form method="post" class="account-form">
+              <label>
+                E-mail de acesso
+                <input type="email" name="email" maxlength="254" value={input('email')} required />
+              </label>
+              <button class="bare under" name="action" value="email">
+                Receber código por e-mail
+              </button>
+            </form>
+          </details>
+        )}
+        <p class="center">
+          {tab === 'entrar' ? (
+            <>
+              Ainda não tem conta?{' '}
+              <a class="under" href={'/conta/?aba=cadastro' + origin}>
+                Criar conta
+              </a>
+            </>
+          ) : (
+            <a class="under" href={'/conta/?aba=entrar' + origin}>
+              Voltar ao login
+            </a>
+          )}
+        </p>
+      </section>
+    ) : (
+      <>
+        <h1>Minha conta</h1>
+        <div class="account-grid">
+          <aside>
+            <div class="identity">
+              <b>{user.name}</b>
+              <small>{user.email}</small>
+            </div>
+            <nav aria-label="Minha conta">
+              {tabs.map((k) => (
+                <a href={'/conta/?aba=' + k} aria-current={tab === k ? 'page' : undefined}>
+                  <Icon name={nav[k].icon} size={19} />
+                  {nav[k].title}
+                </a>
+              ))}
+            </nav>
+            <form method="post">
+              <button class="bare" name="action" value="logout">
+                <Icon name="exit" size={18} /> Sair da conta
+              </button>
+            </form>
+          </aside>
+          <section class="account-body">
+            <div class="between">
+              <h2>{manage ? (current ? 'Editar endereço' : 'Novo endereço') : title}</h2>
+              {tab === 'enderecos' && !manage && (
+                <a class="under" href="/conta/?aba=enderecos&editar=novo">
+                  Novo endereço
+                </a>
+              )}
+            </div>
+            {notice && (
+              <p class="note" role="status">
+                {notice}
+              </p>
+            )}
+            {error && (
+              <p class="note problem" role="alert">
+                {error}
+              </p>
+            )}
+            {tab === 'perfil' && (
+              <form class="account-form" method="post">
+                <label>
+                  Nome completo
+                  <input
+                    name="name"
+                    value={input('name', user.name)}
+                    minlength="2"
+                    maxlength="100"
+                    autocomplete="name"
+                    required
+                  />
+                </label>
+                <label>
+                  E-mail de acesso
+                  <input type="email" value={user.email} readonly />
+                </label>
+                <label>
+                  Telefone com DDD
+                  <input
+                    type="tel"
+                    name="phone"
+                    value={input('phone', user.phone)}
+                    autocomplete="tel"
+                    maxlength="22"
+                    placeholder="Opcional"
+                  />
+                </label>
+                <button class="cta" name="action" value="profile">
+                  Salvar dados
+                </button>
+              </form>
+            )}
+            {tab === 'senha' && (
+              <form method="post" class="account-form">
+                <p>
+                  Ao trocar a senha, você receberá um novo código de recuperação e precisará entrar
+                  novamente em todos os dispositivos.
+                </p>
+                <Password current />
+                <button class="cta" name="action" value="change">
+                  Alterar senha
+                </button>
+              </form>
+            )}
+            {tab === 'enderecos' &&
+              (manage ? (
+                <Address current={current} form={form} name={user.name} />
+              ) : list.length ? (
+                list.map((a) => (
+                  <article class="address-card">
+                    <div class="between">
+                      <strong>{a.recipient}</strong>
+                      {!!a.is_default && <span class="preferred">Principal</span>}
+                    </div>
+                    <address>
+                      {a.street}, {a.number}
+                      {a.extra ? ' · ' + a.extra : ''}
+                      <br />
+                      {a.district} · {a.city} / {a.state}
+                      <br />
+                      CEP {a.postal_code.slice(0, 5)}-{a.postal_code.slice(5)}
+                    </address>
+                    <form method="post" class="address-actions">
+                      <input type="hidden" name="id" value={a.id} />
+                      <a class="under" href={'/conta/?aba=enderecos&editar=' + a.id}>
+                        Editar
+                      </a>
+                      {!a.is_default && (
+                        <button class="bare under" name="action" value="default">
+                          Tornar principal
+                        </button>
+                      )}
+                      <button class="bare under delete" name="action" value="delete">
+                        Excluir
+                      </button>
+                    </form>
+                  </article>
+                ))
+              ) : (
+                <p>Você ainda não cadastrou um endereço de entrega.</p>
+              ))}
+            {tab === 'pedidos' &&
+              (purchases.length ? (
+                purchases.map((o) => (
+                  <details class="order">
+                    <summary>
+                      <span>
+                        Pedido {o.number}
+                        <small>{date.format(new Date(o.created_at.replace(' ', 'T') + 'Z'))}</small>
+                      </span>
+                      <span>
+                        {statusNames[o.status]}
+                        <small>{money(o.total_cents)}</small>
+                      </span>
+                    </summary>
+                    {o.checkout && <a class="under" href={'/checkout/?pedido=' + o.id}>Ver detalhes do pedido</a>}
+                    {o.items.map((i) => (
+                      <div class="order-line">
+                        <span>
+                          {i.quantity} × {i.name}
+                          <small>
+                            {i.color} · {i.size}
+                          </small>
+                        </span>
+                        <span>{money(i.price_cents * i.quantity)}</span>
+                      </div>
+                    ))}
+                  </details>
+                ))
+              ) : (
+                <div class="empty">
+                  <Icon name="bag" size={30} />
+                  <h3>Você ainda não tem pedidos</h3>
+                  <a href="/#colecao" class="under">
+                    Conheça a coleção
+                  </a>
+                </div>
+              ))}
+          </section>
+        </div>
+      </>
+    )}
+  </div>
+</Shop>
+<script>
+  const button = document.getElementById('copy-code');
+  button?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('backup')!.textContent!.trim());
+      button.textContent = 'Código copiado';
+    } catch {
+      button.textContent = 'Selecione o código acima para copiar';
+    }
+  });
+  document.querySelectorAll('.delete').forEach((el) =>
+    el.addEventListener('click', (event) => {
+      if (!confirm('Excluir este endereço de entrega?')) event.preventDefault();
+    }),
+  );
+</script>

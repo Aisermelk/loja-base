@@ -1,0 +1,111 @@
+---
+import { env } from 'cloudflare:workers';
+import { carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
+import ShippingSettings from './ShippingSettings.astro';
+
+const config = env as Env & IntegrationEnv;
+const { form, shippingTest } = Astro.props as { form?: FormData; shippingTest?: string };
+const [settings, rates] = await Promise.all([
+  integrationSettings(env.DB, ['shipping_mode','shipping_services','shipping_contact','shipping_token']),
+  env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{state:string; cents:number; days:number}>(),
+]);
+const mode = settings.get('shipping_mode') === 'fixed' ? 'fixed' : 'carrier';
+const carrierForm = form?.get('action') === 'carrier' ? form : undefined;
+const fixedForm = form?.get('action') === 'fixed' ? form : undefined;
+const selected = carrierForm ? carrierForm.getAll('service') : (settings.get('shipping_services') ?? 'PAC,SEDEX').split(',');
+const hasToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
+const byState = new Map(rates.results.map(rate => [rate.state, rate]));
+const regions = [
+  { name: 'Norte', states: 'AC AP AM PA RO RR TO' },
+  { name: 'Nordeste', states: 'AL BA CE MA PB PE PI RN SE' },
+  { name: 'Centro-Oeste', states: 'DF GO MT MS' },
+  { name: 'Sudeste', states: 'ES MG RJ SP' },
+  { name: 'Sul', states: 'PR RS SC' },
+];
+const options = [
+  { id: 'carrier', name: 'Correios via Melhor Envio', status: hasToken ? 'Token cadastrado' : 'Token pendente' },
+  { id: 'fixed', name: 'Frete manual por região', status: rates.results.length + ' UFs cadastradas' },
+];
+---
+<form method="post" id="delivery-mode"></form>
+<section class="panel stack settings" aria-labelledby="delivery-options">
+  <h2 id="delivery-options">Modalidade de entrega</h2>
+  {options.map(option => (
+    <div class="delivery-option">
+      <label>
+        <input type="radio" name="mode" form="delivery-mode" value={option.id} checked={mode === option.id} required />
+        <span>{option.name} <small>{mode === option.id ? 'Ativa · ' : ''}{option.status}</small></span>
+      </label>
+      <a class="button secondary" href={'?view=delivery&editar=' + option.id} aria-label={'Editar ' + option.name}>Editar</a>
+    </div>
+  ))}
+  <button type="submit" name="action" value="mode" form="delivery-mode">Salvar modalidade</button>
+</section>
+
+{(Astro.url.searchParams.get('editar') === 'carrier' || carrierForm) && (
+  <form method="post" class="panel stack settings">
+    <input type="hidden" name="action" value="carrier" />
+    <h2>Correios via Melhor Envio</h2>
+    <label>E-mail de contato da integração
+      <input name="contact" type="email" maxlength="254" required value={String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '')} />
+    </label>
+    <label>Token do Melhor Envio
+      <input name="shipping_token" type="password" maxlength="4096" autocomplete="new-password" />
+    </label>
+    <p class="muted">{hasToken ? 'Token cadastrado. Deixe em branco para manter o atual.' : 'Cadastre o token para cotar fretes dos Correios.'}</p>
+    <fieldset class="services">
+      <legend>Serviços dos Correios</legend>
+      {carrierServices.map(service => <label><input type="checkbox" name="service" value={service} checked={selected.includes(service)} /> {service}</label>)}
+    </fieldset>
+    <ShippingSettings form={carrierForm} />
+    <div class="row"><button>Salvar Melhor Envio</button><a href="?view=delivery">Cancelar</a></div>
+  </form>
+  <form method="post" class="panel stack settings">
+    <input type="hidden" name="action" value="test_carrier" />
+    <label>CEP de destino para testar
+      <input name="test_cep" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"
+        value={String(form?.get('test_cep') ?? '')} required />
+    </label>
+    <button>Testar cotação salva</button>
+    {shippingTest && <p role="status">{shippingTest}</p>}
+  </form>
+)}
+
+{(Astro.url.searchParams.get('editar') === 'fixed' || fixedForm) && (
+  <form method="post" class="panel stack settings">
+    <input type="hidden" name="action" value="fixed" />
+    <h2>Frete manual por região</h2>
+    <p class="muted">Deixe o valor vazio para não oferecer entrega naquela UF. Use 0 para frete grátis.</p>
+    <table>
+      <thead><tr><th scope="col">UF</th><th scope="col">Valor (R$)</th><th scope="col">Dias úteis</th></tr></thead>
+      {regions.map(region => (
+        <tbody>
+          <tr><th colspan="3" scope="rowgroup">{region.name}</th></tr>
+          {region.states.split(' ').map(state => {
+            const saved = byState.get(state);
+            return <tr>
+              <th scope="row">{state}</th>
+              <td><input name={'price_' + state} aria-label={'Valor em ' + state} inputmode="decimal" maxlength="9"
+                value={String(fixedForm?.get('price_' + state) ?? (saved ? (saved.cents / 100).toFixed(2).replace('.', ',') : ''))} /></td>
+              <td><input name={'days_' + state} aria-label={'Prazo em ' + state} type="number" min="1" max="90"
+                value={String(fixedForm?.get('days_' + state) ?? saved?.days ?? '')} /></td>
+            </tr>;
+          })}
+        </tbody>
+      ))}
+    </table>
+    <div class="row"><button>Salvar tarifas</button><a href="?view=delivery">Cancelar</a></div>
+  </form>
+)}
+<style>
+  .delivery-option, .delivery-option label, .services label { display: flex; align-items: center; gap: 10px; }
+  .delivery-option { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .delivery-option small { display: block; font-weight: normal; }
+  input[type="radio"], input[type="checkbox"] { width: auto; flex-shrink: 0; }
+  .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { text-align: left; padding: 5px; }
+  thead th:first-child { width: 3rem; }
+  th[scope="rowgroup"] { padding-top: 14px; border-bottom: 1px solid var(--line); }
+  td input { width: 100%; min-width: 0; }
+</style>

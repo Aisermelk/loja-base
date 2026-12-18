@@ -1,0 +1,111 @@
+import { store } from '../../config/store.ts';
+import { decryptSetting, integrationSettings, type IntegrationEnv } from '../admin/integrations.ts';
+import { AccountError } from '../customer/fields.ts';
+import { shippingSettings, type ShippingDefaults } from './shipping-settings.ts';
+
+export type ShippingOption = { id: string; label: string; cents: number; days: number };
+export type ShippingConfig = ShippingDefaults & IntegrationEnv & {
+  SHIPPING_TOKEN?: string;
+  SHIPPING_SANDBOX?: string;
+  SHIPPING_CONTACT?: string;
+};
+type Item = { id: string; quantity: number; price_cents: number };
+const carrierSettings = ['shipping_services', 'shipping_contact', 'shipping_token'];
+
+class CarrierQuoteError extends AccountError {
+  readonly status: number;
+
+  constructor(status: number) {
+    super('Não foi possível calcular o frete. Tente novamente.');
+    this.status = status;
+  }
+}
+
+export async function quoteShipping(db: D1Database, config: ShippingConfig, destination: string, items: Item[], state?: string) {
+  const settings = await integrationSettings(db, ['shipping_mode', ...carrierSettings]);
+  const mode = settings.get('shipping_mode') ?? 'carrier';
+  if (mode === 'fixed') {
+    const rate = state && await db.prepare('SELECT cents,days FROM state_freight WHERE state=?')
+      .bind(state).first<{ cents:number; days:number }>();
+    return rate ? [{ ...rate, id:'fixo-' + state, label:'Frete fixo · ' + state }] : [];
+  }
+  return quoteCarrier(db, config, destination, items, settings);
+}
+
+export async function carrierConfiguration(db: D1Database, config: ShippingConfig, settings?: Map<string, string>) {
+  const fields = settings ?? await integrationSettings(db, carrierSettings);
+  const token = fields.has('shipping_token') ? await decryptSetting(config, 'shipping_token', fields.get('shipping_token')) : config.SHIPPING_TOKEN;
+  const contact = fields.get('shipping_contact') || config.SHIPPING_CONTACT;
+  const host = config.SHIPPING_SANDBOX === '1' ? 'sandbox.melhorenvio.com.br' : 'melhorenvio.com.br';
+  return { token, contact, host };
+}
+
+async function quoteCarrier(
+  db: D1Database, config: ShippingConfig, destination: string, items: Item[], settings: Map<string, string>,
+) {
+  return carrierQuote(db, config, destination, items, await carrierConfiguration(db, config, settings), settings.get('shipping_services'));
+}
+
+export async function testCarrierQuote(db: D1Database, config: ShippingConfig, cep: string) {
+  const destination = cep.replace(/^(\d{5})-(\d{3})$/, '$1$2');
+  if (!/^\d{8}$/.test(destination)) return 'Informe um CEP de destino válido.';
+  try {
+    const settings = await integrationSettings(db, carrierSettings);
+    const options = await quoteCarrier(db, config, destination, [{ id: 'teste', quantity: 1, price_cents: 6990 }], settings);
+    if (!options.length) return 'O Melhor Envio não retornou opções para este CEP. Confira os serviços selecionados e a embalagem.';
+    return 'Cotação disponível para este CEP: ' + options.map(option => option.label).join(', ') + '.';
+  } catch (error) {
+    if (!(error instanceof CarrierQuoteError)) {
+      return error instanceof AccountError ? error.message : 'Falha de comunicação com o Melhor Envio. Tente novamente.';
+    }
+    if (error.status === 401 || error.status === 403)
+      return 'O Melhor Envio recusou a autenticação (HTTP ' + error.status + '). Confira o token, o ambiente e a permissão de cotação.';
+    if (error.status === 400 || error.status === 422)
+      return 'O Melhor Envio rejeitou os dados da cotação (HTTP ' + error.status + '). Confira os CEPs, o peso e as dimensões.';
+    return 'O Melhor Envio não concluiu a cotação (HTTP ' + error.status + ').';
+  }
+}
+
+async function carrierQuote(db: D1Database, config: ShippingConfig, destination: string, items: Item[],
+  { token, contact, host }: Awaited<ReturnType<typeof carrierConfiguration>>, services?: string,
+) {
+  if (!token || !contact)
+    throw new AccountError('As entregas ainda não estão disponíveis.');
+  const settings = await shippingSettings(db, config);
+  const parcel = {
+    width: settings.width_cm, height: settings.height_cm,
+    length: settings.length_cm, weight: settings.weight_grams / 1000,
+  };
+  const response = await fetch(`https://${host}/api/v2/me/shipment/calculate`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'User-Agent': store.name + ' (' + contact + ')',
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: { postal_code: settings.postal_code },
+      to: { postal_code: destination },
+      products: items.map(i => ({ id: i.id, ...parcel, quantity: i.quantity, insurance_value: i.price_cents / 100 })),
+    }),
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!response.ok) throw new CarrierQuoteError(response.status);
+  const rates = await response.json<{
+    id: number; name: string; price: string; delivery_time: number; company?: { name: string }; error?: string;
+  }[]>();
+  const options: ShippingOption[] = [];
+  for (const rate of rates) {
+    if (rate.error || !Number.isSafeInteger(rate.id) || !/^\d{1,7}(\.\d{1,2})?$/.test(rate.price) ||
+        !Number.isSafeInteger(rate.delivery_time) || rate.delivery_time < 1 || !rate.company?.name || !rate.name)
+      continue;
+    if (services && (rate.company.name.trim().toLowerCase() !== 'correios' ||
+      !services.split(',').includes(rate.name.trim().toUpperCase()))) continue;
+    options.push({
+      id: String(rate.id), label: rate.company.name + ' · ' + rate.name,
+      cents: Math.round(Number(rate.price) * 100), days: rate.delivery_time,
+    });
+  }
+  return options.sort((a, b) => a.cents - b.cents);
+}

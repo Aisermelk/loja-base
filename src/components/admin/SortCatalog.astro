@@ -1,0 +1,147 @@
+---
+interface Props {
+  items: { id: string; name: string }[];
+  view: string;
+  parentId?: string | null;
+}
+const { items, view, parentId } = Astro.props;
+const ready = items.length > 1 && items.length <= 9999;
+const initial = JSON.stringify(items.map(item => item.id));
+const titles: Record<string, string> = {
+  products: 'Ordenar produtos', taxonomy: 'Ordenar categorias', highlights: 'Ordenar destaques',
+};
+const title = parentId ? 'Ordenar subcategorias' : titles[view];
+---
+
+<form class="panel stack" method="post" id="catalog-order">
+  <div class="row headline">
+    <h2>{title}</h2>
+    <a href={'/admin/?view=' + view + (parentId ? '&pai=' + encodeURIComponent(parentId) : '')}>Voltar</a>
+  </div>
+  {ready ? (
+    <>
+      <p>Arraste pela alça ou use os botões Subir e Descer. Salve para aplicar a ordem na loja.</p>
+      <input type="hidden" name="action" value="sort" />
+      <input type="hidden" name="previous_order" value={initial} />
+      <input type="hidden" name="item_order" value={initial} />
+      <ol class="order-list">
+        {items.map((item, index) => (
+          <li data-id={item.id}>
+            <span class="grip" aria-hidden="true">⠿</span>
+            <strong>{item.name}</strong>
+            <div class="order-controls">
+              <button class="secondary" type="button" data-move="up" aria-label={'Subir ' + item.name}
+                aria-disabled={index === 0 ? 'true' : 'false'}>↑<span class="move-label"> Subir</span></button>
+              <button class="secondary" type="button" data-move="down" aria-label={'Descer ' + item.name}
+                aria-disabled={index === items.length - 1 ? 'true' : 'false'}>↓<span class="move-label"> Descer</span></button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <output class="muted" aria-live="polite"></output>
+      <div><button type="submit" disabled>Salvar ordem</button></div>
+    </>
+  ) : <p>{items.length < 2 ? 'Cadastre pelo menos dois itens para ordenar.' : 'A ordenação manual aceita até 9.999 itens.'}</p>}
+</form>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#catalog-order');
+  const list = form?.querySelector<HTMLOListElement>('.order-list');
+  if (form && list) {
+    const output = form.querySelector<HTMLOutputElement>('output')!;
+    const field = form.querySelector<HTMLInputElement>('[name=item_order]')!;
+    const save = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+    const initial = field.value;
+    let drag: { row: HTMLLIElement; pointer: number; x: number; y: number } | undefined;
+    let animation = 0;
+
+    function update(row: HTMLLIElement) {
+      const rows = Array.from(list!.querySelectorAll('li'));
+      field.value = JSON.stringify(rows.map(item => item.dataset.id));
+      save.disabled = field.value === initial;
+      rows.forEach((item, index) => {
+        item.querySelector('[data-move=up]')!.setAttribute('aria-disabled', String(index === 0));
+        item.querySelector('[data-move=down]')!.setAttribute('aria-disabled', String(index === rows.length - 1));
+      });
+      output.value = `${row.querySelector('strong')!.textContent}, posição ${rows.indexOf(row) + 1} de ${rows.length}.`;
+    }
+
+    list.addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('[data-move]');
+      if (!button || button.getAttribute('aria-disabled') === 'true') return;
+      const row = button.closest('li')!;
+      const reference = button.dataset.move === 'up' ? row.previousElementSibling : row.nextElementSibling!.nextElementSibling;
+      list.insertBefore(row, reference);
+      button.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'nearest' });
+      update(row);
+    });
+
+    function followPointer() {
+      if (!drag) return;
+      const target = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLLIElement>('li[data-id]');
+      if (target && target !== drag.row && target.parentElement === list) {
+        const box = target.getBoundingClientRect();
+        const reference = drag.y < box.top + box.height / 2 ? target : target.nextElementSibling;
+        list!.insertBefore(drag.row, reference);
+      }
+      const edge = 56;
+      if (drag.y < edge) window.scrollBy(0, -12);
+      else if (drag.y > innerHeight - edge) window.scrollBy(0, 12);
+      animation = requestAnimationFrame(followPointer);
+    }
+
+    list.addEventListener('pointerdown', (event) => {
+      const grip = (event.target as Element).closest('.grip');
+      if (!grip || drag || event.button !== 0) return;
+      event.preventDefault();
+      const row = grip.closest('li')!;
+      drag = { row, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+      row.classList.add('moving');
+      list.setPointerCapture(event.pointerId);
+      animation = requestAnimationFrame(followPointer);
+    });
+    list.addEventListener('pointermove', (event) => {
+      if (drag?.pointer !== event.pointerId) return;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    });
+    list.addEventListener('lostpointercapture', (event) => {
+      if (drag?.pointer !== event.pointerId) return;
+      cancelAnimationFrame(animation);
+      drag.row.classList.remove('moving');
+      update(drag.row);
+      drag = undefined;
+    });
+  }
+</script>
+
+<style>
+  .order-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  li.moving { background: var(--sand); }
+  li strong { overflow-wrap: anywhere; }
+  .grip {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 48px;
+    font-size: 22px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .moving .grip { cursor: grabbing; }
+  .order-controls { display: flex; gap: 4px; }
+  .order-controls button { min-width: 44px; padding-inline: 8px; }
+  .order-controls button[aria-disabled=true] { opacity: .45; cursor: default; }
+  @media (max-width: 560px) { .move-label { display: none; } }
+</style>
