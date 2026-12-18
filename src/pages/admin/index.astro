@@ -15,10 +15,9 @@ import Taxonomy from '../../components/admin/Taxonomy.astro';
 import Optimization from '../../components/admin/Optimization.astro';
 import { saveOptimization } from '../../modules/shop/optimization';
 import Finance from '../../components/admin/Finance.astro';
-import CheckoutSettings from '../../components/admin/CheckoutSettings.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
-import { saveCheckout, saveDelivery } from '../../modules/admin/integrations';
+import { saveCarrierAccount, saveCheckout, saveDelivery } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder } from '../../modules/catalog/order';
 import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
@@ -32,7 +31,7 @@ import { catalog, inventory, history, changeStock, removeProduct } from '../../m
 import { acceptsRequest, allowed, identify, session, supportVerifier } from '../../modules/admin/auth';
 import Access from '../../components/admin/Access.astro';
 import { accesses, createInvite, linkOwner, maxAccesses, renewAccess, requestAccessReset, revokeAccess, usePasswordLink, type Link } from '../../modules/admin/access';
-import MailSettings from '../../components/admin/MailSettings.astro';
+import Integrations from '../../components/admin/Integrations.astro';
 import { mailer, removeMailKey, saveMail, type MailEnv } from '../../modules/mail';
 import { adminResetLink } from '../../modules/customer/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
@@ -61,7 +60,6 @@ const sections = {
   products: 'Produtos',
   taxonomy: 'Categorias',
   highlights: 'Destaques',
-  checkout: 'Checkout',
   delivery: 'Entregas',
   customers: 'Cliente',
   stock: 'Estoque',
@@ -70,16 +68,19 @@ const sections = {
   media: 'Mídia',
   settings: 'Configurações',
   optimization: 'Otimização',
-  mail: 'E-mail',
+  integrations: 'Integrações',
   access: 'Acessos',
 } as const;
 type Section = keyof typeof sections;
-const settingsSections = ['settings', 'optimization', 'mail', 'access'] as const;
-const financeSections = ['finance', 'checkout'] as const;
+const settingsSections = ['settings', 'optimization', 'integrations', 'access'] as const;
+const financeSections = ['finance'] as const;
 const logisticsSections = ['stock', 'delivery'] as const;
 const storefrontSections = ['products', 'taxonomy', 'highlights'] as const;
 const keys = ['products', 'orders', 'stock', 'customers', 'finance', 'media'] as const;
-const view = url.searchParams.get('view') ?? 'home';
+const requested = url.searchParams.get('view') ?? 'home';
+// Old addresses of the keys screens (Financeiro › Checkout, E-mail) now open Integrações.
+if (requested === 'checkout' || requested === 'mail') return Astro.redirect('/admin/?view=integrations', 301);
+const view = requested;
 const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
 const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
 const orderParent = orderGroup === 'categories' ? url.searchParams.get('pai') || null : null;
@@ -183,7 +184,6 @@ if (request.method === 'POST') {
         }
         else if (view === 'highlights') await saveHighlight(env, form);
         else if (view === 'optimization') await saveOptimization(env.DB, form);
-        else if (view === 'checkout') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
         else if (view === 'customers') {
           if (form.get('action') === 'reset_link') {
             const made = await adminResetLink(env.DB, value(form, 'contact_id'), linkOrigin);
@@ -193,13 +193,18 @@ if (request.method === 'POST') {
           }
           await saveContact(env.DB, form);
         }
-        else if (view === 'mail') {
-          if (form.get('action') === 'mail_remove') {
+        else if (view === 'integrations') {
+          const action = String(form.get('action') ?? '');
+          if (action === 'mail_remove') {
             await removeMailKey(env.DB);
-            return Astro.redirect('/admin/?view=mail&saved=removed', 303);
+            return Astro.redirect('/admin/?view=integrations&saved=removed', 303);
           }
-          const result = await saveMail(env, form);
-          return Astro.redirect('/admin/?view=mail&saved=' + result, 303);
+          if (action === 'infinitepay') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
+          else if (action === 'carrier_account') await saveCarrierAccount(env, form);
+          else if (action === 'mail_save' || action === 'mail_test') {
+            const result = await saveMail(env, form);
+            return Astro.redirect('/admin/?view=integrations&saved=' + result, 303);
+          } else return new Response(null, { status: 400 });
         }
         else if (view === 'delivery') {
           if (form.get('action') === 'test_carrier') {
@@ -315,7 +320,6 @@ const selectedForDeletion = view === 'media' ? media.find(item => item.id === ur
 const notices: Record<string, string> = {
   products: url.searchParams.get('saved') === 'deleted' ? 'Produto excluído do catálogo.' : url.searchParams.get('saved') === 'order' ? 'Ordem dos produtos salva.' : 'Produto salvo.',
   taxonomy: url.searchParams.get('saved') === 'order' ? 'Ordem das categorias salva.' : 'Categoria ou tag salva.',
-  checkout: 'Checkout atualizado.',
   delivery: 'Entregas atualizadas.',
   highlights: url.searchParams.get('saved') === 'order' ? 'Ordem dos destaques salva.' : 'Destaques atualizados.',
   customers: 'Contato salvo.',
@@ -325,8 +329,8 @@ const notices: Record<string, string> = {
   settings: 'Configurações atualizadas.',
   optimization: 'Otimização atualizada.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
-  mail: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
-    : url.searchParams.get('saved') === 'removed' ? 'Chave do Resend removida. O "Esqueci minha senha" fica oculto até cadastrar outra.' : 'E-mail atualizado.',
+  integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
+    : url.searchParams.get('saved') === 'removed' ? 'Chave do Resend removida. O "Esqueci minha senha" fica oculto até cadastrar outra.' : 'Integração salva.',
 };
 const accessList = view === 'access' ? await accesses(env.DB) : [];
 ---
@@ -478,7 +482,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               ))}
             </nav>
           )}
-          {(inLogistics || inFinance || (storefrontSection && view !== 'edit')) && (
+          {(inLogistics || (storefrontSection && view !== 'edit')) && (
             <nav class="section-nav" aria-label={inLogistics ? 'Logística' : inFinance ? 'Financeiro' : 'Vitrine'}>
               {(inLogistics ? logisticsSections : inFinance ? financeSections : storefrontSections).map(section => (
                 <a href={'/admin/?view=' + section} aria-current={view === section ? 'page' : undefined}>
@@ -528,10 +532,9 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
           {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
           {view === 'finance' && <Finance />}
-          {view === 'checkout' && <CheckoutSettings />}
           {view === 'optimization' && <Optimization form={form} />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
-          {view === 'mail' && <MailSettings {form} storeName={config.name} />}
+          {view === 'integrations' && <Integrations {form} storeName={config.name} />}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
           {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} />}
           {view === 'edit' && (

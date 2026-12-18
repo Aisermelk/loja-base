@@ -107,5 +107,5 @@ ${create ? '3' : '4'}. Conecte o domínio ${domain} ao Worker no painel do Cloud
 ${create ? '4' : '5'}. Ajuste o visual em src/styles/theme.css e entre no painel em https://${domain}/admin/.
    A Visão geral mostra o checklist do que falta para abrir a loja.
    O acesso da cliente é um convite por link, gerado em Configurações › Acessos.
-   O e-mail (Resend) a cliente conecta em Configurações › E-mail.
+   O e-mail (Resend) a cliente conecta em Configurações › Integrações.
 `);

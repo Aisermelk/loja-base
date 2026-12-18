@@ -6,10 +6,10 @@ const { form, storeName } = Astro.props;
 const saved = await mailSettings(env.DB);
 const field = (name: string, fallback: string) => (form ? String(form.get(name) ?? '') : fallback);
 ---
-<form method="post" class="panel stack settings">
-  <h2>E-mail da loja (Resend)</h2>
+<details class="panel integration" open={!!form?.get('action')?.toString().startsWith('mail') || !saved.keySaved}>
+<summary><strong>Resend</strong> <small>E-mail: "Esqueci minha senha"</small> <span class:list={['status', { on: saved.keySaved }]}>{saved.keySaved ? 'Conectado' : 'Não conectado'}</span></summary>
+<form method="post" class="stack settings">
   <p class="muted">Usado para o "Esqueci minha senha" do painel e da conta dos compradores. O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado aqui no painel.</p>
-  <p class={saved.keySaved ? 'success' : 'muted'}>{saved.keySaved ? 'Resend conectado.' : 'Resend ainda não conectado.'}</p>
   <label>Nome do remetente
     <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
   </label>
@@ -30,14 +30,14 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
   </div>
 </form>
 {saved.keySaved && (
-  <form method="post" class="panel stack" data-confirm="Remover a chave do Resend? O Esqueci minha senha deixa de aparecer.">
+  <form method="post" class="stack" data-confirm="Remover a chave do Resend? O Esqueci minha senha deixa de aparecer.">
     <input type="hidden" name="action" value="mail_remove" />
     <p class="muted">Para desconectar o Resend desta loja, remova a chave.</p>
     <button class="secondary">Remover chave</button>
   </form>
 )}
-<details class="panel">
-  <summary><strong>Como configurar o Resend (passo a passo)</strong></summary>
+<details>
+  <summary>Como configurar o Resend (passo a passo)</summary>
   <ol>
     <li>Crie uma conta gratuita em resend.com.</li>
     <li>Em <em>Domains</em>, adicione o domínio da loja e copie os registros DNS para o Cloudflare (DNS do domínio). Aguarde o status <em>Verified</em>.</li>
@@ -45,6 +45,7 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
     <li>Cole a chave aqui, informe o remetente (por exemplo nao-responda@seudominio.com.br) e clique em <em>Salvar e enviar teste</em>.</li>
   </ol>
   <p class="muted">O plano gratuito do Resend envia até 100 e-mails por dia e 3.000 por mês.</p>
+</details>
 </details>
 <script>
   document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(form =>

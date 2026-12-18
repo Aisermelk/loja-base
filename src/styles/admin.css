@@ -580,3 +580,10 @@ figure img {
 .upload-progress { display: grid; gap: .35rem; }
 .upload-progress progress { width: 100%; height: .6rem; accent-color: var(--ink); }
 .duplicate { align-self: flex-start; }
+
+/* Configurações › Integrações */
+.integration summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; cursor: pointer; }
+.integration summary small { opacity: .7; }
+.integration .status { margin-left: auto; font-size: 13px; font-weight: 600; color: #b42318; }
+.integration .status.on { color: #1a7f37; }
+.integration > form, .integration > p, .integration > details { margin-top: 1rem; }

@@ -1,0 +1,60 @@
+---
+// Configurações › Integrações: every account key of the store in one place.
+// Operating rules stay where they are used (Logística › Entregas, Financeiro).
+import { env } from 'cloudflare:workers';
+import { integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
+import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
+import MailSettings from './MailSettings.astro';
+interface Props { form?: FormData; storeName: string }
+const { form, storeName } = Astro.props;
+const config = env as Env & IntegrationEnv & PaymentConfig;
+const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'shipping_contact', 'shipping_token']);
+const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
+const payForm = sent('infinitepay');
+const carrierForm = sent('carrier_account');
+const handle = String(payForm?.get('handle') ?? settings.get('infinitepay_handle') ?? config.INFINITEPAY_HANDLE ?? '');
+const payKey = settings.has('infinitepay_key') || !!config.INFINITEPAY_API_KEY;
+const carrierToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
+const contact = String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '');
+const mercadoPago = !!config.PAYMENT_TOKEN;
+---
+<p class="muted">Aqui ficam as chaves das contas da loja. As chaves são guardadas criptografadas e nunca aparecem de novo; deixe o campo vazio para manter a atual. As regras de frete e de entrega continuam em Logística › Entregas.</p>
+
+<details class="panel integration" open={!!payForm || !payKey}>
+  <summary><strong>InfinitePay</strong> <small>Pagamentos</small><span class:list={['status', { on: payKey }]}>{payKey ? 'Conectado' : 'Não conectado'}</span></summary>
+  <form method="post" class="stack settings">
+    <input type="hidden" name="action" value="infinitepay" />
+    <label>InfiniteTag da loja
+      <input name="handle" required maxlength="128" value={handle} />
+    </label>
+    <label>Chave da API
+      <input type="password" name="api_key" autocomplete="new-password" maxlength="512" />
+      <small class="muted">{payKey ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Cadastre a chave do Checkout Integrado da InfinitePay.'}</small>
+    </label>
+    <button>Salvar InfinitePay</button>
+  </form>
+</details>
+
+<details class="panel integration">
+  <summary><strong>Mercado Pago</strong> <small>Pagamentos</small> <span class:list={['status', { on: mercadoPago }]}>{mercadoPago ? 'Conectado' : 'Não conectado'}</span></summary>
+  <p class="muted">Configurado pelo suporte, como segredo do servidor. Fale com o suporte para conectar ou trocar a conta.</p>
+</details>
+
+<details class="panel integration" open={!!carrierForm || !carrierToken}>
+  <summary><strong>Melhor Envio</strong> <small>Frete dos Correios</small> <span class:list={['status', { on: carrierToken }]}>{carrierToken ? 'Conectado' : 'Não conectado'}</span></summary>
+  <form method="post" class="stack settings">
+    <input type="hidden" name="action" value="carrier_account" />
+    <label>E-mail de contato da integração
+      <input name="contact" type="email" maxlength="254" required value={contact} />
+    </label>
+    <label>Token do Melhor Envio
+      <input name="shipping_token" type="password" maxlength="4096" autocomplete="new-password" />
+      <small class="muted">{carrierToken ? 'Token cadastrado. Deixe vazio para manter o atual.' : 'Cadastre o token para cotar fretes dos Correios.'}</small>
+    </label>
+    <button>Salvar Melhor Envio</button>
+    <p class="muted">Serviços, CEP de origem, embalagem e teste de cotação ficam em <a class="link" href="/admin/?view=delivery&editar=carrier">Logística › Entregas</a>.</p>
+  </form>
+</details>
+
+<MailSettings {form} {storeName} />
+

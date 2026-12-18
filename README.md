@@ -108,14 +108,14 @@ O cliente pode editar nome e telefone, incluir vários endereços e escolher o p
 
 Não existe código de recuperação. A nova senha é sempre criada por um **link de uso único**:
 
-- **Por e-mail (Resend)**: em **Esqueci minha senha**, o comprador informa o e-mail e recebe um link válido por 15 minutos. Só aparece quando a loja conectou o Resend em **Configurações › E-mail** (veja abaixo).
+- **Por e-mail (Resend)**: em **Esqueci minha senha**, o comprador informa o e-mail e recebe um link válido por 15 minutos. Só aparece quando a loja conectou o Resend em **Configurações › Integrações** (veja abaixo).
 - **Pela loja**: em **Cliente**, abra o contato e clique em **Gerar link de nova senha**. O link vale 24 horas; copie a mensagem e envie pelo WhatsApp. Sem Resend, a tela de recuperação orienta o comprador a falar com a loja.
 
 Toda troca de senha encerra as sessões abertas e invalida links pendentes. O banco guarda apenas hashes da senha e dos links. A senha usa PBKDF2-SHA256 com 20 mil repetições (cerca de 3 ms), dimensionado para o limite de 10 ms de CPU do plano gratuito do Workers; o número de repetições fica gravado em cada hash.
 
 ### E-mail da loja (Resend)
 
-Cada loja usa a **própria conta gratuita do Resend** e o **próprio domínio** (3.000 e-mails por mês, até 100 por dia). A cliente configura sozinha, em **Configurações › E-mail**:
+Cada loja usa a **própria conta gratuita do Resend** e o **próprio domínio** (3.000 e-mails por mês, até 100 por dia). A cliente configura sozinha, em **Configurações › Integrações**:
 
 1. Criar a conta em resend.com e, em *Domains*, adicionar o domínio da loja. Copiar os registros DNS para o Cloudflare e aguardar *Verified*.
 2. Em *API Keys*, criar uma chave com permissão *Sending access*, restrita ao domínio.
@@ -142,13 +142,13 @@ O projeto não provisiona recursos remotos durante os testes. Os nomes do Worker
 2. Gere a **chave geral** (só sua, de suporte) em um terminal privado com `npm run admin:key -- seu-email`, omitindo a opção local.
 3. Cadastre apenas o verificador como segredo ADMIN_VERIFIER no Worker correto. Não registre valores no GitHub, em logs ou em variáveis públicas. A chave geral não é entregue à cliente.
 4. Verifique o acesso por HTTPS, a saída da conta, o bloqueio sem credencial e as imagens no bucket de destino. A troca do verificador invalida as sessões vinculadas à chave anterior.
-5. Entre com a chave geral e gere o convite da cliente em **Configurações › Acessos** (veja abaixo). Peça para ela conectar o Resend em **Configurações › E-mail**.
+5. Entre com a chave geral e gere o convite da cliente em **Configurações › Acessos** (veja abaixo). Peça para ela conectar o Resend em **Configurações › Integrações**.
 
 ### Acessos ao painel
 
 - **Chave geral** (`ADMIN_VERIFIER`): só sua. Entre com o e-mail e a chave no campo Senha. É a única que vê **Configurações › Acessos**. Sem ela configurada, `/admin` responde 404.
 - **Convite para a cliente**: em Acessos, informe nome, e-mail e, se quiser, a validade do acesso (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O painel mostra **uma vez** um link de convite que vale **24 horas e funciona uma única vez**. Copie a mensagem pronta e envie pelo WhatsApp. A cliente abre o link, cria a própria senha (12 a 128 caracteres) e já entra. Ninguém vê a senha.
-- Quem entra por convite usa o painel normalmente, inclusive Configurações › E-mail, mas não vê nem abre a tela Acessos.
+- Quem entra por convite usa o painel normalmente, inclusive Configurações › Integrações, mas não vê nem abre a tela Acessos.
 - **Esqueci minha senha** (no login): com o Resend conectado, a cliente recebe um link de 15 minutos por e-mail.
 - **Renovar** (restaurar o acesso): gera um novo link de 24 horas para o mesmo e-mail. A senha antiga deixa de valer e as sessões abertas caem na hora. Use quando a cliente perder a senha sem e-mail configurado ou quando o convite vencer. Dá para manter ou mudar a validade.
 - **Revogar** apaga o acesso e encerra as sessões na hora. Ao vencer a validade, o login e as sessões param de valer sozinhos.
@@ -162,6 +162,8 @@ O login administrativo aceita até oito tentativas por endereço IP em uma janel
 A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de pedidos. O comprador precisa entrar na conta para finalizar a compra. A cotação é válida por 10 minutos. A criação do pedido reserva os itens por 30 minutos e limpa a sacola correspondente. A migração `0007_infinitepay.sql` registra o provedor de cada pedido. O link da InfinitePay expira no fim da reserva e só permite um pagamento. O Worker verifica reservas vencidas a cada cinco minutos e aguarda cinco minutos adicionais após o vencimento do link antes de liberar estoque. Uma aprovação que chega após a liberação da reserva ou com valor divergente fica sinalizada para revisão no painel.
 
 Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.
+
+A cliente conecta as contas pelo painel, em **Configurações › Integrações**: InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e Resend (e-mail). As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Logística › Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
 
 | Configuração | Uso |
 | --- | --- |

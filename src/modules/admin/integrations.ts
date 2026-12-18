@@ -99,20 +99,10 @@ export async function saveDelivery(env: Env & IntegrationEnv, form: FormData) {
     return;
   }
   if (action === 'carrier') {
+    // The Melhor Envio account (token and contact) lives in Configurações › Integrações.
     const services = carrierServices.filter(service => form.getAll('service').includes(service));
-    const token = value(form, 'shipping_token');
-    const contact = value(form, 'contact');
     if (!services.length) throw new CatalogError('Selecione as modalidades dos Correios.');
-    if (!contact || contact.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))
-      throw new CatalogError('Informe um e-mail de contato válido.');
-    if (token && (token.length > 4096 || /\s/.test(token))) throw new CatalogError('Confira o token do Melhor Envio.');
-    const changes = [
-      save(db, 'shipping_services', services.join(',')),
-      save(db, 'shipping_contact', contact),
-      shippingSettingsUpdate(db, form),
-    ];
-    if (token) changes.push(save(db, 'shipping_token', await encryptSetting(env, 'shipping_token', token)));
-    await db.batch(changes);
+    await db.batch([save(db, 'shipping_services', services.join(',')), shippingSettingsUpdate(db, form)]);
     return;
   }
   if (action !== 'fixed') throw new CatalogError('Escolha a configuração de entrega que deseja salvar.');
@@ -129,4 +119,16 @@ export async function saveDelivery(env: Env & IntegrationEnv, form: FormData) {
     db.prepare(`INSERT INTO state_freight(state,cents,days)
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?)`).bind(JSON.stringify(rates)),
   ]);
+}
+
+/** Melhor Envio account: the token (encrypted) and the contact e-mail the API requires. */
+export async function saveCarrierAccount(env: Env & IntegrationEnv, form: FormData) {
+  const token = value(form, 'shipping_token');
+  const contact = value(form, 'contact');
+  if (!contact || contact.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))
+    throw new CatalogError('Informe um e-mail de contato válido para o Melhor Envio.');
+  if (token && (token.length > 4096 || /\s/.test(token))) throw new CatalogError('Confira o token do Melhor Envio.');
+  const changes = [save(env.DB, 'shipping_contact', contact)];
+  if (token) changes.push(save(env.DB, 'shipping_token', await encryptSetting(env, 'shipping_token', token)));
+  await env.DB.batch(changes);
 }

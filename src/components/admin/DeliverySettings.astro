@@ -46,19 +46,16 @@ const options = [
   <form method="post" class="panel stack settings">
     <input type="hidden" name="action" value="carrier" />
     <h2>Correios via Melhor Envio</h2>
-    <label>E-mail de contato da integração
-      <input name="contact" type="email" maxlength="254" required value={String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '')} />
-    </label>
-    <label>Token do Melhor Envio
-      <input name="shipping_token" type="password" maxlength="4096" autocomplete="new-password" />
-    </label>
-    <p class="muted">{hasToken ? 'Token cadastrado. Deixe em branco para manter o atual.' : 'Cadastre o token para cotar fretes dos Correios.'}</p>
+    <p class={hasToken ? 'muted' : 'error'}>
+      {hasToken ? 'Conta do Melhor Envio conectada.' : 'Conta do Melhor Envio não conectada.'}
+      {' '}<a class="link" href="/admin/?view=integrations">{hasToken ? 'Trocar token' : 'Conectar'} em Configurações › Integrações</a>
+    </p>
     <fieldset class="services">
       <legend>Serviços dos Correios</legend>
       {carrierServices.map(service => <label><input type="checkbox" name="service" value={service} checked={selected.includes(service)} /> {service}</label>)}
     </fieldset>
     <ShippingSettings form={carrierForm} />
-    <div class="row"><button>Salvar Melhor Envio</button><a href="?view=delivery">Cancelar</a></div>
+    <div class="row"><button>Salvar Correios</button><a href="?view=delivery">Cancelar</a></div>
   </form>
   <form method="post" class="panel stack settings">
     <input type="hidden" name="action" value="test_carrier" />
