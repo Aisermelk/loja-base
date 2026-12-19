@@ -115,6 +115,12 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 
 Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
 
+## Modelos de vitrine
+
+Modelos para mostrar a clientes ficam em `/modelos/...`, fora do menu, sem indexação (`noindex`) e sem usar o tema nem os dados da loja:
+
+- **`/modelos/joias`**: Tierra Atelier, joalheria fina em dourado. Faixa de avisos, topo com logo centralizada e categorias, banner em carrossel, categorias em círculos, Lançamentos, bloco do ateliê, Mais desejados, presentes por valor, vantagens, newsletter e rodapé. Os dados de exemplo estão em `src/templates/joias/data.ts` e as ilustrações (SVG, sem fotos) em `src/templates/joias/art.ts`. A estrutura segue o painel (Avisos, Destaques, Categorias, Produtos) para ser ligada a ele depois.
+
 ## Destaques e banner
 
 O banner da página inicial é feito em **Extras › Destaques** (Aparência guarda só a logo):
