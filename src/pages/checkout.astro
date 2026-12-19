@@ -6,13 +6,15 @@ import { checkoutConfiguration } from '../modules/admin/integrations';
 import { acceptsRequest } from '../modules/admin/auth';
 import { addresses, changeAddress, statusNames } from '../modules/customer/account';
 import { throttle } from '../modules/customer/auth';
-import { createGuest, guestCustomer } from '../modules/checkout/guest';
-import { AccountError, addressFields, emailField } from '../modules/customer/fields';
+import { createGuest, guestCustomer, updateGuest } from '../modules/checkout/guest';
+import { AccountError, addressFields, guestContact } from '../modules/customer/fields';
 import { now } from '../modules/customer/credentials';
 import { encodeBag, key, parseBag, readCart, saveCart, writeBag } from '../modules/shop/cart';
 import { money } from '../modules/shop/catalog';
+import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 import { buyerWhatsAppEnabled, whatsappContact, type WhatsAppConfig } from '../modules/checkout/notifications';
-import { createOrder, getOrder, getQuote, makeQuote } from '../modules/checkout/orders';
+import { createOrder, getOrder, getQuote, makeQuote, optionDays, pickupAddress, renewOrderLink } from '../modules/checkout/orders';
+import { deliverySettings, districts } from '../modules/checkout/delivery';
 import { paymentEnabled, paymentLink, type PaymentConfig } from '../modules/checkout/mercado-pago';
 import { infinitePayEnabled, infinitePayLink, type InfinitePayConfig } from '../modules/checkout/infinitepay';
 import '../styles/account.css';
@@ -22,6 +24,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Referrer-Policy', 'same-origin');
 if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
 const db = env.DB;
+// Vitrine: o pedido é criado sem pagamento online e segue para a página do pedido (Pix e WhatsApp).
+const vitrine = locals.mode === 'vitrine';
 const id = url.searchParams.get('pedido') ?? '';
 let user = locals.customer;
 let guest = !user;
@@ -32,17 +36,47 @@ if (!user || (id && !await getOrder(db, user.id, id))) {
     guest = true;
   }
 }
+if (vitrine && id && user) {
+  const token = await renewOrderLink(db, user.id, id);
+  if (!token) return new Response(null, { status: 404 });
+  return Astro.redirect('/pedido/?t=' + token, 303);
+}
 const visitorBag = parseBag(cookies.get(key)?.value);
 const visitorCart = encodeBag(visitorBag);
 const runtime = env as Env & PaymentConfig & InfinitePayConfig & Parameters<typeof makeQuote>[1];
 const config = { ...runtime, ...await checkoutConfiguration(db, runtime, url.origin) };
-const enabled = infinitePayEnabled(config, url.origin);
-const whatsappEnabled = buyerWhatsAppEnabled(runtime as Env & WhatsAppConfig);
+const payEnabled = infinitePayEnabled(config, url.origin);
+const enabled = vitrine || payEnabled;
+const whatsappEnabled = !vitrine && buyerWhatsAppEnabled(runtime as Env & WhatsAppConfig);
 const legacyEnabled = paymentEnabled(config, url.origin);
+const delivery = await deliverySettings(db);
+const localDistricts = delivery.mode === 'local' ? await districts(db) : [];
+const couponCode = readCouponCode(cookies);
 const quoteID = url.searchParams.get('cotacao') ?? '';
 let error = '';
 let addressForm: FormData | undefined;
+let pickupForm: FormData | undefined;
 let orderForm: FormData | undefined;
+// Na sacola de quem compra sem conta, o carrinho vive no cookie; a cotação precisa da mesma sacola.
+async function syncGuestCart() {
+  if (guest && user && user.cart !== visitorCart) {
+    if (!await saveCart(db, cookies, url, visitorBag, user))
+      throw new AccountError('A sacola mudou. Calcule o frete novamente.');
+    user = { ...user, cart: visitorCart };
+  }
+}
+async function contact(form: FormData, nameKey: string) {
+  const person = guestContact(form, vitrine, nameKey);
+  if (!user) {
+    if (!enabled || !visitorBag.size) throw new AccountError('Adicione um produto à sacola para continuar.');
+    if (!await throttle(db, request, 'guest-checkout', person.email || person.phone))
+      throw new AccountError('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+    user = await createGuest(db, cookies, url, person.name, person.email, person.phone);
+  } else if (guest) {
+    await updateGuest(db, user.id, person.name, person.email, person.phone);
+    user = { ...user, name: person.name, email: person.email, phone: person.phone };
+  }
+}
 if (request.method === 'POST') {
   try {
     if (Number(request.headers.get('Content-Length')) > 8192)
@@ -51,37 +85,43 @@ if (request.method === 'POST') {
     const action = form.get('action');
     if (action === 'save') {
       addressForm = form;
-      if (!user) {
-        if (!enabled || !visitorBag.size) throw new AccountError('Adicione um produto à sacola para continuar.');
-        const address = addressFields(form);
-        const email = emailField(form);
-        if (!await throttle(db, request, 'guest-checkout', email))
-          throw new AccountError('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
-        user = await createGuest(db, cookies, url, address.recipient, email);
-      }
+      addressFields(form, delivery.mode === 'local');
+      if (!user || guest) await contact(form, 'recipient');
       const fields = new FormData();
-      for (const [key, value] of form) if (key !== 'id') fields.set(key, value);
-      await changeAddress(db, user.id, fields, 'save');
+      for (const [key, value] of form) if (!['id', 'email', 'phone'].includes(key)) fields.set(key, value);
+      const saved = await changeAddress(db, user!.id, fields, 'save', delivery.mode === 'local');
+      // Endereço salvo: a entrega já é calculada para ele.
+      if (saved && enabled) {
+        // O endereço já ficou salvo: se a entrega falhar, ele aparece na lista e o formulário fecha.
+        addressForm = undefined;
+        await syncGuestCart();
+        const quote = await makeQuote(db, config, user!, saved, couponCode);
+        return Astro.redirect('/checkout/?cotacao=' + quote, 303);
+      }
       return Astro.redirect('/checkout/', 303);
     }
+    if (action === 'pickup') {
+      pickupForm = form;
+      if (!delivery.pickup.enabled) throw new AccountError('A retirada no local não está disponível.');
+      if (!user || guest) await contact(form, 'name');
+      await syncGuestCart();
+      const quote = await makeQuote(db, config, user!, pickupAddress, couponCode);
+      return Astro.redirect('/checkout/?cotacao=' + quote, 303);
+    }
     if (!user) return new Response(null, { status: 404 });
-    if (action === 'pay') {
+    if (action === 'pay' && !vitrine) {
       const order = await getOrder(db, user.id, id);
       if (!order) return new Response(null, { status: 404 });
       if (order.payment_provider === 'mercado_pago' && legacyEnabled && order.payment_url)
         return Astro.redirect(await paymentLink(db, config, order), 303);
-      if (!enabled || order.payment_provider !== 'infinitepay')
+      if (!payEnabled || order.payment_provider !== 'infinitepay')
         throw new AccountError('O pagamento não está disponível. Confira o status do pedido.');
       return Astro.redirect(await infinitePayLink(db, config, order), 303);
     }
     if (!enabled) throw new AccountError('O checkout ainda não está disponível.');
     if (action === 'quote') {
-      if (guest && user.cart !== visitorCart) {
-        if (!await saveCart(db, cookies, url, visitorBag, user))
-          throw new AccountError('A sacola mudou. Calcule o frete novamente.');
-        user = { ...user, cart: visitorCart };
-      }
-      const quote = await makeQuote(db, config, user, String(form.get('address') ?? ''));
+      await syncGuestCart();
+      const quote = await makeQuote(db, config, user, String(form.get('address') ?? ''), couponCode);
       return Astro.redirect('/checkout/?cotacao=' + quote, 303);
     }
     if (action === 'order') {
@@ -89,9 +129,11 @@ if (request.method === 'POST') {
       const existing = guest && await getOrder(db, user.id, quoteID);
       if (guest && !existing && user.cart !== visitorCart)
         throw new AccountError('A sacola mudou. Calcule o frete novamente.');
-      const order = existing ? existing.id : await createOrder(db, user, quoteID, String(form.get('shipping') ?? ''), whatsappContact(form, whatsappEnabled));
+      const order = await createOrder(db, user, quoteID, String(form.get('shipping') ?? ''),
+        whatsappContact(form, whatsappEnabled), vitrine ? 'vitrine' : 'loja');
       if (guest && !existing) writeBag(cookies, new Map(), url);
-      return Astro.redirect('/checkout/?pedido=' + order, 303);
+      if (vitrine && order.token) return Astro.redirect('/pedido/?t=' + order.token, 303);
+      return Astro.redirect('/checkout/?pedido=' + order.id, 303);
     }
     return new Response(null, { status: 400 });
   } catch (e) {
@@ -108,14 +150,19 @@ const [cart, list, quote, order] = await Promise.all([
 ]);
 if (id && !order) return new Response(null, { status: 404 });
 const subtotal = quote?.items.reduce((sum, item) => sum + item.quantity * item.price_cents, 0) ?? cart.subtotal;
+const preview = quote ? null : await cartCoupon(db, couponCode, cart.subtotal);
+const coupon = quote ? quote.coupon : preview?.coupon ?? null;
+const discount = Math.min(coupon?.discount_cents ?? 0, subtotal);
 const lines = order ? JSON.parse(order.checkout) as { name:string; quantity:number; price_cents:number; note?: string }[] :
   quote?.items ?? cart.items;
-const delivery = order ? JSON.parse(order.delivery_address) as string[] : [];
+const delivery_address = order ? JSON.parse(order.delivery_address) as string[] : [];
 const defaultAddress = list[0]?.id;
+const shipsToAddress = delivery.mode !== 'none';
+const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
 ---
 
 <Shop title={order ? 'Detalhe do pedido' : 'Finalizar compra'} cart={cart}>
-  <main class="checkout">
+  <div class="checkout">
     <a class="under" href={order && !guest ? '/conta/?aba=pedidos' : '/carrinho/'}>{order && !guest ? 'Meus pedidos' : 'Voltar à sacola'}</a>
     <h1>{order ? 'Pedido ' + order.number : 'Finalizar compra'}</h1>
     {error && <p role="alert">{error}</p>}
@@ -124,12 +171,13 @@ const defaultAddress = list[0]?.id;
         {guest && <p>Para acompanhar este pedido, abra esta página no mesmo navegador em que fez a compra.</p>}
         <h2>{statusNames[order.status as keyof typeof statusNames]}</h2>
         {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}{line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
-        <p>{order.shipping_label} · {order.delivery_days} dias úteis · {money(order.shipping_cents)}</p>
-        <p>{delivery.filter(Boolean).join(' · ')}</p>
+        {order.discount_cents > 0 && <p>Cupom {order.coupon_code} <strong>−{money(order.discount_cents)}</strong></p>}
+        <p>{order.shipping_label}{order.delivery_days ? ' · ' + order.delivery_days + ' dias úteis' : ''} · {order.shipping_cents ? money(order.shipping_cents) : 'grátis'}</p>
+        <p>{delivery_address.filter(Boolean).join(' · ')}</p>
         {order.tracking && <p>Rastreio: <strong>{order.tracking}</strong></p>}
         <p>Total <strong>{money(order.total_cents)}</strong></p>
         {order.status === 'pending' && (order.expires > now() && !order.needs_review &&
-          (order.payment_provider === 'infinitepay' ? enabled : legacyEnabled && order.payment_url) ? (
+          (order.payment_provider === 'infinitepay' ? payEnabled : legacyEnabled && order.payment_url) ? (
           <form method="post">
             <button class="cta" name="action" value="pay">Pagar com Pix ou cartão</button>
             {order.payment_provider === 'infinitepay' && <p>Pagamento no checkout da InfinitePay.</p>}
@@ -144,31 +192,52 @@ const defaultAddress = list[0]?.id;
       <div class="checkout-grid">
         <section>
           <h2>Entrega</h2>
-          {guest && !user && <p>Você pode comprar sem conta. <a class="under" href="/conta/?aba=entrar&origem=checkout">Já tem conta? Entrar</a></p>}
+          {guest && !user && !vitrine && <p>Você pode comprar sem conta. <a class="under" href="/conta/?aba=entrar&origem=checkout">Já tem conta? Entrar</a></p>}
           {quote ? (
             <>
-              <p>{quote.address[0]} · {quote.address[2]}, {quote.address[3]} · {quote.address[6]}–{quote.address[7]}</p>
-              <a class="under" href="/checkout/">Mudar endereço ou recalcular frete</a>
+              {quote.pickup
+                ? <p>Retirada no local · {quote.address.slice(2).filter(Boolean).join(' · ')}</p>
+                : <p>{quote.address[0]} · {quote.address[2]}, {quote.address[3]} · {quote.address[5]} · {quote.address[6]}–{quote.address[7]}</p>}
+              <a class="under" href="/checkout/">Mudar a entrega</a>
             </>
           ) : (
             <>
-              {quoteID && <p>O frete precisa ser calculado novamente.</p>}
-              {list.length > 0 && (
-                <form method="post" action="/checkout/" class="account-form">
-                  <label>Endereço de entrega
-                    <select name="address" required>
-                      {list.map(address => <option value={address.id} selected={address.id === defaultAddress}>
-                        {address.recipient} · {address.street}, {address.number} · {address.city}
-                      </option>)}
-                    </select>
-                  </label>
-                  <button class="cta" name="action" value="quote">Calcular frete</button>
-                </form>
+              {quoteID && <p>A entrega precisa ser calculada novamente.</p>}
+              {delivery.pickup.enabled && (
+                <details class="pickup" open={!shipsToAddress || !!pickupForm}>
+                  <summary>Retirar no local <small>grátis</small></summary>
+                  <p>{delivery.pickup.address}{delivery.pickup.hours && <><br />{delivery.pickup.hours}</>}{delivery.pickup.notes && <><br /><small>{delivery.pickup.notes}</small></>}</p>
+                  <form method="post" class="account-form">
+                    <input type="hidden" name="action" value="pickup" />
+                    {contactKind && <>
+                      <label>Seu nome <input name="name" maxlength="100" autocomplete="name" required value={String(pickupForm?.get('name') ?? user?.name ?? '')} /></label>
+                      {vitrine && <label>WhatsApp com DDD <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(pickupForm?.get('phone') ?? '')} /></label>}
+                      <label>E-mail{vitrine && <small> (opcional)</small>} <input name="email" type="email" autocomplete="email" maxlength="254" required={!vitrine} value={String(pickupForm?.get('email') ?? '')} /></label>
+                    </>}
+                    <button class="cta">Continuar com retirada</button>
+                  </form>
+                </details>
               )}
-              <details open={!list.length || !!addressForm}>
-                <summary>Cadastrar endereço</summary>
-                <AddressForm name={user?.name ?? ''} form={addressForm} guestContact={guest && !user} />
-              </details>
+              {shipsToAddress && <>
+                {delivery.pickup.enabled && <h3>Receber no endereço</h3>}
+                {list.length > 0 && (
+                  <form method="post" action="/checkout/" class="account-form">
+                    <label>Endereço de entrega
+                      <select name="address" required>
+                        {list.map(address => <option value={address.id} selected={address.id === defaultAddress}>
+                          {address.recipient} · {address.street}, {address.number} · {address.district} · {address.city}
+                        </option>)}
+                      </select>
+                    </label>
+                    <button class="cta" name="action" value="quote">Calcular frete</button>
+                  </form>
+                )}
+                <details open={!list.length || !!addressForm}>
+                  <summary>Cadastrar endereço</summary>
+                  <AddressForm name={user?.name ?? ''} form={addressForm} guestContact={contactKind}
+                    districts={localDistricts} area={delivery.area} cancel="/carrinho/" />
+                </details>
+              </>}
             </>
           )}
         </section>
@@ -177,15 +246,17 @@ const defaultAddress = list[0]?.id;
           <p>Saiba como usamos seus dados na <a class="under" href="/politica-de-privacidade/" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
           {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}{line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
           <p>Subtotal <strong>{money(subtotal)}</strong></p>
+          {coupon && discount > 0 && <p>{coupon.code ? 'Cupom ' + coupon.code : coupon.label} <strong>−{money(discount)}</strong></p>}
+          {!quote && <a class="under" href="/carrinho/#cupom">{couponCode ? 'Trocar ou remover o cupom' : 'Tem um cupom? Aplique na sacola'}</a>}
           {quote && (
             <form method="post" class="account-form">
               <fieldset>
-                <legend>Escolha o frete</legend>
+                <legend>Escolha a entrega</legend>
                 {quote.options.map(option => (
                   <label class="checkout-option">
-                    <input type="radio" name="shipping" value={option.id} required />
-                    <span>{option.label} · {option.days} {option.days === 1 ? 'dia útil' : 'dias úteis'}<br />
-                      Frete {money(option.cents)} · Total {money(subtotal + option.cents)}</span>
+                    <input type="radio" name="shipping" value={option.id} required checked={quote.options.length === 1} />
+                    <span>{option.label}{optionDays(option) && ' · ' + optionDays(option)}<br />
+                      {option.kind === 'pickup' ? 'Grátis' : 'Frete ' + (option.cents ? money(option.cents) : 'grátis')} · Total {money(subtotal - discount + option.cents)}</span>
                   </label>
                 ))}
               </fieldset>
@@ -200,13 +271,14 @@ const defaultAddress = list[0]?.id;
                   <span>Quero receber pelo WhatsApp a confirmação deste pedido quando o pagamento for aprovado.</span>
                 </label>
               </fieldset>}
-              <button class="cta" name="action" value="order">Criar pedido</button>
+              <button class="cta" name="action" value="order">{vitrine ? 'Finalizar pedido' : 'Criar pedido'}</button>
+              {vitrine && <p class="muted">Na próxima tela você vê o Pix do pedido e envia o resumo para a loja pelo WhatsApp.</p>}
             </form>
           )}
         </aside>
       </div>
     )}
-  </main>
+  </div>
 </Shop>
 
 <style>
@@ -214,6 +286,9 @@ const defaultAddress = list[0]?.id;
   .checkout h1 { overflow-wrap: anywhere; }
   .checkout-grid { display: grid; gap: 1.5rem; align-items: start; }
   section > details { margin-top: 1rem; }
+  .pickup { border: 1px solid var(--line, #ddd); border-radius: 10px; padding: .9rem 1rem; }
+  .pickup summary { cursor: pointer; font-weight: 600; }
+  .pickup summary small { font-weight: normal; margin-left: .5rem; }
   .checkout-option { display: flex; gap: .75rem; align-items: baseline; padding: .65rem 0; }
   .checkout-option input { width: auto; }
   fieldset { border: 0; padding: 0; min-width: 0; }

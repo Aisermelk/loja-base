@@ -2,12 +2,15 @@
 import { env } from 'cloudflare:workers';
 import { finance, paymentLabels } from '../../modules/checkout/finance';
 import { money } from '../../modules/shop/catalog';
+import PixSettings from './PixSettings.astro';
+const { vitrine = false, form } = Astro.props as { vitrine?: boolean; form?: FormData };
 
 const { rows, totals, from, to, status, order } = await finance(env.DB, Astro.url.searchParams);
 const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short' });
 const next = new URLSearchParams(Astro.url.searchParams);
 if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
 ---
+{vitrine && <PixSettings {form} />}
 <form method="get" class="panel stack">
   <input type="hidden" name="view" value="finance" />
   {order && <input type="hidden" name="pedido" value={order} />}
@@ -33,7 +36,7 @@ if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
       return <div><dt>{label}</dt><dd>{money(total?.cents ?? 0)} <small>({total?.count ?? 0})</small></dd></div>;
     })}
   </dl>
-  <p class="muted">Valores brutos dos pedidos. Consulte taxas e repasses no provedor.</p>
+  <p class="muted">{vitrine ? 'Valores dos pedidos marcados como pagos pela loja. Confira os Pix recebidos no app do banco.' : 'Valores brutos dos pedidos. Consulte taxas e repasses no provedor.'}</p>
 </section>
 <section class="panel stack">
   <h2>Pagamentos por pedido</h2>
@@ -42,7 +45,7 @@ if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
     <article class="payment-row">
       <div>
         <a href={'?view=orders&pedido=' + encodeURIComponent(row.id)}>Pedido {row.number}</a>
-        <small>{date.format(new Date(row.created_at.replace(' ', 'T') + 'Z'))} · {row.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago'}</small>
+        <small>{date.format(new Date(row.created_at.replace(' ', 'T') + 'Z'))} · {row.channel === 'vitrine' ? 'Pix manual' : row.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago'}</small>
       </div>
       <div>{paymentLabels[row.payment_status]} · <strong>{money(row.total_cents)}</strong></div>
     </article>

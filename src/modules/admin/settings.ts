@@ -68,12 +68,14 @@ export function parseSettings(form: FormData): Settings {
   }
   return { name, slogan, instagram, low_stock: Number(low), details };
 }
-export async function saveSettings(db: D1Database, form: FormData) {
+export function settingsUpdate(db: D1Database, form: FormData) {
   const s = parseSettings(form);
-  await db
+  return db
     .prepare(`INSERT INTO store_settings(id,name,slogan,instagram,low_stock,public_details) VALUES (1,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET name=excluded.name,slogan=excluded.slogan,
         instagram=excluded.instagram,low_stock=excluded.low_stock,public_details=excluded.public_details`)
-    .bind(s.name, s.slogan, s.instagram, s.low_stock, JSON.stringify(s.details))
-    .run();
+    .bind(s.name, s.slogan, s.instagram, s.low_stock, JSON.stringify(s.details));
+}
+export async function saveSettings(db: D1Database, form: FormData) {
+  await settingsUpdate(db, form).run();
 }

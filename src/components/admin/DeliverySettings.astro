@@ -1,20 +1,30 @@
 ---
+// Entregas: a retirada no local combina com qualquer forma; a forma principal é uma só.
 import { env } from 'cloudflare:workers';
 import { carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
+import { deliveryModes, deliverySettings, districts } from '../../modules/checkout/delivery';
+import { states } from '../../modules/customer/fields';
 import ShippingSettings from './ShippingSettings.astro';
-
 const config = env as Env & IntegrationEnv;
 const { form, shippingTest } = Astro.props as { form?: FormData; shippingTest?: string };
-const [settings, rates] = await Promise.all([
-  integrationSettings(env.DB, ['shipping_mode','shipping_services','shipping_contact','shipping_token']),
-  env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{state:string; cents:number; days:number}>(),
+const [settings, rates, delivery, list] = await Promise.all([
+  integrationSettings(env.DB, ['shipping_services','shipping_token']),
+  env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{state:string; cents:number; days:number | null}>(),
+  deliverySettings(env.DB),
+  districts(env.DB),
 ]);
-const mode = settings.get('shipping_mode') === 'fixed' ? 'fixed' : 'carrier';
-const carrierForm = form?.get('action') === 'carrier' ? form : undefined;
-const fixedForm = form?.get('action') === 'fixed' ? form : undefined;
+const { mode, pickup, area } = delivery;
+const sent = (action: string) => (form?.get('action') === action ? form : undefined);
+const carrierForm = sent('carrier');
+const fixedForm = sent('fixed');
+const pickupForm = sent('pickup');
+const areaForm = sent('local_area');
+const districtForm = sent('district');
+const editing = Astro.url.searchParams.get('editar') ?? (carrierForm ? 'carrier' : fixedForm ? 'fixed' : areaForm || districtForm ? 'local' : '');
 const selected = carrierForm ? carrierForm.getAll('service') : (settings.get('shipping_services') ?? 'PAC,SEDEX').split(',');
 const hasToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const byState = new Map(rates.results.map(rate => [rate.state, rate]));
+const reais = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 const regions = [
   { name: 'Norte', states: 'AC AP AM PA RO RR TO' },
   { name: 'Nordeste', states: 'AL BA CE MA PB PE PI RN SE' },
@@ -22,30 +32,105 @@ const regions = [
   { name: 'Sudeste', states: 'ES MG RJ SP' },
   { name: 'Sul', states: 'PR RS SC' },
 ];
-const options = [
-  { id: 'carrier', name: 'Correios via Melhor Envio', status: hasToken ? 'Token cadastrado' : 'Token pendente' },
-  { id: 'fixed', name: 'Frete manual por região', status: rates.results.length + ' UFs cadastradas' },
-];
+const status = {
+  local: list.length + (list.length === 1 ? ' bairro' : ' bairros'),
+  carrier: hasToken ? 'Conta conectada' : 'Conta não conectada',
+  fixed: rates.results.length + (rates.results.length === 1 ? ' estado' : ' estados'),
+  none: pickup.enabled ? 'Retirada ligada' : 'Ligue a retirada antes',
+};
+const editable = ['local', 'carrier', 'fixed'];
 ---
+<details class="panel integration" open={!!pickupForm || (!pickup.enabled && mode === 'none')}>
+  <summary><strong>Retirar no local</strong> <small>Grátis · combina com qualquer forma de entrega</small><span class:list={['status', { on: pickup.enabled }]} role="img" aria-label={pickup.enabled ? 'Ligada' : 'Desligada'} title={pickup.enabled ? 'Ligada' : 'Desligada'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
+  <form method="post" class="stack settings">
+    <input type="hidden" name="action" value="pickup" />
+    <label>Endereço de retirada
+      <input name="address" maxlength="200" placeholder="Rua, número, bairro, cidade" value={String(pickupForm?.get('address') ?? pickup.address)} />
+    </label>
+    <label>Horário <small class="muted">(opcional)</small>
+      <input name="hours" maxlength="120" placeholder="Seg a sex, das 9h às 18h" value={String(pickupForm?.get('hours') ?? pickup.hours)} />
+    </label>
+    <label>Instruções <small class="muted">(opcional)</small>
+      <input name="notes" maxlength="200" placeholder="Retire na recepção com o número do pedido" value={String(pickupForm?.get('notes') ?? pickup.notes)} />
+    </label>
+    <label class="check"><input type="checkbox" name="enabled" value="1" checked={pickupForm ? pickupForm.get('enabled') === '1' : pickup.enabled} /> Oferecer retirada no local</label>
+    <button>Salvar retirada</button>
+  </form>
+</details>
+
 <form method="post" id="delivery-mode"></form>
 <section class="panel stack settings" aria-labelledby="delivery-options">
-  <h2 id="delivery-options">Modalidade de entrega</h2>
-  {options.map(option => (
+  <h2 id="delivery-options">Forma de entrega</h2>
+  <p class="muted">Escolha uma. A retirada no local, se estiver ligada, aparece junto.</p>
+  {(Object.keys(deliveryModes) as (keyof typeof deliveryModes)[]).map(option => (
     <div class="delivery-option">
       <label>
-        <input type="radio" name="mode" form="delivery-mode" value={option.id} checked={mode === option.id} required />
-        <span>{option.name} <small>{mode === option.id ? 'Ativa · ' : ''}{option.status}</small></span>
+        <input type="radio" name="mode" form="delivery-mode" value={option} checked={mode === option} required />
+        <span>{deliveryModes[option]} <small>{mode === option ? 'Ativa · ' : ''}{status[option]}</small></span>
       </label>
-      <a class="button secondary" href={'?view=delivery&editar=' + option.id} aria-label={'Editar ' + option.name}>Editar</a>
+      {editable.includes(option) && <a class="button secondary" href={'?view=delivery&editar=' + option} aria-label={'Editar ' + deliveryModes[option]}>Editar</a>}
     </div>
   ))}
-  <button type="submit" name="action" value="mode" form="delivery-mode">Salvar modalidade</button>
+  <button type="submit" name="action" value="mode" form="delivery-mode">Salvar forma de entrega</button>
 </section>
 
-{(Astro.url.searchParams.get('editar') === 'carrier' || carrierForm) && (
+{editing === 'local' && (
+  <>
+    <form method="post" class="panel stack settings">
+      <input type="hidden" name="action" value="local_area" />
+      <h2>Entrega local</h2>
+      <div class="cols">
+        <label>Cidade atendida
+          <input name="city" maxlength="80" required value={String(areaForm?.get('city') ?? area.city)} />
+        </label>
+        <label>Estado
+          <select name="state" required>
+            <option value="">Selecione</option>
+            {states.map(state => <option selected={String(areaForm?.get('state') ?? area.state) === state}>{state}</option>)}
+          </select>
+        </label>
+      </div>
+      <label>Observação para o comprador <small class="muted">(opcional)</small>
+        <input name="notes" maxlength="200" placeholder="Entregas de seg a sáb, das 9h às 18h" value={String(areaForm?.get('notes') ?? area.notes)} />
+      </label>
+      <button>Salvar cidade</button>
+    </form>
+    <section class="panel stack settings">
+      <h2>Bairros atendidos</h2>
+      <p class="muted">O comprador digita o bairro e escolhe na lista; o valor entra no total. Use 0 para frete grátis. O prazo é opcional.</p>
+      {list.length === 0 && <p class="empty">Nenhum bairro ainda.</p>}
+      {list.map(district => (
+        <div class="district">
+          <form method="post" class="district-row">
+            <input type="hidden" name="action" value="district" />
+            <input type="hidden" name="district_id" value={district.id} />
+            <label>Bairro <input name="name" maxlength="80" required value={district.name} /></label>
+            <label>Valor (R$) <input name="price" inputmode="decimal" maxlength="9" required value={reais(district.cents)} /></label>
+            <label>Prazo <input name="eta" maxlength="40" placeholder="Opcional" value={district.eta} /></label>
+            <button class="secondary">Salvar</button>
+          </form>
+          <form method="post" class="remove">
+            <input type="hidden" name="action" value="district_remove" />
+            <input type="hidden" name="district_id" value={district.id} />
+            <button class="secondary" aria-label={'Remover ' + district.name}>Remover</button>
+          </form>
+        </div>
+      ))}
+      <form method="post" class="district-row add">
+        <input type="hidden" name="action" value="district" />
+        <label>Bairro <input name="name" maxlength="80" required placeholder="Centro" value={districtForm && !districtForm.get('district_id') ? String(districtForm.get('name') ?? '') : ''} /></label>
+        <label>Valor (R$) <input name="price" inputmode="decimal" maxlength="9" required placeholder="8,00" value={districtForm && !districtForm.get('district_id') ? String(districtForm.get('price') ?? '') : ''} /></label>
+        <label>Prazo <input name="eta" maxlength="40" placeholder="Opcional" /></label>
+        <button>+ Adicionar bairro</button>
+      </form>
+      <p class="muted">{list.length} {list.length === 1 ? 'bairro cadastrado' : 'bairros cadastrados'}</p>
+    </section>
+  </>
+)}
+{editing === 'carrier' && (
   <form method="post" class="panel stack settings">
     <input type="hidden" name="action" value="carrier" />
-    <h2>Correios via Melhor Envio</h2>
+    <h2>Nacional · Melhor Envio</h2>
     <p class={hasToken ? 'muted' : 'error'}>
       {hasToken ? 'Conta do Melhor Envio conectada.' : 'Conta do Melhor Envio não conectada.'}
       {' '}<a class="link" href="/admin/?view=integrations">{hasToken ? 'Trocar token' : 'Conectar'} em Configurações › Integrações</a>
@@ -67,12 +152,11 @@ const options = [
     {shippingTest && <p role="status">{shippingTest}</p>}
   </form>
 )}
-
-{(Astro.url.searchParams.get('editar') === 'fixed' || fixedForm) && (
+{editing === 'fixed' && (
   <form method="post" class="panel stack settings">
     <input type="hidden" name="action" value="fixed" />
-    <h2>Frete manual por região</h2>
-    <p class="muted">Deixe o valor vazio para não oferecer entrega naquela UF. Use 0 para frete grátis.</p>
+    <h2>Nacional · Tabela por estado</h2>
+    <p class="muted">Marque os estados que a loja atende e informe o valor (0 para grátis). O prazo é opcional. Quem mora em um estado não marcado não consegue comprar com entrega.</p>
     <table>
       <thead><tr><th scope="col">UF</th><th scope="col">Valor (R$)</th><th scope="col">Dias úteis</th></tr></thead>
       {regions.map(region => (
@@ -80,29 +164,36 @@ const options = [
           <tr><th colspan="3" scope="rowgroup">{region.name}</th></tr>
           {region.states.split(' ').map(state => {
             const saved = byState.get(state);
-            return <tr>
-              <th scope="row">{state}</th>
+            const checked = fixedForm ? fixedForm.getAll('state').includes(state) : !!saved;
+            return <tr class="state-row">
+              <th scope="row"><label class="check"><input type="checkbox" name="state" value={state} checked={checked} /> {state}</label></th>
               <td><input name={'price_' + state} aria-label={'Valor em ' + state} inputmode="decimal" maxlength="9"
-                value={String(fixedForm?.get('price_' + state) ?? (saved ? (saved.cents / 100).toFixed(2).replace('.', ',') : ''))} /></td>
-              <td><input name={'days_' + state} aria-label={'Prazo em ' + state} type="number" min="1" max="90"
+                value={String(fixedForm?.get('price_' + state) ?? (saved ? reais(saved.cents) : ''))} /></td>
+              <td><input name={'days_' + state} aria-label={'Prazo em ' + state} type="number" min="1" max="90" placeholder="Opcional"
                 value={String(fixedForm?.get('days_' + state) ?? saved?.days ?? '')} /></td>
             </tr>;
           })}
         </tbody>
       ))}
     </table>
-    <div class="row"><button>Salvar tarifas</button><a href="?view=delivery">Cancelar</a></div>
+    <div class="row"><button>Salvar tabela</button><a href="?view=delivery">Cancelar</a></div>
   </form>
 )}
 <style>
-  .delivery-option, .delivery-option label, .services label { display: flex; align-items: center; gap: 10px; }
+  .delivery-option, .delivery-option label, .services label, .check { display: flex; align-items: center; gap: 10px; }
   .delivery-option { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
   .delivery-option small { display: block; font-weight: normal; }
   input[type="radio"], input[type="checkbox"] { width: auto; flex-shrink: 0; }
   .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th, td { text-align: left; padding: 5px; }
-  thead th:first-child { width: 3rem; }
+  thead th:first-child { width: 5rem; }
   th[scope="rowgroup"] { padding-top: 14px; border-bottom: 1px solid var(--line); }
   td input { width: 100%; min-width: 0; }
+  .state-row:not(:has(input[type="checkbox"]:checked)) td input { visibility: hidden; }
+  .district { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .district-row { display: grid; grid-template-columns: minmax(8rem, 2fr) minmax(5rem, 1fr) minmax(6rem, 1fr) auto; gap: 8px; align-items: end; flex: 1; }
+  .district-row.add { padding-top: 6px; }
+  .remove { padding-bottom: 0; }
+  @media (max-width: 640px) { .district-row { grid-template-columns: 1fr 1fr; } }
 </style>

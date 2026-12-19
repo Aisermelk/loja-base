@@ -1,0 +1,100 @@
+---
+// Extras › Cupons: com código (o comprador digita na sacola) ou automático (aparece sozinho).
+import { env } from 'cloudflare:workers';
+import { coupons, describe, today, type Coupon } from '../../modules/shop/coupons';
+import { money } from '../../modules/shop/catalog';
+interface Props { form?: FormData }
+const { form } = Astro.props;
+const list = await coupons(env.DB);
+const editing = list.find(coupon => coupon.id === (Astro.url.searchParams.get('editar') ?? String(form?.get('coupon_id') ?? '')));
+const creating = Astro.url.searchParams.get('novo') === '1' || (!!form && !form.get('coupon_id') && form.get('action') === 'save');
+const shown = editing || creating;
+const date = today();
+const reais = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+const val = (key: string, saved: string) => String(form?.get(key) ?? saved);
+const state = (coupon: Coupon) => !coupon.active ? 'Pausado'
+  : coupon.expires_on && coupon.expires_on < date ? 'Expirado'
+  : coupon.max_uses !== null && coupon.used + coupon.reserved >= coupon.max_uses ? 'Esgotado' : 'Ativo';
+const brDate = (iso: string) => iso.split('-').reverse().join('/');
+const kind = val('kind', editing?.kind ?? 'percent');
+---
+{!shown && <a class="button" href="/admin/?view=coupons&novo=1">Novo cupom</a>}
+{shown && (
+  <form method="post" class="panel stack settings">
+    <input type="hidden" name="action" value="save" />
+    <input type="hidden" name="coupon_id" value={editing?.id ?? ''} />
+    <h2>{editing ? 'Editar cupom' : 'Novo cupom'}</h2>
+    <fieldset class="choice">
+      <legend>Como o cupom funciona</legend>
+      <label><input type="radio" name="type" value="code" checked={val('type', editing && editing.code === null ? 'auto' : 'code') === 'code'} /> Com código <small>o comprador digita na sacola</small></label>
+      <label><input type="radio" name="type" value="auto" checked={val('type', editing && editing.code === null ? 'auto' : 'code') === 'auto'} /> Automático <small>o desconto aparece sozinho na sacola</small></label>
+    </fieldset>
+    <label>Código <small class="muted">(só para cupom com código)</small>
+      <input name="code" maxlength="30" autocapitalize="characters" placeholder="NATAL15" value={val('code', editing?.code ?? '')} />
+    </label>
+    <label>Nome da promoção
+      <input name="label" maxlength="60" placeholder="Promoção de Natal" value={val('label', editing?.label ?? '')} />
+      <small class="muted">Aparece na sacola. No cupom com código, se ficar vazio, usamos o código.</small>
+    </label>
+    <fieldset class="choice">
+      <legend>Desconto</legend>
+      <label><input type="radio" name="kind" value="percent" checked={kind === 'percent'} /> Em %</label>
+      <label><input type="radio" name="kind" value="fixed" checked={kind === 'fixed'} /> Em R$</label>
+    </fieldset>
+    <label>Valor do desconto
+      <input name="amount" inputmode="decimal" maxlength="9" required placeholder="10 (para 10%) ou 20,00 (para R$ 20)"
+        value={val('amount', editing ? (editing.kind === 'percent' ? String(editing.amount) : reais(editing.amount)) : '')} />
+    </label>
+    <div class="cols">
+      <label>Quantidade liberada <small class="muted">(opcional)</small>
+        <input name="max_uses" type="number" min="1" max="999999" placeholder="Ilimitado" value={val('max_uses', editing?.max_uses?.toString() ?? '')} />
+      </label>
+      <label>Válido até <small class="muted">(opcional)</small>
+        <input name="expires_on" type="date" value={val('expires_on', editing?.expires_on ?? '')} />
+      </label>
+    </div>
+    <label>Compra mínima em R$ <small class="muted">(opcional)</small>
+      <input name="min" inputmode="decimal" maxlength="9" placeholder="0,00" value={val('min', editing?.min_cents ? reais(editing.min_cents) : '')} />
+    </label>
+    <label class="check"><input type="checkbox" name="active" value="1" checked={form ? form.get('active') === '1' : editing ? !!editing.active : true} /> Cupom ativo</label>
+    <p class="muted">Vale um cupom por pedido. O uso é reservado quando o pedido é finalizado, confirmado quando é pago e devolvido se for cancelado.</p>
+    <div class="row"><button>Salvar cupom</button><a href="/admin/?view=coupons">Cancelar</a></div>
+  </form>
+)}
+<section class="panel stack">
+  <h2>Cupons</h2>
+  {list.length === 0 && <p class="empty">Nenhum cupom ainda. Crie um cupom com código para divulgar ou um automático para uma promoção.</p>}
+  {list.map(coupon => (
+    <article class="coupon-row">
+      <div>
+        <strong>{coupon.code ?? 'Automático'}</strong>{coupon.label !== coupon.code && ' · ' + coupon.label}
+        <small>{describe(coupon)}{coupon.min_cents ? ' · mínimo ' + money(coupon.min_cents) : ''}{coupon.expires_on ? ' · até ' + brDate(coupon.expires_on) : ''}</small>
+        <small>{coupon.used}{coupon.max_uses !== null ? ' de ' + coupon.max_uses : ''} usados{coupon.reserved ? ', ' + coupon.reserved + (coupon.reserved === 1 ? ' reservado' : ' reservados') : ''} · <strong>{state(coupon)}</strong></small>
+      </div>
+      <div class="row">
+        <a class="button secondary" href={'/admin/?view=coupons&editar=' + coupon.id}>Editar</a>
+        <form method="post"><input type="hidden" name="action" value="toggle" /><input type="hidden" name="coupon_id" value={coupon.id} />
+          <button class="secondary">{coupon.active ? 'Pausar' : 'Ativar'}</button></form>
+        {coupon.used + coupon.reserved === 0 && (
+          <form method="post" data-confirm={'Excluir o cupom ' + (coupon.code ?? coupon.label) + '?'}><input type="hidden" name="action" value="delete" /><input type="hidden" name="coupon_id" value={coupon.id} />
+            <button class="secondary">Excluir</button></form>
+        )}
+      </div>
+    </article>
+  ))}
+</section>
+<style>
+  .choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .choice label { display: block; }
+  .choice input { margin-right: 6px; vertical-align: middle; }
+  .check { display: flex; align-items: center; gap: 8px; }
+  .choice small { font-weight: normal; opacity: .75; margin-left: 6px; }
+  .choice input, .check input { width: auto; }
+  .coupon-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .coupon-row small { display: block; }
+  .coupon-row .row { flex-wrap: wrap; }
+</style>
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(form =>
+    form.addEventListener('submit', event => { if (!confirm(form.dataset.confirm ?? '')) event.preventDefault(); }));
+</script>

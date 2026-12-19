@@ -4,7 +4,12 @@ import Shop from '../layouts/Shop.astro';
 import Icon from '../components/shop/Icon.astro';
 import { money, photo, detail } from '../modules/shop/catalog';
 import { readCart, saveCart, messages } from '../modules/shop/cart';
+import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 const cart = await readCart(env.DB, Astro.cookies, Astro.locals.customer);
+const vitrine = Astro.locals.mode === 'vitrine';
+const couponCode = readCouponCode(Astro.cookies);
+const { coupon, message: couponMessage, nudge, accepted } = await cartCoupon(env.DB, couponCode, cart.subtotal);
+const invalidCode = Astro.url.searchParams.get('cupom') === 'invalido';
 if (cart.adjusted && !(await saveCart(env.DB, Astro.cookies, Astro.url, cart.bag, Astro.locals.customer)))
   return Astro.redirect('/carrinho/?aviso=conflict', 303);
 const code = cart.adjusted ? 'adjusted' : (Astro.url.searchParams.get('aviso') ?? '');
@@ -83,7 +88,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
         </section>
         <aside class="summary">
           <h2>Resumo</h2>
-          {!Astro.locals.customer && (
+          {!vitrine && !Astro.locals.customer && (
             <a href="/conta/?origem=sacola" class="under">
               Entrar para salvar a sacola
             </a>
@@ -94,7 +99,34 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
             </p>
             <strong>{money(cart.subtotal)}</strong>
           </div>
-          <p>A reserva é feita ao criar o pedido.</p>
+          {coupon && coupon.discount_cents > 0 && (
+            <div class="between coupon-line">
+              <p>{coupon.code ? 'Cupom ' + coupon.code : coupon.label}</p>
+              <strong>−{money(coupon.discount_cents)}</strong>
+            </div>
+          )}
+          {coupon && coupon.discount_cents > 0 && (
+            <div class="between"><p>Total sem frete</p><strong>{money(cart.subtotal - coupon.discount_cents)}</strong></div>
+          )}
+          {nudge && <p class="notice">{nudge}</p>}
+          <form id="cupom" class="coupon" method="post" action="/api/cupom">
+            <label for="coupon-code">Cupom de desconto</label>
+            {couponCode && accepted ? (
+              <div class="between">
+                <span><strong>{couponCode}</strong> aplicado</span>
+                <button class="bare under" name="action" value="remove" aria-label={'Remover o cupom ' + couponCode}>× Remover</button>
+              </div>
+            ) : (
+              <div class="coupon-row">
+                <input id="coupon-code" name="code" maxlength="30" autocomplete="off" autocapitalize="characters" value={couponCode} placeholder="Digite o código" />
+                <button class="cta" name="action" value="apply">Aplicar</button>
+              </div>
+            )}
+            {invalidCode && <p role="alert">Use de 3 a 30 letras ou números no código.</p>}
+            {couponCode && couponMessage && <p role="status">{couponMessage}</p>}
+            {couponCode && !accepted && <button class="bare under" name="action" value="remove">Remover o código</button>}
+          </form>
+          <p>{vitrine ? 'O frete é calculado na próxima etapa.' : 'A reserva é feita ao criar o pedido.'}</p>
           <a class="cta" href="/checkout/">
             Finalizar compra <Icon name="arrow" size={18} />
           </a>
@@ -103,3 +135,12 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
     )}
   </div>
 </Shop>
+
+<style>
+  .coupon { display: grid; gap: .5rem; margin-block: .75rem; }
+  .coupon-row { display: flex; gap: .5rem; }
+  .coupon-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+  .coupon-row .cta { width: auto; padding-inline: 1rem; }
+  .coupon p { margin: 0; }
+  .coupon-line p, .coupon-line strong { color: var(--ink); }
+</style>

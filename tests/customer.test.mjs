@@ -3,7 +3,7 @@ import { createOrder } from '../src/modules/checkout/orders.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { addresses, changeAddress, orders } from '../src/modules/customer/account.ts';
 import { customer, sendReset, resetPassword, resetOwner, adminResetLink, changePassword } from '../src/modules/customer/auth.ts';
 import { digest, now, verify, hashPassword } from '../src/modules/customer/credentials.ts';
@@ -20,9 +20,9 @@ import { mergeBags, reconcile, saveCart } from '../src/modules/shop/cart.ts';
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0007_infinitepay', '0015_guest_checkout', '0018_remove_variants', '0021_purchase_notifications', '0028_password_links']) {
-    db.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url), 'utf8'));
-  }
+  const directory = new URL('../migrations/', import.meta.url);
+  for (const file of readdirSync(directory).filter(name => name.endsWith('.sql')).sort())
+    db.exec(readFileSync(new URL(file, directory), 'utf8'));
   db.exec(`INSERT INTO customers(id,name,email,password_hash) VALUES
     ('a','Ana','ana@example.test','old'),('b','Bia','bia@example.test','old')`);
   const d1 = {

@@ -21,8 +21,9 @@
     "atualizar": "node scripts/atualizar.mjs"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "14.4.11",
     "astro": "7.5.0",
-    "@astrojs/cloudflare": "14.4.11"
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

@@ -42,6 +42,61 @@ npm run deploy
 
 Como a identidade da loja fica nos arquivos da tabela acima, conflitos costumam aparecer só neles. Mantenha os dados da cliente e as novidades do template.
 
+## Menu do painel
+
+- **Vitrine**: Produtos | Categorias | Estoque
+- **Extras**: Destaques | Cupons
+- **Vendas**: Pedidos | Clientes
+- **Entregas**, **Financeiro**, **Mídia**
+- **Configurações**: Dados (inclui o endereço oficial da loja) | Aparência (logo, banners e SEO) | Integrações (pagamento, Melhor Envio, Resend, Meta Pixel, Google Tag Manager e GA4)
+- **Administração**, visível só com a chave de suporte: Acesso | Modelo
+
+Endereços antigos continuam funcionando: `?view=optimization` abre Aparência e `?view=checkout` abre Integrações.
+
+## Modelo: Loja ou Vitrine
+
+O modelo é escolhido em **Administração › Modelo** e só a chave de suporte pode mudá-lo. Se houver pedidos aguardando pagamento ou em andamento, o painel pede uma confirmação antes da troca. Os dados das duas formas ficam guardados.
+
+- **Loja**: checkout com InfinitePay ou Mercado Pago (Pix, cartão e boleto, com confirmação automática) e conta de comprador.
+- **Vitrine**: sem checkout e sem login de comprador (`/conta` responde 404). O comprador preenche nome, WhatsApp (obrigatório), e-mail (opcional) e endereço, e escolhe a entrega. O pedido é salvo e ele vai para `/pedido/?t=…`, um link secreto que o site não indexa. Nessa página estão o QR Code e o Pix copia e cola com o valor exato, gerados sem banco e sem API: o QR é desenhado no navegador do comprador. Dois botões abrem o WhatsApp da loja com o resumo e o link do pedido: **Já paguei, enviar comprovante** e **Falar com um atendente**. As frases de abertura são editadas em **Configurações › Dados**, com prévia, limite de 200 caracteres e **Voltar ao padrão**. A chave Pix, o nome do recebedor (até 25 caracteres) e a cidade (até 15) ficam em **Financeiro**. A loja marca o pedido como pago em **Vendas › Pedidos**. O comprador entra em **Clientes** automaticamente.
+
+**Estoque.** Na vitrine o estoque não fica reservado. O pedido só é aceito se houver saldo naquele momento. O estoque baixa quando a loja marca o pedido como pago e volta quando ela cancela. Se o saldo tiver acabado, o painel recusa a marcação de pago.
+
+## Entregas
+
+A **retirada no local** é opcional, gratuita e pode ser oferecida junto com qualquer forma de entrega. Ela tem endereço, horário e instruções. Quem escolhe retirar não informa endereço.
+
+Além dela, a loja escolhe **uma** forma principal de entrega:
+
+- **Entrega local**: a loja cadastra a cidade e os bairros atendidos. Cada bairro tem valor (0 para grátis) e, se quiser, um prazo. O comprador digita o bairro e escolhe na lista. Aparecem primeiro os nomes que começam com o texto digitado e depois os que contêm o texto, sem diferenciar acentos nem maiúsculas. O CEP é opcional. Para um bairro fora da lista não há entrega, e o comprador ainda pode escolher a retirada.
+- **Nacional · Melhor Envio**: cotação dos Correios (PAC e SEDEX). A conta é conectada em Integrações. CEP de origem, embalagem e serviços ficam em Entregas. Para um CEP sem atendimento não há compra.
+- **Nacional · Tabela por estado**: a loja marca os estados que atende e informa o valor de cada um. O prazo é opcional.
+- **Somente retirada no local**.
+
+O código separa as opções nacionais (`kind: 'national'`) para facilitar a entrada de outras transportadoras no futuro.
+
+**Status por tipo de entrega**:
+
+- Correios: pago → etiqueta → enviado (o rastreio é obrigatório).
+- Tabela por estado: o rastreio é opcional.
+- Local: **Saiu para entrega** → **Entregue**.
+- Retirada: **Pronto para retirar** → **Retirado**.
+
+Em Pedidos, o filtro **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
+
+## Cupons
+
+Os cupons ficam em **Extras › Cupons** e valem nos dois modelos:
+
+- **Tipo**: com código (o comprador digita na sacola) ou automático (aparece sozinho na sacola).
+- **Desconto**: em % ou em R$.
+- **Opcionais**: quantidade liberada (por exemplo, 15), data de validade e compra mínima.
+- **Pausar e retomar** a qualquer momento.
+
+Vale um cupom por pedido. Se o código digitado der menos desconto que o automático, a sacola mantém o automático e avisa o comprador. Quando um cupom automático tem compra mínima, a sacola mostra quanto falta para alcançá-la ("Faltam R$ X…").
+
+O uso é reservado quando o pedido é criado, confirmado quando o pedido é pago e devolvido se o pedido for cancelado. O painel mostra, por exemplo, "8 de 15 usados". Triggers do D1 fazem esse controle, e um cupom esgotado, vencido ou pausado é recusado na criação do pedido. Um cupom que já foi usado não pode ser excluído, só pausado. Não há cupom de frete.
+
 ## Recursos do painel
 
 - **Fotos otimizadas automaticamente.** O navegador reduz cada foto para até 1800 px, converte para WebP e gera uma miniatura de até 800 px antes de enviar. Uma foto de 10 MB do celular costuma virar algumas centenas de KB. A vitrine usa a miniatura nas listas e a foto completa só quando precisa. As fotos são entregues com ETag: o navegador reaproveita a cópia e a loja continua conferindo a publicação a cada visita. Fotos enviadas antes dessa mudança continuam funcionando, sem miniatura.
@@ -163,7 +218,7 @@ A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de
 
 Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.
 
-A cliente conecta as contas pelo painel, em **Configurações › Integrações**: InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e Resend (e-mail). As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Logística › Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
+A cliente conecta as contas pelo painel, em **Configurações › Integrações**: InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e Resend (e-mail). As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
 
 | Configuração | Uso |
 | --- | --- |

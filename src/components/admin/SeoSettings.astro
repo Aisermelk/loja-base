@@ -1,17 +1,18 @@
 ---
+// Configurações › Aparência › No Google e ao compartilhar.
 import { env } from 'cloudflare:workers';
 import { library } from '../../modules/admin/media';
 import { canonicalOrigin, optimization } from '../../modules/shop/optimization';
 const { form } = Astro.props as { form?: FormData };
 const [saved, images] = await Promise.all([optimization(env.DB), library(env.DB)]);
-const current = (key: keyof typeof saved) => String(form?.get(key) ?? saved[key] ?? '');
+const sent = form?.get('action') === 'seo' ? form : undefined;
+const current = (key: keyof typeof saved) => String(sent?.get(key) ?? saved[key] ?? '');
 const sitemap = new URL('/sitemap.xml', canonicalOrigin(saved, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN));
 ---
 <form method="post" class="panel stack settings">
-  <h2>SEO e compartilhamento</h2>
-  <label>Endereço oficial da loja
-    <input name="origin" type="url" maxlength="253" placeholder="https://sualoja.com.br" value={current('origin')} />
-  </label>
+  <input type="hidden" name="action" value="seo" />
+  <h2>No Google e ao compartilhar</h2>
+  <p class="muted">Como a página inicial aparece nas buscas e quando o link é enviado no WhatsApp ou nas redes.</p>
   <label>Título da página inicial
     <input name="title" maxlength="70" value={current('title')} />
   </label>
@@ -24,20 +25,9 @@ const sitemap = new URL('/sitemap.xml', canonicalOrigin(saved, Astro.url, (env a
       {images.map(image => <option value={image.id} selected={image.id === current('image_id')}>{image.name}</option>)}
     </select>
   </label>
-  <label class="indexing"><input type="checkbox" name="indexing" checked={form ? form.has('indexing') : !!saved.indexing} /> Permitir indexação da vitrine e dos produtos</label>
+  <label class="indexing"><input type="checkbox" name="indexing" checked={sent ? sent.has('indexing') : !!saved.indexing} /> Permitir que o Google mostre a vitrine e os produtos</label>
   <p><a href={sitemap.href} target="_blank" rel="noopener">Abrir sitemap XML</a></p>
-  <h2>Medição e tags</h2>
-  <label>ID do Meta Pixel
-    <input name="meta_pixel" inputmode="numeric" maxlength="24" value={current('meta_pixel')} />
-  </label>
-  <label>ID do Google Tag Manager
-    <input name="google_tag" placeholder="GTM-…" maxlength="20" value={current('google_tag')} />
-  </label>
-  <label>ID do Google Analytics 4
-    <input name="analytics" placeholder="G-…" maxlength="22" value={current('analytics')} />
-  </label>
-  <p class="muted">Com o Tag Manager preenchido, configure o GA4 no contêiner. Para instalar o Pixel pelo contêiner, deixe o campo do Pixel vazio. As tags carregam na vitrine após o consentimento do visitante.</p>
-  <button>Salvar otimização</button>
+  <button>Salvar</button>
 </form>
 <style>
   .indexing { display: flex; align-items: center; gap: 8px; }

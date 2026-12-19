@@ -1,0 +1,32 @@
+---
+// Financeiro › Pix (vitrine): a loja monta o Pix com o valor de cada pedido, sem banco nem API.
+import { env } from 'cloudflare:workers';
+import { pixCityLimit, pixNameLimit, pixReady, pixSettings } from '../../modules/checkout/pix';
+const { form } = Astro.props as { form?: FormData };
+const pix = await pixSettings(env.DB);
+const sent = form?.get('action') === 'pix' ? form : undefined;
+const val = (key: 'key' | 'name' | 'city') => String(sent?.get(key) ?? pix[key]);
+const ready = pixReady(pix);
+---
+<details class="panel integration" open={!!sent || !ready}>
+  <summary><strong>Pix</strong> <small>Pagamento dos pedidos</small><span class:list={['status', { on: ready }]} role="img" aria-label={ready ? 'Ligado' : 'Desligado'} title={ready ? 'Ligado' : 'Desligado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
+  <form method="post" class="stack settings">
+    <input type="hidden" name="action" value="pix" />
+    <label>Chave Pix
+      <input name="key" maxlength="77" autocomplete="off" placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" value={val('key')} />
+    </label>
+    <label>Nome do recebedor <small class="muted">(até {pixNameLimit} caracteres)</small>
+      <input name="name" maxlength="40" value={val('name')} />
+    </label>
+    <label>Cidade <small class="muted">(até {pixCityLimit} caracteres)</small>
+      <input name="city" maxlength="40" value={val('city')} />
+    </label>
+    <label class="indexing"><input type="checkbox" name="enabled" value="1" checked={sent ? sent.get('enabled') === '1' : pix.enabled} /> Mostrar o Pix na página do pedido</label>
+    <p class="muted">O comprador vê o QR code e o "copia e cola" com o valor exato do pedido. A confirmação não é automática: confira o valor recebido no app do banco e marque o pedido como pago em Vendas › Pedidos. Desligado, o pedido segue só pelo WhatsApp.</p>
+    <button>Salvar Pix</button>
+  </form>
+</details>
+<style>
+  .indexing { display: flex; align-items: center; gap: 8px; }
+  .indexing input { width: auto; }
+</style>

@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { CatalogError, priceInCents } from '../catalog/input.ts';
-import { states } from '../customer/fields.ts';
+import { CatalogError } from '../catalog/input.ts';
 import type { InfinitePayConfig } from '../checkout/infinitepay.ts';
 import { shippingSettingsUpdate } from '../checkout/shipping-settings.ts';
 import { value } from './settings.ts';
@@ -87,38 +86,11 @@ export async function saveCheckout(env: Env & IntegrationEnv, form: FormData, or
   await env.DB.batch(changes);
 }
 
-export async function saveDelivery(env: Env & IntegrationEnv, form: FormData) {
-  const { DB: db } = env;
-  const action = value(form, 'action');
-  if (action === 'mode') {
-    const mode = value(form, 'mode');
-    if (mode !== 'carrier' && mode !== 'fixed') throw new CatalogError('Escolha uma modalidade de entrega.');
-    if (mode === 'fixed' && !await db.prepare('SELECT 1 FROM state_freight LIMIT 1').first())
-      throw new CatalogError('Cadastre o valor e o prazo para pelo menos um estado antes de ativar o frete manual.');
-    await save(db, 'shipping_mode', mode).run();
-    return;
-  }
-  if (action === 'carrier') {
-    // The Melhor Envio account (token and contact) lives in Configurações › Integrações.
-    const services = carrierServices.filter(service => form.getAll('service').includes(service));
-    if (!services.length) throw new CatalogError('Selecione as modalidades dos Correios.');
-    await db.batch([save(db, 'shipping_services', services.join(',')), shippingSettingsUpdate(db, form)]);
-    return;
-  }
-  if (action !== 'fixed') throw new CatalogError('Escolha a configuração de entrega que deseja salvar.');
-  const rates = states.flatMap(state => {
-    const fee = value(form, 'price_' + state);
-    const days = Number(value(form, 'days_' + state));
-    if (!fee) return [];
-    if (!Number.isInteger(days) || days < 1 || days > 90) throw new CatalogError('Informe o prazo de 1 a 90 dias úteis para ' + state + '.');
-    return [[state, /^0([.,]00?)?$/.test(fee) ? 0 : priceInCents(fee), days]];
-  });
-  if (!rates.length) throw new CatalogError('Cadastre o valor para pelo menos um estado.');
-  await db.batch([
-    db.prepare('DELETE FROM state_freight'),
-    db.prepare(`INSERT INTO state_freight(state,cents,days)
-      SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?)`).bind(JSON.stringify(rates)),
-  ]);
+/** Entregas › Melhor Envio: serviços dos Correios, origem e embalagem (a conta fica em Integrações). */
+export async function saveCarrierServices(env: Env & IntegrationEnv, form: FormData) {
+  const services = carrierServices.filter(service => form.getAll('service').includes(service));
+  if (!services.length) throw new CatalogError('Selecione as modalidades dos Correios.');
+  await env.DB.batch([save(env.DB, 'shipping_services', services.join(',')), shippingSettingsUpdate(env.DB, form)]);
 }
 
 /** Melhor Envio account: the token (encrypted) and the contact e-mail the API requires. */

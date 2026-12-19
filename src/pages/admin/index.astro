@@ -12,16 +12,22 @@ import Highlights from '../../components/admin/Highlights.astro';
 import { saveHighlight } from '../../modules/admin/highlights';
 import SortCatalog from '../../components/admin/SortCatalog.astro';
 import Taxonomy from '../../components/admin/Taxonomy.astro';
-import Optimization from '../../components/admin/Optimization.astro';
-import { saveOptimization } from '../../modules/shop/optimization';
+import SeoSettings from '../../components/admin/SeoSettings.astro';
+import Coupons from '../../components/admin/Coupons.astro';
+import ModeSettings from '../../components/admin/ModeSettings.astro';
+import { optimization, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
+import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
+import { modeNames, saveMode, storeMode } from '../../modules/admin/mode';
+import { savePix } from '../../modules/checkout/pix';
+import { defaultMessages, messageLimit, orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
+import { removeDistrict, saveDeliveryMode, saveDistrict, saveLocalArea, savePickup, saveStateTable } from '../../modules/checkout/delivery';
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
-import { removeIntegrationKey, saveCarrierAccount, saveCheckout, saveDelivery } from '../../modules/admin/integrations';
+import { removeIntegrationKey, saveCarrierAccount, saveCarrierServices, saveCheckout } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder } from '../../modules/catalog/order';
 import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
-import { saveShippingSettings } from '../../modules/checkout/shipping-settings';
 import { testCarrierQuote, type ShippingConfig } from '../../modules/checkout/shipping';
 import { updateOrder } from '../../modules/checkout/admin';
 import { shippingLabelAction } from '../../modules/checkout/shipping-labels';
@@ -40,7 +46,7 @@ import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
 import { launchChecklist } from '../../modules/admin/launch';
 import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import { upload, library, maxBytes, maxThumbBytes, maxLibraryUploads, deleteImage } from '../../modules/admin/media';
-import { settings, saveSettings, socialChannels, value } from '../../modules/admin/settings';
+import { settings, settingsUpdate, socialChannels, value } from '../../modules/admin/settings';
 import '../../styles/admin.css';
 
 const { request, url, cookies } = Astro;
@@ -59,36 +65,45 @@ const sections = {
   home: 'Visão geral',
   products: 'Produtos',
   taxonomy: 'Categorias',
-  highlights: 'Destaques',
-  delivery: 'Entregas',
-  customers: 'Cliente',
   stock: 'Estoque',
+  highlights: 'Destaques',
+  coupons: 'Cupons',
   orders: 'Pedidos',
+  customers: 'Clientes',
+  delivery: 'Entregas',
   finance: 'Financeiro',
   media: 'Mídia',
-  settings: 'Configurações',
-  optimization: 'Otimização',
+  settings: 'Dados',
+  appearance: 'Aparência',
   integrations: 'Integrações',
-  access: 'Acessos',
+  access: 'Acesso',
+  mode: 'Modelo',
 } as const;
 type Section = keyof typeof sections;
-const settingsSections = ['settings', 'optimization', 'integrations', 'access'] as const;
-const financeSections = ['finance'] as const;
-const logisticsSections = ['stock', 'delivery'] as const;
-const storefrontSections = ['products', 'taxonomy', 'highlights'] as const;
-const keys = ['products', 'orders', 'stock', 'customers', 'finance', 'media'] as const;
+// Grupos do menu: cada item da lateral abre o primeiro da sua lista; as abas aparecem no topo.
+const groups = {
+  products: { label: 'Vitrine', icon: 'products', sections: ['products', 'taxonomy', 'stock'] },
+  highlights: { label: 'Extras', icon: 'extras', sections: ['highlights', 'coupons'] },
+  orders: { label: 'Vendas', icon: 'orders', sections: ['orders', 'customers'] },
+  delivery: { label: 'Entregas', icon: 'delivery', sections: ['delivery'] },
+  finance: { label: 'Financeiro', icon: 'checkout', sections: ['finance'] },
+  media: { label: 'Mídia', icon: 'media', sections: ['media'] },
+  settings: { label: 'Configurações', icon: 'settings', sections: ['settings', 'appearance', 'integrations'] },
+  access: { label: 'Administração', icon: 'admin', sections: ['access', 'mode'] },
+} as const;
+type Group = keyof typeof groups;
+const supportSections = ['access', 'mode'];
 const requested = url.searchParams.get('view') ?? 'home';
-// Old addresses of the keys screens (Financeiro › Checkout, E-mail) now open Integrações.
+// Endereços antigos: Financeiro › Checkout e E-mail abrem Integrações; Otimização virou Aparência.
 if (requested === 'checkout' || requested === 'mail') return Astro.redirect('/admin/?view=integrations', 301);
+if (requested === 'optimization') return Astro.redirect('/admin/?view=appearance', 301);
 const view = requested;
 const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
 const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
 const orderParent = orderGroup === 'categories' ? url.searchParams.get('pai') || null : null;
 const addingLead = view === 'customers' && url.searchParams.get('novo') === 'lead';
-const inSettings = settingsSections.some(section => section === view);
-const inFinance = financeSections.some(section => section === view);
-const inLogistics = logisticsSections.some(section => section === view);
-const storefrontSection = view === 'edit' ? 'products' : storefrontSections.find(section => section === view);
+const currentGroup = (Object.keys(groups) as Group[]).find(key =>
+  (groups[key].sections as readonly string[]).includes(view === 'edit' ? 'products' : view));
 // Screens open without a session: login, the client's invite, "forgot password" and the reset link.
 const publicViews = ['login', 'convite', 'esqueci', 'redefinir'];
 const isPublicView = publicViews.includes(view);
@@ -104,8 +119,10 @@ const isSupport = role === 'support';
 const login = '/admin/?view=login';
 if (!logged && !isPublicView) return Astro.redirect(login, 303);
 if (logged && (view === 'login' || view === 'esqueci')) return Astro.redirect('/admin/', 303);
-// Only the support key manages accesses; for everyone else this screen does not exist.
-if (view === 'access' && !isSupport) return new Response(null, { status: 404 });
+// Only the support key manages accesses and the store model; for everyone else these screens do not exist.
+if (supportSections.includes(view) && !isSupport) return new Response(null, { status: 404 });
+const mode = logged ? await storeMode(env.DB) : 'loja';
+const vitrine = mode === 'vitrine';
 if (view === 'logout') {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   await access.end();
@@ -137,7 +154,7 @@ if ((view === 'access' || view === 'customers') && logged && request.method === 
   }
 }
 if (request.method === 'POST') {
-  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : (['settings', 'highlights'].includes(view)) ? maxBytes + maxThumbBytes + 16384 : 131072;
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : (['appearance', 'highlights'].includes(view)) ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)
@@ -183,7 +200,22 @@ if (request.method === 'POST') {
           return Astro.redirect('/admin/?view=taxonomy&saved=1' + (parent ? '&pai=' + encodeURIComponent(parent) : ''), 303);
         }
         else if (view === 'highlights') await saveHighlight(env, form);
-        else if (view === 'optimization') await saveOptimization(env.DB, form);
+        else if (view === 'coupons') {
+          const action = form.get('action');
+          if (action === 'toggle') await toggleCoupon(env.DB, form);
+          else if (action === 'delete') await removeCoupon(env.DB, form);
+          else await saveCoupon(env.DB, form);
+        }
+        else if (view === 'mode') {
+          const saved = await saveMode(env.DB, form);
+          return Astro.redirect('/admin/?view=mode&saved=' + saved, 303);
+        }
+        else if (view === 'appearance') {
+          const action = form.get('action');
+          if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
+          else if (action === 'seo') await saveSeo(env.DB, form);
+          else return new Response(null, { status: 400 });
+        }
         else if (view === 'customers') {
           if (form.get('action') === 'reset_link') {
             const made = await adminResetLink(env.DB, value(form, 'contact_id'), linkOrigin);
@@ -200,7 +232,8 @@ if (request.method === 'POST') {
             else await removeIntegrationKey(env.DB, action === 'infinitepay_remove' ? 'infinitepay' : 'carrier');
             return Astro.redirect('/admin/?view=integrations&saved=' + action.replace('_remove', '-off'), 303);
           }
-          if (action === 'infinitepay') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
+          if (action === 'tag') await saveTag(env.DB, value(form, 'tag'), value(form, 'value'));
+          else if (action === 'infinitepay' && !vitrine) await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
           else if (action === 'carrier_account') await saveCarrierAccount(env, form);
           else if (action === 'mail_save' || action === 'mail_test') {
             const result = await saveMail(env, form);
@@ -208,10 +241,19 @@ if (request.method === 'POST') {
           } else return new Response(null, { status: 400 });
         }
         else if (view === 'delivery') {
-          if (form.get('action') === 'test_carrier') {
+          const action = form.get('action');
+          const back = (tab: string) => Astro.redirect('/admin/?view=delivery&saved=1' + (tab ? '&editar=' + tab : ''), 303);
+          if (action === 'test_carrier') {
             shippingTest = await testCarrierQuote(env.DB, env as Env & ShippingConfig, value(form, 'test_cep'));
-          } else if (form.get('action') === 'shipping') await saveShippingSettings(env.DB, form);
-          else await saveDelivery(env, form);
+          }
+          else if (action === 'mode') await saveDeliveryMode(env.DB, form);
+          else if (action === 'pickup') await savePickup(env.DB, form);
+          else if (action === 'carrier') { await saveCarrierServices(env, form); return back('carrier'); }
+          else if (action === 'fixed') { await saveStateTable(env.DB, form); return back('fixed'); }
+          else if (action === 'local_area') { await saveLocalArea(env.DB, form); return back('local'); }
+          else if (action === 'district') { await saveDistrict(env.DB, form); return back('local'); }
+          else if (action === 'district_remove') { await removeDistrict(env.DB, form); return back('local'); }
+          else return new Response(null, { status: 400 });
         }
         else if (view === 'stock') await changeStock(env.DB, form);
         else if (view === 'orders') {
@@ -222,13 +264,19 @@ if (request.method === 'POST') {
           }
           await updateOrder(env.DB, form);
         }
+        else if (view === 'finance') {
+          if (form.get('action') !== 'pix' || !vitrine) return new Response(null, { status: 400 });
+          await savePix(env.DB, form);
+        }
         else if (view === 'settings') {
-          if (form.get('action') === 'shipping') await saveShippingSettings(env.DB, form);
-          else {
-            const action = form.get('action');
-            if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
-            else await saveSettings(env.DB, form);
-          }
+          // Dados, endereço oficial e (na vitrine) as mensagens do WhatsApp são salvos juntos.
+          const origin = parseOrigin(value(form, 'origin'));
+          const messages = vitrine ? parseMessages(form) : null;
+          await env.DB.batch([
+            settingsUpdate(env.DB, form),
+            ...originUpdate(env.DB, origin),
+            ...(messages ? [saveMessages(env.DB, messages)] : []),
+          ]);
         }
         else if (view === 'access') {
           if (form.get('action') === 'revoke') {
@@ -263,7 +311,8 @@ if (request.method === 'POST') {
 }
 const config = await settings(env.DB);
 const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
-const storeForm = form && !form.has('action') ? form : undefined;
+const storeForm = view === 'settings' ? form : undefined;
+const [seo, messages] = view === 'settings' ? await Promise.all([optimization(env.DB), orderMessages(env.DB)]) : [null, null];
 const title =
   view === 'login'
     ? 'Acesso administrativo'
@@ -277,13 +326,13 @@ const title =
       ? id
         ? 'Editar produto'
         : duplicateId ? 'Duplicar produto' : 'Novo produto'
-      : addingLead ? 'Adicionar lead' : storefrontSection ? 'Vitrine' : inLogistics ? 'Logística' : inFinance ? 'Financeiro' : sections[view as Section];
+      : addingLead ? 'Adicionar lead' : currentGroup ? groups[currentGroup].label : sections[view as Section];
 const [products, variants, media, movements, gallery, terms, productTags, sortableItems] = await Promise.all([
   !ordering && ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
   (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
     ? inventory(env.DB, view === 'edit' ? sourceId : undefined, view === 'products')
     : [],
-  !ordering && ['media', 'edit', 'highlights', 'settings'].includes(view) ? library(env.DB) : [],
+  !ordering && ['media', 'edit', 'highlights', 'appearance'].includes(view) ? library(env.DB) : [],
   view === 'stock' ? history(env.DB) : [],
   view === 'edit' && sourceId
     ? env.DB.prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
@@ -327,8 +376,11 @@ const notices: Record<string, string> = {
   stock: 'Ajuste registrado.',
   orders: url.searchParams.get('saved') === 'label' ? 'Etiqueta atualizada.' : 'Pedido atualizado.',
   media: url.searchParams.get('saved') === 'deleted' ? 'Foto removida da biblioteca.' : url.searchParams.get('saved') === 'many' ? 'Imagens adicionadas à biblioteca.' : 'Imagem adicionada à biblioteca.',
-  settings: 'Configurações atualizadas.',
-  optimization: 'Otimização atualizada.',
+  settings: 'Dados atualizados.',
+  appearance: 'Aparência atualizada.',
+  coupons: 'Cupons atualizados.',
+  finance: 'Pix atualizado.',
+  mode: 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
   integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
     : url.searchParams.get('saved') === 'mail-off' ? 'Resend desconectado. O "Esqueci minha senha" fica oculto até cadastrar outra chave.'
@@ -424,13 +476,10 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           </a>
         </div>
         <nav aria-label="Administração">
-          {keys.map((key) => (
-            <a
-              href={'/admin/?view=' + key}
-              aria-current={(key === 'products' ? !!storefrontSection : key === 'stock' ? inLogistics : key === 'finance' ? inFinance : view === key) ? 'page' : undefined}
-            >
-              <Icon name={key === 'finance' ? 'checkout' : key} />
-              {key === 'products' ? 'Vitrine' : key === 'stock' ? 'Logística' : sections[key]}
+          {(['products', 'highlights', 'orders', 'delivery', 'finance', 'media'] as const).map((key) => (
+            <a href={'/admin/?view=' + key} aria-current={currentGroup === key ? 'page' : undefined}>
+              <Icon name={groups[key].icon} />
+              {groups[key].label}
             </a>
           ))}
         </nav>
@@ -438,9 +487,14 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           <a href={store.url} target="_blank" rel="noopener">
             <Icon name="open" /> Ver loja
           </a>
-          <a href="/admin/?view=settings" aria-current={inSettings ? 'page' : undefined}>
+          <a href="/admin/?view=settings" aria-current={currentGroup === 'settings' ? 'page' : undefined}>
             <Icon name="settings" /> Configurações
           </a>
+          {isSupport && (
+            <a href="/admin/?view=access" aria-current={currentGroup === 'access' ? 'page' : undefined}>
+              <Icon name="admin" /> Administração
+            </a>
+          )}
         </div>
       </aside>
       <div class="workspace">
@@ -476,24 +530,16 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               </a>
             )}
           </div>
-          {inSettings && (
-            <nav class="section-nav" aria-label="Configurações">
-              {settingsSections.filter(section => section !== 'access' || isSupport).map(section => (
-                <a href={'/admin/?view=' + section} aria-current={section === view ? 'page' : undefined}>
-                  {section === 'settings' ? 'Loja' : sections[section]}
-                </a>
-              ))}
-            </nav>
-          )}
-          {(inLogistics || (storefrontSection && view !== 'edit')) && (
-            <nav class="section-nav" aria-label={inLogistics ? 'Logística' : inFinance ? 'Financeiro' : 'Vitrine'}>
-              {(inLogistics ? logisticsSections : inFinance ? financeSections : storefrontSections).map(section => (
+          {currentGroup && view !== 'edit' && groups[currentGroup].sections.length > 1 && (
+            <nav class="section-nav" aria-label={groups[currentGroup].label}>
+              {groups[currentGroup].sections.map(section => (
                 <a href={'/admin/?view=' + section} aria-current={view === section ? 'page' : undefined}>
-                  {section === 'finance' ? 'Pagamentos' : sections[section]}
+                  {sections[section]}
                 </a>
               ))}
             </nav>
           )}
+          {currentGroup === 'access' && <p class="muted">Só a chave de suporte vê esta área. Modelo atual: <strong>{modeNames[mode]}</strong>.</p>}
           {!error && url.searchParams.has('bemvindo') && (
             <p role="status" class="success">Senha salva. Você já está no painel.</p>
           )}
@@ -534,10 +580,11 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'orders' && <Orders />}
           {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
           {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
-          {view === 'finance' && <Finance />}
-          {view === 'optimization' && <Optimization form={form} />}
+          {view === 'finance' && <Finance {vitrine} {form} />}
+          {view === 'coupons' && <Coupons {form} />}
+          {view === 'mode' && <ModeSettings />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
-          {view === 'integrations' && <Integrations {form} storeName={config.name} />}
+          {view === 'integrations' && <Integrations {form} storeName={config.name} {vitrine} />}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
           {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} />}
           {view === 'edit' && (
@@ -673,15 +720,39 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                   <input name={key} type="url" maxlength="500" placeholder="https://" value={storeForm ? value(storeForm, key) : config.details?.[key as keyof typeof socialChannels]} />
                 </label>
               ))}
-              <button>Salvar dados e contatos</button>
+              <h2>Endereço oficial da loja</h2>
+              <label>Domínio HTTPS
+                <input name="origin" type="url" maxlength="200" placeholder="https://minhaloja.com.br" value={storeForm ? value(storeForm, 'origin') : seo?.origin} />
+                <small class="muted">Usado nos links enviados aos compradores, no Google e nas integrações.</small>
+              </label>
+              {vitrine && messages && (
+                <>
+                  <h2>Mensagens do WhatsApp</h2>
+                  <p class="muted">Frase que abre a mensagem quando o comprador toca em cada botão da página do pedido. O resumo do pedido e o link vêm logo abaixo.</p>
+                  {(['paid', 'help'] as const).map(kind => (
+                    <div class="stack wa-message">
+                      <label>{kind === 'paid' ? 'Botão "Já paguei, enviar comprovante"' : 'Botão "Falar com um atendente"'}
+                        <textarea name={'message_' + kind} maxlength={messageLimit} rows="2" required data-default={defaultMessages[kind]}>{storeForm ? value(storeForm, 'message_' + kind) : messages[kind]}</textarea>
+                      </label>
+                      <div class="row">
+                        <small class="muted" data-count>0/{messageLimit}</small>
+                        <button type="button" class="link" data-reset>Voltar ao padrão</button>
+                      </div>
+                      <p class="preview"><small class="muted">Prévia:</small><br /><span data-preview></span><br /><small class="muted">Pedido 1A2B3C… · itens · total · link do pedido</small></p>
+                    </div>
+                  ))}
+                </>
+              )}
+              <button>Salvar dados</button>
             </form>
           )}
-          {view === 'settings' && <>
+          {view === 'appearance' && <>
             <StoreImageSettings kind="logo" imageId={config.logo_id} {media} />
             <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} />
             <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} />
+            <SeoSettings {form} />
           </>}
-          {inSettings && (
+          {(currentGroup === 'settings' || currentGroup === 'access') && (
             <form method="post" action="/admin/?view=logout">
               <button class="secondary"><Icon name="logout" /> Sair</button>
             </form>
@@ -730,4 +801,14 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
   }
   search?.addEventListener('input', update);
   filter?.addEventListener('change', update);
+  document.querySelectorAll<HTMLElement>('.wa-message').forEach(box => {
+    const field = box.querySelector('textarea')!;
+    const sync = () => {
+      box.querySelector('[data-preview]')!.textContent = field.value;
+      box.querySelector('[data-count]')!.textContent = field.value.length + '/' + field.maxLength;
+    };
+    box.querySelector('[data-reset]')!.addEventListener('click', () => { field.value = field.dataset.default ?? ''; sync(); });
+    field.addEventListener('input', sync);
+    sync();
+  });
 </script>

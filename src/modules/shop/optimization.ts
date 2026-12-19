@@ -10,27 +10,44 @@ export async function optimization(db: D1Database) {
   return await db.prepare('SELECT * FROM store_optimization WHERE id=1').first<typeof defaults>() ?? defaults;
 }
 
-export async function saveOptimization(db: D1Database, form: FormData) {
-  const origin = value(form, 'origin');
+// A otimização foi dividida: endereço oficial em Dados, SEO em Aparência e as tags em Integrações.
+const ensureRow = (db: D1Database) => db.prepare('INSERT OR IGNORE INTO store_optimization(id) VALUES(1)');
+
+export function parseOrigin(origin: string) {
   const url = URL.canParse(origin) ? new URL(origin) : null;
   if (origin && (!url || url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash ||
     url.username || url.password || url.port || !url.hostname.includes('.')))
     throw new CatalogError('Informe o endereço HTTPS da loja, sem caminhos ou parâmetros.');
+  return url?.origin ?? '';
+}
+
+export function originUpdate(db: D1Database, origin: string) {
+  return [ensureRow(db), db.prepare('UPDATE store_optimization SET origin=? WHERE id=1').bind(origin)];
+}
+
+export async function saveSeo(db: D1Database, form: FormData) {
   const { title, description } = searchMetadata(form);
-  const pixel = value(form, 'meta_pixel');
-  const tag = value(form, 'google_tag').toUpperCase();
-  const analytics = value(form, 'analytics').toUpperCase();
-  if (pixel && !/^\d{8,24}$/.test(pixel)) throw new CatalogError('Informe apenas o ID numérico do Meta Pixel.');
-  if (tag && !/^GTM-[A-Z0-9]{4,16}$/.test(tag)) throw new CatalogError('Informe um ID válido do Google Tag Manager (GTM-…).');
-  if (analytics && !/^G-[A-Z0-9]{5,20}$/.test(analytics)) throw new CatalogError('Informe um ID válido do Google Analytics 4 (G-…).');
   const image = value(form, 'image_id') || null;
   if (image && !await db.prepare('SELECT id FROM media WHERE id=?').bind(image).first())
     throw new CatalogError('Selecione uma imagem disponível na Biblioteca.');
-  await db.prepare(`INSERT INTO store_optimization(id,origin,title,description,image_id,meta_pixel,google_tag,analytics,indexing)
-    VALUES(1,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,title=excluded.title,
-    description=excluded.description,image_id=excluded.image_id,meta_pixel=excluded.meta_pixel,
-    google_tag=excluded.google_tag,analytics=excluded.analytics,indexing=excluded.indexing`)
-    .bind(url?.origin ?? '', title, description, image, pixel, tag, analytics, Number(form.has('indexing'))).run();
+  await db.batch([ensureRow(db), db.prepare('UPDATE store_optimization SET title=?,description=?,image_id=?,indexing=? WHERE id=1')
+    .bind(title, description, image, Number(form.has('indexing')))]);
+}
+
+export const tagFields = {
+  meta_pixel: { label: 'Meta Pixel', hint: 'Somente o ID numérico do Pixel.', pattern: /^\d{8,24}$/, error: 'Informe apenas o ID numérico do Meta Pixel.' },
+  google_tag: { label: 'Google Tag Manager', hint: 'ID do contêiner, como GTM-ABC123.', pattern: /^GTM-[A-Z0-9]{4,16}$/, error: 'Informe um ID válido do Google Tag Manager (GTM-…).' },
+  analytics: { label: 'Google Analytics 4', hint: 'ID de medição, como G-ABC123.', pattern: /^G-[A-Z0-9]{5,20}$/, error: 'Informe um ID válido do Google Analytics 4 (G-…).' },
+} as const;
+export type TagField = keyof typeof tagFields;
+
+/** Salva (ou apaga, com valor vazio) um único ID de medição. */
+export async function saveTag(db: D1Database, name: string, raw: string) {
+  if (!Object.hasOwn(tagFields, name)) throw new CatalogError('Escolha a tag que deseja salvar.');
+  const field = tagFields[name as TagField];
+  const tag = name === 'meta_pixel' ? raw.trim() : raw.trim().toUpperCase();
+  if (tag && !field.pattern.test(tag)) throw new CatalogError(field.error);
+  await db.batch([ensureRow(db), db.prepare(`UPDATE store_optimization SET ${name}=? WHERE id=1`).bind(tag)]);
 }
 
 export function canonicalOrigin(config: typeof defaults, url: URL, fallback?: string) {

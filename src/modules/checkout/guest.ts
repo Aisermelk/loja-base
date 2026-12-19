@@ -14,17 +14,23 @@ export async function guestCustomer(db: D1Database, cookies: AstroCookies, url: 
     WHERE s.digest=? AND s.expires>? AND c.guest_email IS NOT NULL`).bind(digest(token), now()).first<Customer>();
 }
 
-export async function createGuest(db: D1Database, cookies: AstroCookies, url: URL, name: string, email: string) {
+export async function createGuest(db: D1Database, cookies: AstroCookies, url: URL, name: string, email: string, phone = '') {
   const id = crypto.randomUUID();
   const token = randomBytes(32).toString('hex');
   await db.batch([
-    db.prepare(`INSERT INTO customers(id,name,email,password_hash,guest_email)
-      VALUES(?,?,?,'',?)`).bind(id, name, id + '@guest.invalid', email),
+    db.prepare(`INSERT INTO customers(id,name,email,phone,password_hash,guest_email)
+      VALUES(?,?,?,?,'',?)`).bind(id, name, id + '@guest.invalid', phone, email),
     db.prepare('INSERT INTO customer_sessions(digest,customer_id,expires) VALUES(?,?,?)')
       .bind(digest(token), id, now() + lifetime),
   ]);
   cookies.set(cookieName(url), token, {
     path: '/', httpOnly: true, secure: url.protocol === 'https:', sameSite: 'lax', maxAge: lifetime,
   });
-  return { id, name, email, phone: '', cart: '' };
+  return { id, name, email, phone, cart: '' };
+}
+
+/** Na vitrine, quem compra sem conta pode corrigir nome, WhatsApp e e-mail a cada pedido. */
+export async function updateGuest(db: D1Database, id: string, name: string, email: string, phone: string) {
+  await db.prepare('UPDATE customers SET name=?,guest_email=?,phone=? WHERE id=? AND guest_email IS NOT NULL')
+    .bind(name, email, phone, id).run();
 }

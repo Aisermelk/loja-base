@@ -1,10 +1,11 @@
 ---
 import { env } from 'cloudflare:workers';
-import { adminOrders } from '../../modules/checkout/admin';
-import { statusNames } from '../../modules/customer/account';
+import { adminOrders, orderFilters } from '../../modules/checkout/admin';
 import { money } from '../../modules/shop/catalog';
 import { canIssueLabel } from '../../modules/checkout/shipping-labels';
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
+import { nextSteps, statusLabel } from '../../modules/checkout/status';
+import { phoneLabel } from '../../modules/checkout/whatsapp-order';
 import ShippingLabel from './ShippingLabel.astro';
 
 const status = Astro.url.searchParams.get('status') ?? '';
@@ -12,7 +13,6 @@ const cursor = Astro.url.searchParams.get('antes') ?? '';
 const requestedOrder = (Astro.url.searchParams.get('pedido') ?? '').slice(0, 36);
 const rows = await adminOrders(env.DB, status, /^\d{1,15}$/.test(cursor) ? cursor : '', requestedOrder);
 const packageDefaults = await shippingSettings(env.DB, env as Env & ShippingDefaults);
-const next = { paid: 'preparing', preparing: 'shipped', shipped: 'delivered' } as const;
 const notificationLabels: Record<string, string> = {
   pending: 'Aguardando envio ou configuração',
   sending: 'Enviando',
@@ -22,14 +22,13 @@ const notificationLabels: Record<string, string> = {
   expired: 'Prazo de envio expirado',
 };
 const notificationRecipients = { store: 'Loja', buyer: 'Comprador' };
-const nextLabel = { preparing: 'Iniciar preparação', shipped: 'Registrar envio', delivered: 'Confirmar entrega' };
 ---
 
 <form method="get" class="panel stack">
   <input type="hidden" name="view" value="orders" />
   <label>Status <select name="status">
     <option value="">Todos</option>
-    {Object.entries(statusNames).map(([code, label]) => <option value={code} selected={code === status}>{label}</option>)}
+    {Object.entries(orderFilters).map(([code, label]) => <option value={code} selected={code === status}>{label}</option>)}
   </select></label>
   <button>Filtrar</button>
 </form>
@@ -38,33 +37,65 @@ const nextLabel = { preparing: 'Iniciar preparação', shipped: 'Registrar envio
   const items = JSON.parse(order.items) as { name: string; quantity: number; sku: string; note?: string }[];
   const notifications = JSON.parse(order.notifications) as Partial<Record<keyof typeof notificationRecipients, string>>;
   const address = JSON.parse(order.delivery_address) as string[];
-  const provider = order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
-  const action = order.status in next ? next[order.status as keyof typeof next] : undefined;
-  const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status)
-    && canIssueLabel(order.shipping_label);
+  const vitrine = order.channel === 'vitrine';
+  const provider = vitrine ? 'Pix manual' : order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
+  const steps = order.needs_review ? [] : nextSteps(order.status, order.delivery_kind);
+  const carrier = canIssueLabel(order.shipping_label);
+  const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;
+  const label = statusLabel(order.status, order.delivery_kind, order.channel, vitrine);
   return (
     <details class="panel" open={!!requestedOrder}>
-      <summary class="order-summary">{order.number} · {statusNames[order.status]} · {money(order.total_cents)}</summary>
-      <p>{order.name} · {order.email}</p>
+      <summary class="order-summary">{order.number} · {label} · {money(order.total_cents)}
+        {order.paid_notice_at && order.status === 'pending' && <span class="tag">Comprovante enviado</span>}
+        {order.help_at && <span class="tag">Atendimento solicitado</span>}
+      </summary>
+      <p>{order.name}{order.email && ' · ' + order.email}{order.phone && ' · WhatsApp ' + phoneLabel(order.phone)}</p>
       <ul>{items.map(item => <li>{item.quantity} × {item.name} · {item.sku}
         {item.note && <><br /><strong>Observação: {item.note}</strong></>}</li>)}</ul>
-      <p>{order.shipping_label} · {address.filter(Boolean).join(' · ')}</p>
+      {order.discount_cents > 0 && <p>Desconto {order.coupon_code ? '(' + order.coupon_code + ')' : ''}: − {money(order.discount_cents)}</p>}
+      <p>{order.shipping_label}
+        {order.delivery_kind !== 'pickup' && address.filter(Boolean).length > 0 && ' · ' + address.filter(Boolean).join(' · ')}</p>
       {order.payment_id && <p>Pagamento via {provider}: {order.payment_id.replace(/^infinitepay:/, '')}</p>}
       {Object.entries(notifications).map(([recipient, state]) => (
         <p>WhatsApp · {notificationRecipients[recipient as keyof typeof notificationRecipients]} · {notificationLabels[state]}</p>
       ))}
-      <a href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver pagamento no Financeiro</a>
+      {!vitrine && <a href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver pagamento no Financeiro</a>}
       {order.tracking && <p>Rastreio: {order.tracking}</p>}
       {(order.label_state || canStage) && <ShippingLabel {order} {canStage} {packageDefaults} />}
       {order.needs_review ? (
         <p role="status">Pagamento em revisão. Consulte as transações do pedido na plataforma {provider}.</p>
-      ) : action && (
-        <form method="post" class="stack">
-          <input type="hidden" name="order" value={order.id} />
-          <input type="hidden" name="status" value={action} />
-          {action === 'shipped' && <label>Código de rastreio <input name="tracking" value={order.tracking ?? ''} required maxlength="80" /></label>}
-          <button>{nextLabel[action]}</button>
-        </form>
+      ) : (
+        <div class="row actions">
+          {vitrine && order.status === 'pending' && (
+            <form method="post">
+              <input type="hidden" name="order" value={order.id} />
+              <input type="hidden" name="status" value="paid" />
+              <button>Marcar como pago</button>
+            </form>
+          )}
+          {steps.map(([step, text]) => (
+            <form method="post" class="stack">
+              <input type="hidden" name="order" value={order.id} />
+              <input type="hidden" name="status" value={step} />
+              {step === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup' && (
+                <label>Código de rastreio{!carrier && <small class="muted"> (opcional)</small>}
+                  <input name="tracking" value={order.tracking ?? ''} required={carrier} maxlength="80" /></label>
+              )}
+              <button>{text}</button>
+            </form>
+          ))}
+          {vitrine && ['pending', 'paid', 'preparing'].includes(order.status) && (
+            <details class="cancel">
+              <summary>Cancelar pedido</summary>
+              <form method="post" class="stack">
+                <input type="hidden" name="order" value={order.id} />
+                <input type="hidden" name="status" value="cancelled" />
+                <p class="muted">{order.status === 'pending' ? 'O pedido será cancelado.' : 'O estoque dos itens volta para a loja. Devolva o Pix ao comprador, se for o caso.'}</p>
+                <button class="secondary">Confirmar cancelamento</button>
+              </form>
+            </details>
+          )}
+        </div>
       )}
     </details>
   );
@@ -74,4 +105,6 @@ const nextLabel = { preparing: 'Iniciar preparação', shipped: 'Registrar envio
 )}
 <style>
   .order-summary { cursor: pointer; overflow-wrap: anywhere; }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--line); font-size: .8em; }
+  .actions { flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 </style>

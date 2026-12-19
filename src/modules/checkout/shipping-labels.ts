@@ -31,7 +31,7 @@ class ProviderError extends CatalogError {
 }
 
 async function request<T>(carrier: Carrier, path: string, body?: unknown): Promise<T> {
-  if (!carrier.token || !carrier.contact) throw new CatalogError('Configure o Melhor Envio em Logística → Entregas.');
+  if (!carrier.token || !carrier.contact) throw new CatalogError('Conecte o Melhor Envio em Configurações › Integrações.');
   const response = await fetch('https://' + carrier.host + '/api/v2/me/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {

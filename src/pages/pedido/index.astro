@@ -1,0 +1,113 @@
+---
+// Página do pedido da vitrine: resumo, Pix com o valor exato e os botões do WhatsApp.
+// Abre só com o link secreto (?t=), que vai na mensagem para a loja e fica com o comprador.
+import { env } from 'cloudflare:workers';
+import Shop from '../../layouts/Shop.astro';
+import { acceptsRequest } from '../../modules/admin/auth';
+import { noteBuyerAction, orderByToken, orderLines } from '../../modules/checkout/orders';
+import { pixPayload, pixReady, pixSettings } from '../../modules/checkout/pix';
+import { orderMessages, orderSummary, whatsappLink } from '../../modules/checkout/whatsapp-order';
+import { statusLabel } from '../../modules/checkout/status';
+import { settings } from '../../modules/admin/settings';
+import { officialStoreUrl } from '../../config/store';
+import { money } from '../../modules/shop/catalog';
+import '../../styles/account.css';
+
+const { request, url } = Astro;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+// O link tem o segredo do pedido: nada de Referer para o WhatsApp nem indexação.
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
+const db = env.DB;
+const token = url.searchParams.get('t') ?? '';
+const order = await orderByToken(db, token);
+if (!order) return new Response('Pedido não encontrado. Confira o link.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+const [lines, config, pix, messages, buyer] = await Promise.all([
+  orderLines(db, order.id),
+  settings(db),
+  pixSettings(db),
+  orderMessages(db),
+  db.prepare('SELECT name,phone FROM customers WHERE id=?').bind(order.customer_id).first<{ name: string; phone: string }>(),
+]);
+const phone = config.details?.whatsapp ?? '';
+const origin = officialStoreUrl(url)?.origin ?? url.origin;
+const link = origin + '/pedido/?t=' + token;
+const summary = (intro: string) => orderSummary(intro, order, lines, config.name, buyer ?? { name: '', phone: '' }, link);
+if (request.method === 'POST') {
+  const form = await request.formData();
+  const action = form.get('action') === 'paid' ? 'paid' : 'help';
+  if (!phone) return Astro.redirect('/pedido/?t=' + token, 303);
+  await noteBuyerAction(db, order.id, action);
+  return Astro.redirect(whatsappLink(phone, summary(messages[action])), 303);
+}
+const showPix = pixReady(pix) && order.status === 'pending' && order.total_cents > 0;
+const payload = showPix ? pixPayload({ key: pix.key, name: pix.name, city: pix.city, cents: order.total_cents, reference: order.number }) : '';
+const address = (JSON.parse(order.delivery_address) as string[]).slice(1).filter(Boolean).join(' · ');
+---
+
+<Shop title={'Pedido ' + order.number}>
+  <div class="checkout order-page">
+    <h1>Pedido {order.number}</h1>
+    <p class="status">{statusLabel(order.status, order.delivery_kind, 'vitrine', showPix)}</p>
+    <div class="order-grid">
+      {showPix && (
+        <section class="summary pix">
+          <h2>Pague com Pix</h2>
+          <div class="qr" data-pix-qr={payload}></div>
+          <p>Valor: <strong>{money(order.total_cents)}</strong> · {pix.name}</p>
+          <label for="pix-code">Pix copia e cola</label>
+          <textarea id="pix-code" readonly rows="4">{payload}</textarea>
+          <button type="button" class="cta" data-copy="pix-code" hidden>Copiar código Pix</button>
+          <p class="muted">Abra o app do seu banco, escolha Pix › Ler QR code ou Pix copia e cola, confira o valor e confirme. Depois envie o comprovante pelo WhatsApp.</p>
+        </section>
+      )}
+      <section class="summary">
+        <h2>Resumo</h2>
+        {lines.map(line => (
+          <div class="between"><span>{line.quantity} × {line.name} · {line.size} ({line.color}){line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>
+        ))}
+        <p>Subtotal <strong>{money(order.subtotal_cents)}</strong></p>
+        {order.discount_cents > 0 && <p>Cupom {order.coupon_code} <strong>−{money(order.discount_cents)}</strong></p>}
+        <p>{order.shipping_label} · {order.shipping_cents ? money(order.shipping_cents) : 'grátis'}</p>
+        {address && <p>{address}</p>}
+        <p>Total <strong>{money(order.total_cents)}</strong></p>
+        {phone ? (
+          <div class="actions">
+            {order.status === 'pending' && showPix && (
+              <form method="post" target="_blank"><input type="hidden" name="action" value="paid" />
+                <button class="cta">Já paguei, enviar comprovante pelo WhatsApp</button></form>
+            )}
+            {order.status === 'pending' && !showPix && (
+              <form method="post" target="_blank"><input type="hidden" name="action" value="paid" />
+                <button class="cta">Enviar pedido pelo WhatsApp</button></form>
+            )}
+            <form method="post" target="_blank"><input type="hidden" name="action" value="help" />
+              <button class="cta outline">Falar com um atendente</button></form>
+          </div>
+        ) : <p class="muted">Guarde o link desta página para acompanhar o pedido.</p>}
+        <p class="muted">Guarde este link: ele abre o seu pedido a qualquer momento.</p>
+      </section>
+    </div>
+  </div>
+</Shop>
+
+<script>
+  import '../../scripts/pix-qr';
+</script>
+
+<style>
+  .checkout { width: min(100% - 2rem, 68rem); margin: 2rem auto 4rem; }
+  .checkout h1 { overflow-wrap: anywhere; font-size: clamp(1.6rem, 6vw, 2.6rem); }
+  .order-page .status { font-weight: 600; }
+  .order-grid { display: grid; gap: 1.5rem; align-items: start; }
+  .pix { display: grid; gap: .6rem; }
+  .qr { width: min(100%, 15rem); aspect-ratio: 1; margin: 0 auto; }
+  .qr :global(svg) { width: 100%; height: 100%; display: block; }
+  textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; resize: none; }
+  .actions { display: grid; gap: .6rem; margin-top: 1rem; }
+  .actions button { width: 100%; }
+  .actions .outline { background: transparent; color: inherit; border: 1px solid currentColor; }
+  .actions .outline:hover { background: rgb(0 0 0 / .05); }
+  @media (min-width: 48rem) { .order-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+</style>

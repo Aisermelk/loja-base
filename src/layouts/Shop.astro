@@ -9,6 +9,7 @@ import { settings, socialChannels, type Settings } from '../modules/admin/settin
 import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseAvailability } from '../modules/shop/catalog';
 import { readCart, type Cart } from '../modules/shop/cart';
+import { storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
 import '../styles/shop.css';
 interface Props {
@@ -35,6 +36,8 @@ const menuLinks = [
   ...(showcase.offers ? [{ href: '/#ofertas', label: 'Promoções', icon: 'tag' as const }] : []),
 ];
 const firstName = Astro.locals.customer?.name.trim().split(/\s+/)[0];
+// Na vitrine não há conta de comprador.
+const accounts = (Astro.locals.mode ?? await storeMode(env.DB)) !== 'vitrine';
 const origin = optimize && canonicalOrigin(optimize, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN);
 const canonical = publicPage && origin ? new URL(publicPage.path, origin).href : '';
 const shareImage = optimize?.image_id ?? config.banner_id ?? config.mobile_banner_id;
@@ -106,16 +109,16 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         {categories.map(term => <a class:list={[{ 'drawer-subcategory': term.parent_id }]} href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}><Icon name="product" size={20} />{term.name}</a>)}
       </nav>}
     </div>
-    <nav class="drawer-bottom" aria-label={whatsappLink ? 'Atendimento e conta' : 'Conta'}>
+    {(whatsappLink || accounts) && <nav class="drawer-bottom" aria-label={whatsappLink ? (accounts ? 'Atendimento e conta' : 'Atendimento') : 'Conta'}>
       {whatsappLink && <a href={whatsappLink} target="_blank" rel="noopener noreferrer">
         <Icon name="whatsapp" size={20} />
         <span>Fale conosco</span>
       </a>}
-      <a class="drawer-account" href="/conta/">
+      {accounts && <a class="drawer-account" href="/conta/">
         <Icon name="user" />
         <span>{firstName || 'Entre ou cadastre-se'}</span>
-      </a>
-    </nav>
+      </a>}
+    </nav>}
   </dialog>
   <dialog class="search-dialog" id="search-dialog" aria-label="Buscar produtos">
     <div class="between">

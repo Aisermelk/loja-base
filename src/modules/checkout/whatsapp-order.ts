@@ -1,0 +1,69 @@
+import { CatalogError } from '../catalog/input.ts';
+import { integrationSettings } from '../admin/integrations.ts';
+import { value } from '../admin/settings.ts';
+
+// Mensagens que o comprador da vitrine manda para a loja pelo WhatsApp.
+// A loja edita só a frase de abertura; o resumo do pedido é sempre o sistema que monta.
+export const defaultMessages = {
+  paid: 'Olá! Fiz o pagamento via Pix, segue o comprovante.',
+  help: 'Olá! Preciso falar com um atendente sobre o meu pedido.',
+};
+export type Messages = typeof defaultMessages;
+export const messageLimit = 200;
+
+export async function orderMessages(db: D1Database): Promise<Messages> {
+  const raw = (await integrationSettings(db, ['wa_messages'])).get('wa_messages');
+  try {
+    const saved = raw ? JSON.parse(raw) as Partial<Messages> : {};
+    return { paid: saved.paid || defaultMessages.paid, help: saved.help || defaultMessages.help };
+  } catch {
+    return defaultMessages;
+  }
+}
+
+export function parseMessages(form: FormData): Messages {
+  const clean = (key: keyof Messages) => value(form, 'message_' + key).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ');
+  const messages = { paid: clean('paid') || defaultMessages.paid, help: clean('help') || defaultMessages.help };
+  if (messages.paid.length > messageLimit || messages.help.length > messageLimit)
+    throw new CatalogError('As mensagens do WhatsApp podem ter até ' + messageLimit + ' caracteres.');
+  return messages;
+}
+
+export function saveMessages(db: D1Database, messages: Messages) {
+  return db.prepare(`INSERT INTO integration_settings(name,value) VALUES('wa_messages',?)
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(JSON.stringify(messages));
+}
+
+const brl = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const phoneLabel = (phone: string) =>
+  phone.replace(/^55/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+
+export type MessageOrder = {
+  number: string; subtotal_cents: number; discount_cents: number; coupon_code: string | null;
+  shipping_label: string; shipping_cents: number; total_cents: number; delivery_address: string; delivery_kind: string | null;
+};
+export type MessageItem = { name: string; color: string; size: string; quantity: number; price_cents: number; note: string };
+
+/** Resumo do pedido para o WhatsApp: itens, cupom, entrega, total, comprador e o link do pedido. */
+export function orderSummary(intro: string, order: MessageOrder, items: MessageItem[], store: string,
+  buyer: { name: string; phone: string }, link: string) {
+  const address = (JSON.parse(order.delivery_address) as string[]).slice(1).filter(Boolean).join(', ');
+  const lines = [
+    intro,
+    '',
+    'Pedido ' + order.number + ' – ' + store,
+    ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
+      brl(item.quantity * item.price_cents) + (item.note ? '\n  Obs.: ' + item.note : '')),
+    'Subtotal: ' + brl(order.subtotal_cents),
+    ...(order.discount_cents ? ['Cupom ' + (order.coupon_code ?? '') + ': −' + brl(order.discount_cents)] : []),
+    'Entrega: ' + order.shipping_label + ' – ' + (order.shipping_cents ? brl(order.shipping_cents) : 'grátis'),
+    ...(address ? [(order.delivery_kind === 'pickup' ? 'Local: ' : 'Endereço: ') + address] : []),
+    'Total: ' + brl(order.total_cents),
+    'Nome: ' + buyer.name + (buyer.phone ? ' – ' + phoneLabel(buyer.phone) : ''),
+    '',
+    'Ver pedido: ' + link,
+  ];
+  return lines.join('\n');
+}
+
+export const whatsappLink = (phone: string, text: string) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);

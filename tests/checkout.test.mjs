@@ -74,9 +74,10 @@ test('criação reserva a última unidade, repetições são seguras e aprovaç�
   const b = await makeQuote(db, config, user('b'), 'bb');
   await assert.rejects(makeQuote(db, config, user('b'), 'aa'), /endereço/);
   const [first, second] = await Promise.allSettled([createOrder(db, user('a'), a, '1'), createOrder(db, user('b'), b, '1')]);
-  assert.equal(first.value, a);
+  assert.equal(first.value.id, a);
+  assert.equal(first.value.token, null);
   assert.match(second.reason.message, /estoque/);
-  assert.equal(await createOrder(db, user('a'), a, '1'), a);
+  assert.equal((await createOrder(db, user('a'), a, '1')).id, a);
   assert.equal(await getOrder(db, 'b', a), null);
   assert.deepEqual({ ...sqlite.prepare('SELECT stock,reserved FROM variants').get() }, { stock: 1, reserved: 1 });
   assert.equal(sqlite.prepare("SELECT cart FROM customers WHERE id='a'").get().cart, '');
@@ -244,7 +245,7 @@ test('frete fixo usa a UF, aceita frete grátis e dispensa credenciais externas'
   await db.prepare("INSERT INTO integration_settings VALUES('shipping_mode','fixed')").run();
   await db.prepare("INSERT INTO state_freight VALUES('DF',0,3),('SP',1590,7)").run();
   assert.deepEqual(await quoteShipping(db, {}, '71720575', [], 'DF'), [
-    { id:'fixo-DF', label:'Frete fixo · DF', cents:0, days:3 },
+    { id:'fixo-DF', label:'Frete fixo · DF', cents:0, days:3, kind:'national' },
   ]);
   assert.equal((await quoteShipping(db, {}, '01001000', [], 'SP'))[0].cents, 1590);
   assert.deepEqual(await quoteShipping(db, {}, '70000001', [], 'GO'), []);
@@ -277,7 +278,7 @@ test('etiqueta exige pagamento e confirmação do preço, compra uma vez e salva
   let print = false;
   const fetch = t.mock.method(globalThis, 'fetch', async () => shipping());
   const quote = await makeQuote(db, config, user('a'), 'aa');
-  const order = await createOrder(db, user('a'), quote, '1');
+  const { id: order } = await createOrder(db, user('a'), quote, '1');
   sqlite.prepare("UPDATE orders SET shipping_label='Correios · PAC' WHERE id=?").run(order);
   const form = new FormData();
   for (const [key, value] of Object.entries({

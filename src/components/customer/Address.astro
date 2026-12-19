@@ -1,24 +1,31 @@
 ---
 import { states } from '../../modules/customer/fields';
 import type { Address } from '../../modules/customer/account';
+import type { District, LocalArea } from '../../modules/checkout/delivery';
+import { money } from '../../modules/shop/catalog';
 interface Props {
   current?: Address;
   form?: FormData;
   name: string;
-  guestContact?: boolean;
+  /** Contato de quem compra sem conta: 'loja' pede e-mail; 'vitrine' pede WhatsApp (e-mail opcional). */
+  guestContact?: false | 'loja' | 'vitrine';
+  /** Entrega local: o bairro é escolhido na lista, com o valor ao lado, e o CEP fica opcional. */
+  districts?: District[];
+  area?: LocalArea;
+  cancel?: string;
 }
-const { current, form, name, guestContact } = Astro.props;
-const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 'recipient' ? name : ''));
+const { current, form, name, guestContact, districts = [], area, cancel = '/conta/?aba=enderecos' } = Astro.props;
+const local = districts.length > 0;
+const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ??
+  (k === 'recipient' ? name : local && k === 'city' ? area?.city ?? '' : local && k === 'state' ? area?.state ?? '' : ''));
+const choices = districts.map(d => ({ name: d.name, label: d.name + ' – ' + (d.cents ? money(d.cents) : 'grátis') + (d.eta ? ' · ' + d.eta : '') }));
 ---
 
 <form method="post" class="account-form">
   <input type="hidden" name="action" value="save" />
   <input type="hidden" name="id" value={current?.id ?? ''} />
-  {guestContact && <label>E-mail para contato
-    <input name="email" type="email" autocomplete="email" maxlength="254" required value={String(form?.get('email') ?? '')} />
-  </label>}
   <label>
-    Nome de quem recebe
+    {guestContact ? 'Seu nome' : 'Nome de quem recebe'}
     <input
       name="recipient"
       value={val('recipient')}
@@ -27,9 +34,24 @@ const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 
       required
     />
   </label>
+  {guestContact === 'vitrine' && <label>WhatsApp com DDD
+    <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(form?.get('phone') ?? '')} />
+  </label>}
+  {guestContact && <label>E-mail{guestContact === 'vitrine' && <small class="optional"> (opcional)</small>}
+    <input name="email" type="email" autocomplete="email" maxlength="254" required={guestContact === 'loja'} value={String(form?.get('email') ?? '')} />
+  </label>}
+  {local ? (
+    <div class="district-field" data-districts={JSON.stringify(choices)}>
+      <label for="district-input">Bairro</label>
+      <input id="district-input" name="district" value={val('district')} maxlength="100" required autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="district-list" placeholder="Digite seu bairro" />
+      <ul id="district-list" role="listbox" hidden></ul>
+      <small class="muted">Entregamos nos bairros da lista{area?.notes ? '. ' + area.notes : '.'}</small>
+    </div>
+  ) : null}
   <div class="field-pair">
     <label>
-      CEP
+      CEP{local && <small class="optional"> (opcional)</small>}
       <input
         name="postal_code"
         value={val('postal_code')}
@@ -38,7 +60,7 @@ const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 
         placeholder="00000-000"
         inputmode="numeric"
         pattern="[0-9]{5}-?[0-9]{3}"
-        required
+        required={!local}
       />
     </label>
     <label>
@@ -63,10 +85,10 @@ const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 
       required
     />
   </label>
-  <label>
+  {!local && <label>
     Bairro
     <input name="district" value={val('district')} maxlength="100" required />
-  </label>
+  </label>}
   <label>
     Rua ou avenida
     <input
@@ -93,8 +115,66 @@ const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ?? (k === 
       />
     </label>
   </div>
-  <button class="cta">Salvar endereço</button>
-  <a href="/conta/?aba=enderecos" class="under center">
+  <button class="cta">{guestContact ? 'Continuar' : 'Salvar endereço'}</button>
+  <a href={cancel} class="under center">
     Cancelar
   </a>
 </form>
+
+<style>
+  .optional { font-weight: normal; opacity: .75; }
+  .district-field { position: relative; display: grid; gap: .35rem; }
+  .district-field ul { position: absolute; z-index: 5; top: 4.6rem; left: 0; right: 0; margin: 0; padding: .25rem 0; list-style: none;
+    background: var(--paper, #fff); border: 1px solid var(--line, #ddd); border-radius: 8px; max-height: 15rem; overflow: auto;
+    box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+  .district-field li { padding: .6rem .8rem; cursor: pointer; }
+  .district-field li[aria-selected='true'], .district-field li:hover { background: var(--soft, #f2f2f2); }
+</style>
+
+<script>
+  // Busca do bairro: a primeira letra já mostra a lista; primeiro os que começam com o texto, depois os que contêm.
+  const key = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  for (const box of document.querySelectorAll<HTMLElement>('.district-field')) {
+    const input = box.querySelector('input')!;
+    const list = box.querySelector('ul')!;
+    const all = JSON.parse(box.dataset.districts ?? '[]') as { name: string; label: string }[];
+    let active = -1;
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+    const pick = (name: string) => { input.value = name; close(); };
+    const show = () => {
+      const typed = key(input.value);
+      const starts = all.filter(d => key(d.name).startsWith(typed));
+      const contains = typed ? all.filter(d => !key(d.name).startsWith(typed) && key(d.name).includes(typed)) : [];
+      const found = typed ? [...starts, ...contains] : all;
+      list.replaceChildren(...(found.length ? found : [{ name: '', label: 'Não entregamos neste bairro' }]).map((d, i) => {
+        const item = document.createElement('li');
+        item.id = 'district-' + i;
+        item.setAttribute('role', 'option');
+        item.textContent = d.label;
+        if (d.name) item.addEventListener('mousedown', event => { event.preventDefault(); pick(d.name); });
+        else item.setAttribute('aria-disabled', 'true');
+        return item;
+      }));
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      active = -1;
+    };
+    input.addEventListener('input', show);
+    input.addEventListener('focus', show);
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', event => {
+      const items = [...list.querySelectorAll<HTMLElement>('li:not([aria-disabled])')];
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (list.hidden) show();
+        active = Math.max(0, Math.min(items.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1)));
+        items.forEach((item, i) => item.setAttribute('aria-selected', String(i === active)));
+        input.setAttribute('aria-activedescendant', items[active]?.id ?? '');
+      } else if (event.key === 'Enter' && active >= 0 && items[active]) {
+        event.preventDefault();
+        const name = all.find(d => d.label === items[active]!.textContent)?.name;
+        if (name) pick(name);
+      } else if (event.key === 'Escape') close();
+    });
+  }
+</script>

@@ -3,7 +3,8 @@ import { decryptSetting, integrationSettings, type IntegrationEnv } from '../adm
 import { AccountError } from '../customer/fields.ts';
 import { shippingSettings, type ShippingDefaults } from './shipping-settings.ts';
 
-export type ShippingOption = { id: string; label: string; cents: number; days: number };
+// kind separa retirada, entrega local e nacional; days é opcional (retirada, entrega local, tabela sem prazo).
+export type ShippingOption = { id: string; label: string; cents: number; days: number | null; kind: 'pickup' | 'local' | 'national'; eta?: string };
 export type ShippingConfig = ShippingDefaults & IntegrationEnv & {
   SHIPPING_TOKEN?: string;
   SHIPPING_SANDBOX?: string;
@@ -26,8 +27,8 @@ export async function quoteShipping(db: D1Database, config: ShippingConfig, dest
   const mode = settings.get('shipping_mode') ?? 'carrier';
   if (mode === 'fixed') {
     const rate = state && await db.prepare('SELECT cents,days FROM state_freight WHERE state=?')
-      .bind(state).first<{ cents:number; days:number }>();
-    return rate ? [{ ...rate, id:'fixo-' + state, label:'Frete fixo · ' + state }] : [];
+      .bind(state).first<{ cents:number; days:number | null }>();
+    return rate ? [{ ...rate, id:'fixo-' + state, kind:'national' as const, label:'Frete fixo · ' + state }] : [];
   }
   return quoteCarrier(db, config, destination, items, settings);
 }
@@ -103,7 +104,7 @@ async function carrierQuote(db: D1Database, config: ShippingConfig, destination:
     if (services && (rate.company.name.trim().toLowerCase() !== 'correios' ||
       !services.split(',').includes(rate.name.trim().toUpperCase()))) continue;
     options.push({
-      id: String(rate.id), label: rate.company.name + ' · ' + rate.name,
+      id: String(rate.id), kind: 'national', label: rate.company.name + ' · ' + rate.name,
       cents: Math.round(Number(rate.price) * 100), days: rate.delivery_time,
     });
   }

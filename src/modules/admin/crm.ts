@@ -37,11 +37,11 @@ export async function saveContact(db: D1Database, form: FormData) {
 
 export async function contacts(db: D1Database, query: string, stage: string, before: number) {
   return (await db.prepare(`WITH records AS (
-    SELECT c.id,c.name,c.email,c.phone,'customer' AS source,
+    SELECT c.id,c.name,coalesce(c.guest_email,c.email,'') AS email,c.phone,'customer' AS source,
       coalesce(crm.stage,l.stage,'cliente') AS stage, coalesce(crm.notes,l.notes,'') AS notes,
       (SELECT count(*) FROM orders WHERE customer_id=c.id) AS orders, c.rowid AS position
     FROM customers c LEFT JOIN customer_crm crm ON crm.customer_id=c.id LEFT JOIN leads l ON l.email=c.email COLLATE NOCASE
-    WHERE c.guest_email IS NULL
+    WHERE c.guest_email IS NULL OR EXISTS(SELECT 1 FROM orders WHERE customer_id=c.id)
     UNION ALL
     SELECT l.id,l.name,l.email,l.phone,'lead',l.stage,l.notes,0,-l.rowid
     FROM leads l WHERE NOT EXISTS(SELECT 1 FROM customers c WHERE c.email=l.email COLLATE NOCASE)

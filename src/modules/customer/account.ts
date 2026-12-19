@@ -57,7 +57,7 @@ export async function addresses(db: D1Database, owner: string) {
       .all<Address>()
   ).results;
 }
-export async function changeAddress(db: D1Database, owner: string, form: FormData, action: string) {
+export async function changeAddress(db: D1Database, owner: string, form: FormData, action: string, postalOptional = false) {
   const id = field(form, 'id', 36, false);
   const missing = () => new AccountError('Endereço indisponível. Atualize a página.');
   if (action === 'delete') {
@@ -81,7 +81,7 @@ export async function changeAddress(db: D1Database, owner: string, form: FormDat
     return;
   }
   if (action !== 'save') throw missing();
-  const a = addressFields(form);
+  const a = addressFields(form, postalOptional);
   const data = [a.recipient, a.postal_code, a.street, a.number, a.extra, a.district, a.city, a.state];
   if (id) {
     const result = await db
@@ -92,13 +92,15 @@ export async function changeAddress(db: D1Database, owner: string, form: FormDat
       .bind(...data, id, owner)
       .run();
     if (!result.meta.changes) throw missing();
-  } else {
-    await db
-      .prepare(
-        `INSERT INTO addresses(id,customer_id,recipient,postal_code,street,number,extra,district,city,state,is_default)
-      VALUES (?,?,?,?,?,?,?,?,?,?,NOT EXISTS(SELECT 1 FROM addresses WHERE customer_id=?))`,
-      )
-      .bind(crypto.randomUUID(), owner, ...data, owner)
-      .run();
+    return id;
   }
+  const created = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO addresses(id,customer_id,recipient,postal_code,street,number,extra,district,city,state,is_default)
+    VALUES (?,?,?,?,?,?,?,?,?,?,NOT EXISTS(SELECT 1 FROM addresses WHERE customer_id=?))`,
+    )
+    .bind(created, owner, ...data, owner)
+    .run();
+  return created;
 }

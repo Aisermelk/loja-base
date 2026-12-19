@@ -1,0 +1,35 @@
+---
+// Administração › Modelo (só a chave de suporte): Loja ou Vitrine.
+import { env } from 'cloudflare:workers';
+import { modeImpact, storeMode } from '../../modules/admin/mode';
+const [mode, impact] = await Promise.all([storeMode(env.DB), modeImpact(env.DB)]);
+const busy = impact.pending + impact.open > 0;
+---
+<form method="post" class="panel stack settings">
+  <h2>Modelo da loja</h2>
+  <label class="mode">
+    <input type="radio" name="mode" value="loja" checked={mode === 'loja'} />
+    <span><strong>Loja</strong>
+      <small>Checkout com InfinitePay ou Mercado Pago (Pix, cartão e boleto com confirmação automática), conta de comprador, frete e etiquetas.</small></span>
+  </label>
+  <label class="mode">
+    <input type="radio" name="mode" value="vitrine" checked={mode === 'vitrine'} />
+    <span><strong>Vitrine</strong>
+      <small>Sem checkout e sem conta de comprador. O comprador finaliza o pedido, paga por Pix (QR code com o valor do pedido) e envia o resumo pelo WhatsApp. A loja marca o pedido como pago no painel.</small></span>
+  </label>
+  {busy && (
+    <div class="warning stack">
+      <p><strong>Há pedidos em andamento:</strong> {impact.pending} aguardando pagamento e {impact.open} pagos ainda não entregues.</p>
+      <p class="muted">Eles continuam no painel depois da troca. Pedidos do checkout que ainda aguardam pagamento podem ser pagos normalmente até vencer.</p>
+      <label class="mode"><input type="checkbox" name="confirm" value="1" /> <span>Entendi, trocar o modelo assim mesmo</span></label>
+    </div>
+  )}
+  <p class="muted">Nada é apagado na troca: pedidos, clientes, cupons e chaves ficam guardados. O que não faz parte do modelo some do site e do painel e fica bloqueado no servidor.</p>
+  <button>Salvar modelo</button>
+</form>
+<style>
+  .mode { display: flex; gap: 10px; align-items: flex-start; }
+  .mode input { width: auto; margin-top: 4px; }
+  .mode small { display: block; font-weight: normal; margin-top: 2px; }
+  .warning { border-left: 3px solid var(--warning, #b7791f); padding-left: 12px; }
+</style>

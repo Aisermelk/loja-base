@@ -29,7 +29,7 @@ export async function finance(db: D1Database, params: URLSearchParams) {
   const cursor = Number(params.get('antes'));
   const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : 0;
   const source = `WITH payments AS (
-    SELECT o.id,o.number,o.total_cents,o.created_at,o.payment_provider,o.payment_id,o.rowid AS seq,
+    SELECT o.id,o.number,o.total_cents,o.created_at,o.payment_provider,o.payment_id,o.channel,o.rowid AS seq,
     ${paymentStatus} AS payment_status
     FROM orders o WHERE o.checkout IS NOT NULL
       AND (?='' OR o.created_at >= ?) AND (?='' OR o.created_at < date(?, '+1 day'))
@@ -48,7 +48,7 @@ export async function finance(db: D1Database, params: URLSearchParams) {
     totals: (totals?.results ?? []) as { payment_status: PaymentStatus; cents: number; count: number }[],
     rows: (records?.results ?? []) as {
       id: string; number: string; total_cents: number; created_at: string; payment_status: PaymentStatus;
-      payment_provider: string; payment_id: string | null; seq: number;
+      payment_provider: string; payment_id: string | null; channel: string; seq: number;
     }[],
   };
 }

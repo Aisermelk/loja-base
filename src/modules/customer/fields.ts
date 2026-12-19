@@ -27,10 +27,11 @@ export function newPassword(form: FormData) {
   if (password !== form.get('confirm')) throw new AccountError('As senhas precisam ser iguais.');
   return password;
 }
-export function addressFields(form: FormData) {
-  const postal = field(form, 'postal_code', 9).replace(/^(\d{5})-?(\d{3})$/, '$1$2');
+/** Na entrega local o valor vem do bairro: o CEP fica opcional. */
+export function addressFields(form: FormData, postalOptional = false) {
+  const postal = field(form, 'postal_code', 9, !postalOptional).replace(/^(\d{5})-?(\d{3})$/, '$1$2');
   const state = field(form, 'state', 2);
-  if (!/^\d{8}$/.test(postal) || !states.includes(state))
+  if (((postal || !postalOptional) && !/^\d{8}$/.test(postal)) || !states.includes(state))
     throw new AccountError('Confira o CEP e o estado.');
   return {
     recipient: field(form, 'recipient'),
@@ -42,4 +43,16 @@ export function addressFields(form: FormData) {
     city: field(form, 'city'),
     state,
   };
+}
+
+/** Contato de quem compra sem conta. Na vitrine o WhatsApp é obrigatório e o e-mail é opcional. */
+export function guestContact(form: FormData, vitrine: boolean, nameKey = 'recipient') {
+  const name = field(form, nameKey);
+  if (name.length < 2) throw new AccountError('Informe seu nome.');
+  const rawEmail = field(form, 'email', 254, !vitrine);
+  const email = rawEmail ? emailField(form) : '';
+  const rawPhone = field(form, 'phone', 22, vitrine).replace(/[ ()+-]/g, '');
+  if (rawPhone && !/^(55)?[1-9]\d{9,10}$/.test(rawPhone)) throw new AccountError('Confira o WhatsApp com DDD.');
+  const phone = rawPhone && rawPhone.length <= 11 ? '55' + rawPhone : rawPhone;
+  return { name, email, phone };
 }

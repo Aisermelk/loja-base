@@ -1,36 +1,75 @@
-import { CatalogError } from '../catalog/input';
-import { statusNames } from '../customer/account';
+import { CatalogError } from '../catalog/input.ts';
+import { statusNames } from '../customer/account.ts';
+import { canIssueLabel } from './shipping-labels.ts';
+import { nextSteps } from './status.ts';
 
-const actions = { preparing: 'paid', shipped: 'preparing', delivered: 'shipped' } as const;
+type Kind = 'pickup' | 'local' | 'national' | null;
+const tracked = /^[a-z0-9 -]{3,80}$/i;
+
+/**
+ * Avança um pedido conforme a entrega. Na vitrine a loja também marca como pago e pode cancelar
+ * (o estoque baixa ao marcar pago e volta ao cancelar). O rastreio só é obrigatório nos Correios.
+ */
 export async function updateOrder(db: D1Database, form: FormData) {
   const id = String(form.get('order') ?? '');
-  const next = String(form.get('status') ?? '') as keyof typeof actions;
+  const next = String(form.get('status') ?? '');
   const tracking = String(form.get('tracking') ?? '').trim();
-  if (!Object.hasOwn(actions, next) || (next === 'shipped' && !/^[a-z0-9 -]{3,80}$/i.test(tracking)))
-    throw new CatalogError('Confira o status e o código de rastreio.');
-  const result = await db.prepare(`UPDATE orders SET status=?,tracking=CASE WHEN ?='shipped' THEN ? ELSE tracking END
-    WHERE id=? AND status=? AND needs_review=0 AND checkout IS NOT NULL`)
-    .bind(next, next, tracking, id, actions[next]).run();
-  if (!result.meta.changes) throw new CatalogError('O pedido mudou ou está em revisão. Atualize a página.');
+  const order = await db.prepare(`SELECT status,channel,delivery_kind,shipping_label,tracking FROM orders
+    WHERE id=? AND needs_review=0 AND checkout IS NOT NULL`).bind(id)
+    .first<{ status: string; channel: 'checkout' | 'vitrine'; delivery_kind: Kind; shipping_label: string; tracking: string | null }>();
+  if (!order) throw new CatalogError('O pedido mudou ou está em revisão. Atualize a página.');
+  const vitrine = order.channel === 'vitrine';
+  const allowed = new Set(nextSteps(order.status, order.delivery_kind).map(([step]) => step));
+  if (vitrine && order.status === 'pending') allowed.add('paid');
+  if (vitrine && ['pending', 'paid', 'preparing'].includes(order.status)) allowed.add('cancelled');
+  if (!vitrine && order.status === 'pending') allowed.clear();
+  if (!allowed.has(next)) throw new CatalogError('Confira o status do pedido.');
+  const carrier = canIssueLabel(order.shipping_label);
+  const wantsTracking = next === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
+  if (wantsTracking && (carrier || tracking) && !tracked.test(tracking))
+    throw new CatalogError('Informe o código de rastreio (3 a 80 letras ou números).');
+  try {
+    const result = await db.prepare(`UPDATE orders SET status=?,tracking=CASE WHEN ?<>'' THEN ? ELSE tracking END
+      WHERE id=? AND status=? AND needs_review=0 AND checkout IS NOT NULL`)
+      .bind(next, wantsTracking ? tracking : '', tracking, id, order.status).run();
+    if (!result.meta.changes) throw new CatalogError('O pedido mudou. Atualize a página.');
+  } catch (e) {
+    if (e instanceof CatalogError) throw e;
+    const message = e instanceof Error ? e.message : '';
+    if (/CHECK constraint|stock/i.test(message))
+      throw new CatalogError('Estoque insuficiente para marcar este pedido como pago. Ajuste o estoque em Vitrine › Estoque.');
+    if (message.includes('order_transition')) throw new CatalogError('O pedido mudou. Atualize a página.');
+    throw e;
+  }
 }
+
+export const orderFilters = { ...statusNames, sem_etiqueta: 'Pagos sem etiqueta' } as const;
 
 export async function adminOrders(db: D1Database, status: string, cursor: string, order = '') {
   const filter = Object.hasOwn(statusNames, status) ? status : '';
+  const unlabeled = status === 'sem_etiqueta' ? 1 : 0;
   const result = await db.prepare(`SELECT o.id,o.number,o.status,o.total_cents,o.created_at,o.tracking,
-    o.needs_review,o.shipping_label,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,coalesce(c.guest_email,c.email) AS email,
+    o.needs_review,o.shipping_label,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,
+    coalesce(c.guest_email,c.email) AS email,c.phone,o.channel,o.delivery_kind,o.discount_cents,o.coupon_code,
+    o.shipping_cents,o.paid_notice_at,o.help_at,
     l.state AS label_state,l.price_cents AS label_price,l.provider_id AS label_id,
     (SELECT json_group_object(n.recipient,n.state) FROM order_notifications n WHERE n.order_id=o.id) notifications,
     (SELECT json_group_array(json_object('name',i.name,'quantity',i.quantity,'sku',i.sku,'note',i.note))
       FROM order_items i WHERE i.order_id=o.id) items
     FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN shipping_labels l ON l.order_id=o.id
     WHERE o.checkout IS NOT NULL AND (?='' OR o.status=?) AND (?=0 OR o.rowid<?) AND (?='' OR o.id=?)
+      AND (?=0 OR (o.status IN ('paid','preparing') AND o.shipping_label IN ('Correios · PAC','Correios · SEDEX') AND COALESCE(o.tracking,'')=''
+        AND (l.state IS NULL OR l.state<>'generated')))
     ORDER BY o.rowid DESC LIMIT 31`)
-    .bind(filter, filter, Number(cursor) || 0, Number(cursor) || 0, order, order)
+    .bind(filter, filter, Number(cursor) || 0, Number(cursor) || 0, order, order, unlabeled)
     .all<{
       id: string; number: string; status: keyof typeof statusNames; total_cents: number;
       created_at: string; tracking: string | null; needs_review: number; shipping_label: string;
       label_state: string | null; label_price: number | null; label_id: string | null;
-      delivery_address: string; payment_id: string | null; payment_provider: 'infinitepay' | 'mercado_pago'; seq: number; name: string; email: string; items: string; notifications: string;
+      delivery_address: string; payment_id: string | null; payment_provider: 'infinitepay' | 'mercado_pago'; seq: number;
+      name: string; email: string; phone: string | null; channel: 'checkout' | 'vitrine'; delivery_kind: Kind;
+      discount_cents: number; coupon_code: string | null; shipping_cents: number | null;
+      paid_notice_at: number | null; help_at: number | null; items: string; notifications: string;
     }>();
   return result.results;
 }
