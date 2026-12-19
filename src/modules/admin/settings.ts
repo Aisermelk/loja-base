@@ -8,7 +8,9 @@ export const socialChannels = {
   shopee: { label: 'Shopee', domains: ['shopee.com.br', 'shp.ee'] },
 } as const;
 type SocialChannel = keyof typeof socialChannels;
-type PublicDetails = Partial<Record<SocialChannel | 'email' | 'whatsapp' | 'business_name' | 'tax_id', string>>;
+type PublicDetails = Partial<Record<SocialChannel | 'email' | 'whatsapp' | 'business_name' | 'tax_id' | 'maps', string>>;
+/** Link de compartilhamento do Google Maps (plano Loja). */
+export const mapsDomains = ['google.com', 'google.com.br', 'goo.gl'] as const;
 export type Settings = { name: string; slogan: string; instagram: string; low_stock: number; logo_id?: string | null; banner_id?: string | null; mobile_banner_id?: string | null; details?: PublicDetails };
 export const defaults: Settings = {
   name: store.name,
@@ -65,6 +67,17 @@ export function parseSettings(form: FormData): Settings {
     const link = approvedHttpsLink(raw, domains);
     if (!link) throw new CatalogError('Informe um link HTTPS válido do ' + label + '.');
     details[channel] = link;
+  }
+  const maps = value(form, 'maps');
+  if (maps) {
+    const link = approvedHttpsLink(maps, mapsDomains);
+    const url = link ? new URL(link) : null;
+    const ok = url && (/^(maps\.app\.goo\.gl|maps\.google\.com(\.br)?)$/.test(url.hostname) ||
+      (/^(www\.)?google\.com(\.br)?$/.test(url.hostname) && url.pathname.startsWith('/maps')) ||
+      (url.hostname === 'goo.gl' && url.pathname.startsWith('/maps')));
+    if (!ok)
+      throw new CatalogError('Cole o link de compartilhar do Google Maps (https://maps.app.goo.gl/…).');
+    details.maps = link!;
   }
   return { name, slogan, instagram, low_stock: Number(low), details };
 }

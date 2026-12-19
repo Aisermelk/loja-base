@@ -7,6 +7,12 @@ import { value } from '../admin/settings.ts';
 export const defaultMessages = {
   paid: 'Olá! Fiz o pagamento via Pix, segue o comprovante.',
   help: 'Olá! Preciso falar com um atendente sobre o meu pedido.',
+  cart: 'Olá! Gostaria de fazer este pedido:',
+};
+export const messageNames: Record<keyof Messages, string> = {
+  paid: 'Botão "Já paguei, enviar comprovante"',
+  help: 'Botão "Falar com um atendente"',
+  cart: 'Botão "Enviar pedido pelo WhatsApp" da sacola',
 };
 export type Messages = typeof defaultMessages;
 export const messageLimit = 200;
@@ -15,16 +21,19 @@ export async function orderMessages(db: D1Database): Promise<Messages> {
   const raw = (await integrationSettings(db, ['wa_messages'])).get('wa_messages');
   try {
     const saved = raw ? JSON.parse(raw) as Partial<Messages> : {};
-    return { paid: saved.paid || defaultMessages.paid, help: saved.help || defaultMessages.help };
+    return { paid: saved.paid || defaultMessages.paid, help: saved.help || defaultMessages.help, cart: saved.cart || defaultMessages.cart };
   } catch {
     return defaultMessages;
   }
 }
 
-export function parseMessages(form: FormData): Messages {
-  const clean = (key: keyof Messages) => value(form, 'message_' + key).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ');
-  const messages = { paid: clean('paid') || defaultMessages.paid, help: clean('help') || defaultMessages.help };
-  if (messages.paid.length > messageLimit || messages.help.length > messageLimit)
+/** Lê as frases enviadas pelo formulário; as que não vieram mantêm o valor atual. */
+export function parseMessages(form: FormData, current: Messages = defaultMessages): Messages {
+  const clean = (key: keyof Messages) => form.has('message_' + key)
+    ? value(form, 'message_' + key).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ') || defaultMessages[key]
+    : current[key];
+  const messages = { paid: clean('paid'), help: clean('help'), cart: clean('cart') };
+  if (Object.values(messages).some(text => text.length > messageLimit))
     throw new CatalogError('As mensagens do WhatsApp podem ter até ' + messageLimit + ' caracteres.');
   return messages;
 }
@@ -67,3 +76,18 @@ export function orderSummary(intro: string, order: MessageOrder, items: MessageI
 }
 
 export const whatsappLink = (phone: string, text: string) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+
+export type CartLine = { name: string; color: string; size: string; quantity: number; price_cents: number; note?: string };
+
+/** Catálogo: a sacola vira uma mensagem para a loja, sem pedido salvo. */
+export function cartSummary(intro: string, items: CartLine[], store: string, subtotal: number, link: string) {
+  return [
+    intro,
+    '',
+    ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
+      brl(item.quantity * item.price_cents) + (item.note ? '\n  Obs.: ' + item.note : '')),
+    '',
+    'Total: ' + brl(subtotal),
+    store + ' · ' + link,
+  ].join('\n');
+}

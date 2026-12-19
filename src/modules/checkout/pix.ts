@@ -4,8 +4,11 @@ import { integrationSettings } from '../admin/integrations.ts';
 
 // Pix estático (BR Code do Banco Central), montado na própria loja: sem banco, sem API e sem taxa.
 // A loja não fica sabendo do pagamento: a cliente confere no banco e marca o pedido como pago.
-export type PixSettings = { enabled: boolean; key: string; name: string; city: string };
-const empty: PixSettings = { enabled: false, key: '', name: '', city: '' };
+// Pix manual e checkout são excludentes: a forma ativa fica em 'payment_method' (Recursos › Integrações).
+export type PixSettings = { key: string; name: string; city: string };
+const empty: PixSettings = { key: '', name: '', city: '' };
+export type PaymentMethod = 'pix' | 'checkout';
+export const paymentNames: Record<PaymentMethod, string> = { pix: 'Pix manual', checkout: 'Checkout' };
 export const pixNameLimit = 25;
 export const pixCityLimit = 15;
 
@@ -58,19 +61,43 @@ export function pixPayload({ key, name, city, cents, reference }: {
 }
 
 export async function pixSettings(db: D1Database): Promise<PixSettings> {
-  const raw = (await integrationSettings(db, ['pix'])).get('pix');
+  return (await payment(db)).pix;
+}
+
+function parsePix(raw?: string): PixSettings {
   if (!raw) return empty;
   try {
-    return { ...empty, ...JSON.parse(raw) as PixSettings };
+    const saved = JSON.parse(raw) as Partial<PixSettings>;
+    return { key: saved.key ?? '', name: saved.name ?? '', city: saved.city ?? '' };
   } catch {
     return empty;
   }
 }
 
-export const pixReady = (pix: PixSettings) => pix.enabled && !!pix.key && !!pix.name && !!pix.city;
+/** Forma de pagamento ativa e os dados do Pix, numa leitura só. */
+export async function payment(db: D1Database) {
+  const fields = await integrationSettings(db, ['payment_method', 'pix']);
+  const raw = fields.get('pix');
+  const method: PaymentMethod = fields.get('payment_method') === 'pix' ? 'pix'
+    : fields.get('payment_method') === 'checkout' ? 'checkout'
+    // Lojas de antes da escolha: Pix ligado na configuração antiga vale como Pix manual.
+    : raw && /"enabled":true/.test(raw) ? 'pix' : 'checkout';
+  return { method, pix: parsePix(raw) };
+}
+
+export const pixReady = (pix: PixSettings) => !!pix.key && !!pix.name && !!pix.city;
+
+export async function savePaymentMethod(db: D1Database, form: FormData) {
+  const method = value(form, 'method');
+  if (method !== 'pix' && method !== 'checkout') throw new CatalogError('Escolha Pix manual ou Checkout.');
+  if (method === 'pix' && !pixReady(await pixSettings(db)))
+    throw new CatalogError('Preencha a chave, o nome do recebedor e a cidade do Pix antes de ativá-lo.');
+  await db.prepare(`INSERT INTO integration_settings(name,value) VALUES('payment_method',?)
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(method).run();
+  return method as PaymentMethod;
+}
 
 export async function savePix(db: D1Database, form: FormData) {
-  const enabled = form.get('enabled') === '1';
   const rawKey = value(form, 'key');
   const key = rawKey ? pixKey(rawKey) : '';
   if (rawKey && !key) throw new CatalogError('Confira a chave Pix: CPF, CNPJ, e-mail, celular com DDD ou chave aleatória.');
@@ -78,7 +105,8 @@ export async function savePix(db: D1Database, form: FormData) {
   const city = pixText(value(form, 'city'), 200);
   if (name.length > pixNameLimit) throw new CatalogError('O nome do recebedor pode ter até ' + pixNameLimit + ' caracteres (regra do Pix).');
   if (city.length > pixCityLimit) throw new CatalogError('A cidade pode ter até ' + pixCityLimit + ' caracteres (regra do Pix).');
-  if (enabled && (!key || !name || !city)) throw new CatalogError('Para ligar o Pix, informe a chave, o nome do recebedor e a cidade.');
+  if ((await payment(db)).method === 'pix' && (!key || !name || !city))
+    throw new CatalogError('O Pix está ativo: a chave, o nome do recebedor e a cidade são obrigatórios.');
   await db.prepare(`INSERT INTO integration_settings(name,value) VALUES('pix',?)
-    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(JSON.stringify({ enabled, key, name, city })).run();
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(JSON.stringify({ key, name, city })).run();
 }

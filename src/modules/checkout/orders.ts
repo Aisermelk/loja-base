@@ -4,7 +4,7 @@ import { digest, now } from '../customer/credentials.ts';
 import { choices, parseBag, reconcile, type CartItem } from '../shop/cart.ts';
 import { cartCoupon, type AppliedCoupon } from '../shop/coupons.ts';
 import type { Customer } from '../customer/auth';
-import type { StoreMode } from '../admin/mode.ts';
+import type { PaymentMethod } from './pix.ts';
 import { randomBytes } from 'node:crypto';
 import type { ShippingConfig, ShippingOption } from './shipping.ts';
 import { deliverySettings, quoteDelivery } from './delivery.ts';
@@ -24,6 +24,7 @@ export type CheckoutOrder = {
   expires: number; payment_url: string | null; payment_claim: number | null;
   payment_id: string | null; needs_review: number; shipping_label: string;
   tracking: string | null; delivery_address: string; delivery_days: number | null; shipping_cents: number;
+  // channel 'vitrine' = pedido pago por Pix manual (nome mantido do banco); 'checkout' = InfinitePay/Mercado Pago.
   subtotal_cents: number; discount_cents: number; coupon_code: string | null; channel: 'checkout' | 'vitrine';
   delivery_kind: 'pickup' | 'local' | 'national' | null; customer_id: string; created_at: string;
   paid_notice_at: number | null; help_at: number | null;
@@ -41,9 +42,10 @@ export async function makeQuote(db: D1Database, config: ShippingConfig, user: Cu
   if (pickup && !settings?.pickup.enabled) throw new AccountError('A retirada no local não está disponível.');
   const options = (await quoteDelivery(db, config, address ?? null, cart.items)).filter(option => !pickup || option.kind === 'pickup');
   if (!options.length) {
-    const { mode } = await deliverySettings(db);
-    throw new AccountError(mode === 'local'
+    const { national, area } = await deliverySettings(db);
+    throw new AccountError(area.enabled && national === 'none'
       ? 'Ainda não entregamos no bairro ' + (address?.district ?? '') + '. Escolha um bairro da lista de entrega.'
+      : area.enabled ? 'Não entregamos neste endereço. Confira o CEP ou escolha um bairro da lista de entrega.'
       : 'Não entregamos neste CEP.');
   }
   const items = cart.items.map(({ id, name, quantity, price_cents, note }) =>
@@ -90,17 +92,18 @@ export const optionDays = (option: Pick<ShippingOption, 'days' | 'eta' | 'kind'>
   option.kind === 'pickup' ? '' : option.days ? option.days + (option.days === 1 ? ' dia útil' : ' dias úteis') : option.eta ?? '';
 
 export async function createOrder(
-  db: D1Database, user: Customer, quoteId: string, shippingId: string, whatsapp: string | null = null, mode: StoreMode = 'loja',
+  db: D1Database, user: Customer, quoteId: string, shippingId: string, whatsapp: string | null = null, method: PaymentMethod = 'checkout',
 ) {
   const existing = await getOrder(db, user.id, quoteId);
-  if (existing) return { id: existing.id, token: mode === 'vitrine' ? await renewOrderLink(db, user.id, existing.id) : null };
+  if (existing) return { id: existing.id, token: method === 'pix' ? await renewOrderLink(db, user.id, existing.id) : null };
   const quote = await getQuote(db, user.id, quoteId);
   const shipping = quote?.options.find(option => option.id === shippingId);
   if (!quote || !shipping) throw new AccountError('A cotação venceu ou o serviço é inválido. Calcule o frete novamente.');
   const subtotal = quote.items.reduce((sum, item) => sum + item.quantity * item.price_cents, 0);
   const discount = Math.min(quote.coupon?.discount_cents ?? 0, subtotal);
   const total = subtotal - discount + shipping.cents;
-  const vitrine = mode === 'vitrine';
+  // Pix manual: sem reserva nem vencimento; o pedido abre por um link secreto e a loja marca como pago.
+  const vitrine = method === 'pix';
   if (!vitrine && total < minimumPaymentCents)
     throw new AccountError('O valor mínimo de pagamento é R$ 1,00.');
   const token = vitrine ? randomBytes(24).toString('hex') : null;

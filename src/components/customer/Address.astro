@@ -7,14 +7,16 @@ interface Props {
   current?: Address;
   form?: FormData;
   name: string;
-  /** Contato de quem compra sem conta: 'loja' pede e-mail; 'vitrine' pede WhatsApp (e-mail opcional). */
-  guestContact?: false | 'loja' | 'vitrine';
-  /** Entrega local: o bairro é escolhido na lista, com o valor ao lado, e o CEP fica opcional. */
+  /** Contato de quem compra sem conta: 'email' (checkout) pede e-mail; 'whatsapp' (Pix manual) pede WhatsApp e o e-mail é opcional. */
+  guestContact?: false | 'email' | 'whatsapp';
+  /** Entrega local: o bairro é sugerido na lista, com o valor ao lado. */
   districts?: District[];
   area?: LocalArea;
+  /** Sem entrega nacional o CEP fica opcional e só os bairros da lista recebem. */
+  postalOptional?: boolean;
   cancel?: string;
 }
-const { current, form, name, guestContact, districts = [], area, cancel = '/conta/?aba=enderecos' } = Astro.props;
+const { current, form, name, guestContact, districts = [], area, postalOptional = false, cancel = '/conta/?aba=enderecos' } = Astro.props;
 const local = districts.length > 0;
 const val = (k: keyof Address) => String(form?.get(k) ?? current?.[k] ??
   (k === 'recipient' ? name : local && k === 'city' ? area?.city ?? '' : local && k === 'state' ? area?.state ?? '' : ''));
@@ -34,24 +36,24 @@ const choices = districts.map(d => ({ name: d.name, label: d.name + ' – ' + (d
       required
     />
   </label>
-  {guestContact === 'vitrine' && <label>WhatsApp com DDD
+  {guestContact === 'whatsapp' && <label>WhatsApp com DDD
     <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(form?.get('phone') ?? '')} />
   </label>}
-  {guestContact && <label>E-mail{guestContact === 'vitrine' && <small class="optional"> (opcional)</small>}
-    <input name="email" type="email" autocomplete="email" maxlength="254" required={guestContact === 'loja'} value={String(form?.get('email') ?? '')} />
+  {guestContact && <label>E-mail{guestContact === 'whatsapp' && <small class="optional"> (opcional)</small>}
+    <input name="email" type="email" autocomplete="email" maxlength="254" required={guestContact === 'email'} value={String(form?.get('email') ?? '')} />
   </label>}
   {local ? (
-    <div class="district-field" data-districts={JSON.stringify(choices)}>
+    <div class="district-field" data-districts={JSON.stringify(choices)} data-strict={postalOptional ? '1' : ''}>
       <label for="district-input">Bairro</label>
       <input id="district-input" name="district" value={val('district')} maxlength="100" required autocomplete="off"
         role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="district-list" placeholder="Digite seu bairro" />
       <ul id="district-list" role="listbox" hidden></ul>
-      <small class="muted">Entregamos nos bairros da lista{area?.notes ? '. ' + area.notes : '.'}</small>
+      <small class="muted">{postalOptional ? 'Entregamos nos bairros da lista' : 'Entrega local nos bairros da lista; nos outros, o frete é calculado pelo CEP'}{area?.notes ? '. ' + area.notes : '.'}</small>
     </div>
   ) : null}
   <div class="field-pair">
     <label>
-      CEP{local && <small class="optional"> (opcional)</small>}
+      CEP{postalOptional && <small class="optional"> (opcional)</small>}
       <input
         name="postal_code"
         value={val('postal_code')}
@@ -60,7 +62,7 @@ const choices = districts.map(d => ({ name: d.name, label: d.name + ' – ' + (d
         placeholder="00000-000"
         inputmode="numeric"
         pattern="[0-9]{5}-?[0-9]{3}"
-        required={!local}
+        required={!postalOptional}
       />
     </label>
     <label>
@@ -146,6 +148,7 @@ const choices = districts.map(d => ({ name: d.name, label: d.name + ' – ' + (d
       const starts = all.filter(d => key(d.name).startsWith(typed));
       const contains = typed ? all.filter(d => !key(d.name).startsWith(typed) && key(d.name).includes(typed)) : [];
       const found = typed ? [...starts, ...contains] : all;
+      if (!found.length && !box.dataset.strict) { close(); return; }
       list.replaceChildren(...(found.length ? found : [{ name: '', label: 'Não entregamos neste bairro' }]).map((d, i) => {
         const item = document.createElement('li');
         item.id = 'district-' + i;

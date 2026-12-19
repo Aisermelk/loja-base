@@ -1,15 +1,15 @@
 ---
-// Configurações › Integrações: every account key of the store in one place.
-// Operating rules stay where they are used (Entregas, Financeiro). Na vitrine não há checkout.
+// Recursos › Integrações: forma de pagamento (Pix manual OU checkout) e as chaves das contas da loja.
+// As regras de entrega ficam em Entregas; o Resend da loja só no plano Loja.
 import { env } from 'cloudflare:workers';
 import { integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
 import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import MailSettings from './MailSettings.astro';
-import { optimization, tagFields, type TagField } from '../../modules/shop/optimization';
-interface Props { form?: FormData; storeName: string; vitrine?: boolean }
-const { form, storeName, vitrine = false } = Astro.props;
-const tags = await optimization(env.DB);
-const tagForm = form?.get('action') === 'tag' ? form : undefined;
+import { payment, paymentNames, pixReady } from '../../modules/checkout/pix';
+import PixSettings from './PixSettings.astro';
+interface Props { form?: FormData; storeName: string; storeMail?: boolean }
+const { form, storeName, storeMail = false } = Astro.props;
+const { method, pix } = await payment(env.DB);
 const config = env as Env & IntegrationEnv & PaymentConfig;
 const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'shipping_contact', 'shipping_token']);
 const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
@@ -21,9 +21,25 @@ const carrierToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const contact = String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '');
 const mercadoPago = !!config.PAYMENT_TOKEN;
 ---
-<p class="muted">Aqui ficam as chaves das contas da loja. Use <strong>Editar</strong> para trocar uma chave: cole a nova e salve. As chaves ficam criptografadas e nunca aparecem de novo; deixe o campo vazio para manter a atual. As regras de frete e de entrega ficam em Entregas.</p>
+<form method="post" class="panel payment-method" data-autosubmit>
+  <input type="hidden" name="action" value="payment_method" />
+  <div>
+    <h2>Forma de pagamento</h2>
+    <small class="muted">{method === 'pix' ? 'O comprador paga por Pix e você confirma o pedido no painel.' : 'O comprador paga no checkout (InfinitePay ou Mercado Pago), com confirmação automática.'}</small>
+  </div>
+  <fieldset class="segmented">
+    <legend class="sr-only">Forma de pagamento</legend>
+    {(['pix', 'checkout'] as const).map(option => (
+      <label><input type="radio" name="method" value={option} checked={method === option} disabled={option === 'pix' && !pixReady(pix) && method !== 'pix'} /><span>{paymentNames[option]}</span></label>
+    ))}
+  </fieldset>
+  <noscript><button class="secondary">Salvar</button></noscript>
+</form>
+{!pixReady(pix) && method !== 'pix' && <p class="muted">Para usar o Pix manual, preencha o cartão Pix abaixo.</p>}
 
-{!vitrine && <details class="panel integration" open={!!payForm || !payKey}>
+<PixSettings {form} active={method === 'pix'} />
+
+<details class="panel integration" open={!!payForm || !payKey}>
   <summary><strong>InfinitePay</strong> <small>Pagamentos</small><span class:list={['status', { on: payKey }]} role="img" aria-label={payKey ? 'Conectado' : 'Não conectado'} title={payKey ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
   <form method="post" class="stack settings">
     <input type="hidden" name="action" value="infinitepay" />
@@ -42,12 +58,12 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
       <button class="secondary">Desconectar InfinitePay</button>
     </form>
   )}
-</details>}
+</details>
 
-{!vitrine && <details class="panel integration">
+<details class="panel integration">
   <summary><strong>Mercado Pago</strong> <small>Pagamentos</small> <span class:list={['status', { on: mercadoPago }]} role="img" aria-label={mercadoPago ? 'Conectado' : 'Não conectado'} title={mercadoPago ? 'Conectado' : 'Não conectado'}></span></summary>
   <p class="muted">Configurado pelo suporte, como segredo do servidor. Fale com o suporte para conectar ou trocar a conta.</p>
-</details>}
+</details>
 
 <details class="panel integration" open={!!carrierForm || !carrierToken}>
   <summary><strong>Melhor Envio</strong> <small>Frete dos Correios</small> <span class:list={['status', { on: carrierToken }]} role="img" aria-label={carrierToken ? 'Conectado' : 'Não conectado'} title={carrierToken ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
@@ -71,41 +87,20 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
   )}
 </details>
 
-<MailSettings {form} {storeName} />
-
-{(Object.keys(tagFields) as TagField[]).map(name => {
-  const field = tagFields[name];
-  const sent = tagForm?.get('tag') === name ? tagForm : undefined;
-  const saved = !!tags[name];
-  return (
-    <details class="panel integration" open={!!sent}>
-      <summary><strong>{field.label}</strong> <small>Medição</small><span class:list={['status', { on: saved }]} role="img" aria-label={saved ? 'Conectado' : 'Não conectado'} title={saved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-      <form method="post" class="stack settings">
-        <input type="hidden" name="action" value="tag" />
-        <input type="hidden" name="tag" value={name} />
-        <label>ID
-          <input name="value" maxlength="24" value={String(sent?.get('value') ?? tags[name] ?? '')} />
-          <small class="muted">{field.hint}</small>
-        </label>
-        <button>Salvar {field.label}</button>
-      </form>
-      {saved && (
-        <form method="post" class="disconnect" data-confirm={'Desconectar o ' + field.label + '?'}>
-          <input type="hidden" name="action" value="tag" />
-          <input type="hidden" name="tag" value={name} />
-          <input type="hidden" name="value" value="" />
-          <button class="secondary">Desconectar {field.label}</button>
-        </form>
-      )}
-    </details>
-  );
-})}
-<p class="muted">Com o Tag Manager preenchido, configure o GA4 no contêiner. Para instalar o Pixel pelo contêiner, deixe o Pixel desconectado. As tags carregam na vitrine depois do consentimento do visitante.</p>
+{storeMail && <MailSettings {form} {storeName} />}
+<p class="muted">As chaves ficam criptografadas e nunca aparecem de novo; para trocar, cole a nova e salve.</p>
 
 <script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-autosubmit]'))
+    for (const input of form.querySelectorAll<HTMLInputElement>('.segmented input'))
+      input.addEventListener('change', () => form.requestSubmit());
   document.querySelectorAll<HTMLFormElement>('.integration form[data-confirm]').forEach(form =>
     form.addEventListener('submit', event => {
       if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
     }),
   );
 </script>
+<style>
+  .payment-method { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .payment-method h2 { margin: 0; font-size: 15px; }
+</style>

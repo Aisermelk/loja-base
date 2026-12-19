@@ -26,7 +26,7 @@ Nome, frase, logo, banners, contatos e redes sociais também podem ser trocados 
 
 4. Ajuste o visual em `src/styles/theme.css` e, se quiser, o logo e o banner em `src/brand/`.
 5. Publique com `npm run deploy` e cadastre os segredos que o assistente listar (`INTEGRATION_ENCRYPTION_KEY` e `ADMIN_VERIFIER`).
-6. Entre em `/admin/`. A **Visão geral** mostra um checklist de lançamento com o que ainda falta: marca, contato, produtos, pagamento, frete e domínio.
+6. Entre em `/admin/`. O **Painel** mostra um checklist de lançamento com o que ainda falta: marca, contato, produtos, pagamento, frete e domínio.
 
 ## Levar as melhorias do template para uma loja
 
@@ -48,34 +48,47 @@ A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Work
 
 ## Menu do painel
 
+- **Painel** (visão geral e checklist de lançamento)
 - **Vitrine**: Produtos | Categorias | Estoque
 - **Extras**: Destaques | Cupons
-- **Vendas**: Pedidos | Clientes
-- **Entregas**, **Financeiro**, **Mídia**
-- **Configurações**: Dados (inclui o endereço oficial da loja) | Aparência (logo, banners e SEO) | Integrações (pagamento, Melhor Envio, Resend, Meta Pixel, Google Tag Manager e GA4)
-- **Administração**, visível só com a chave de suporte: Acesso | Modelo
+- **Vendas**: Pedidos | Clientes, em lista com busca, período e status em chips. O clique abre o detalhe com as ações no topo.
+- **Entregas**, **Financeiro** (só o resumo dos pagamentos)
+- **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
+- No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo e banners) | Mídia
 
-Endereços antigos continuam funcionando: `?view=optimization` abre Aparência e `?view=checkout` abre Integrações.
+O que o plano não tem some do menu e do site e responde 404 no servidor. Os dados ficam guardados para quando o plano mudar. `?view=checkout` e `?view=mail` abrem Integrações.
 
-## Modelo: Loja ou Vitrine
+O painel segue um padrão: botões pequenos do tamanho do texto (primário escuro, secundário com contorno, perigo em vermelho e link), seleção segmentada no lugar de botões de opção, switch para ligar e desligar e aviso flutuante de "salvo".
 
-O modelo é escolhido em **Administração › Modelo** e só a chave de suporte pode mudá-lo. Se houver pedidos aguardando pagamento ou em andamento, o painel pede uma confirmação antes da troca. Os dados das duas formas ficam guardados.
+## Planos: Catálogo, Vitrine e Loja
 
-- **Loja**: checkout com InfinitePay ou Mercado Pago (Pix, cartão e boleto, com confirmação automática) e conta de comprador.
-- **Vitrine**: sem checkout e sem login de comprador (`/conta` responde 404). O comprador preenche nome, WhatsApp (obrigatório), e-mail (opcional) e endereço, e escolhe a entrega. O pedido é salvo e ele vai para `/pedido/?t=…`, um link secreto que o site não indexa. Nessa página estão o QR Code e o Pix copia e cola com o valor exato, gerados sem banco e sem API: o QR é desenhado no navegador do comprador. Dois botões abrem o WhatsApp da loja com o resumo e o link do pedido: **Já paguei, enviar comprovante** e **Falar com um atendente**. As frases de abertura são editadas em **Configurações › Dados**, com prévia, limite de 200 caracteres e **Voltar ao padrão**. A chave Pix, o nome do recebedor (até 25 caracteres) e a cidade (até 15) ficam em **Financeiro**. A loja marca o pedido como pago em **Vendas › Pedidos**. O comprador entra em **Clientes** automaticamente.
+O plano é escolhido em **Controle › Modelo** e só a chave de suporte pode mudá-lo. Se houver pedidos aguardando pagamento ou em andamento, o painel pede uma confirmação antes da troca.
 
-**Estoque.** Na vitrine o estoque não fica reservado. O pedido só é aceito se houver saldo naquele momento. O estoque baixa quando a loja marca o pedido como pago e volta quando ela cancela. Se o saldo tiver acabado, o painel recusa a marcação de pago.
+| | Catálogo | Vitrine | Loja |
+|---|---|---|---|
+| Produtos, sacola, estoque ("Esgotado") | sim | sim | sim |
+| Pedido salvo, Vendas, Entregas, Financeiro | — (a sacola vai para o WhatsApp) | sim | sim |
+| Extras (destaques e cupons) | — | sim | sim |
+| Pagamento: Pix manual **ou** checkout | — | sim | sim |
+| Conta e login do comprador | — | — | sim |
+| SEO editável, Meta Pixel, GTM, GA4 | — (SEO automático) | — (SEO automático) | sim |
+| Google Maps no rodapé, Resend da loja | — | — | sim |
+
+- **Catálogo**: a sacola mostra **Enviar pedido pelo WhatsApp**, que abre o WhatsApp da loja com a frase de abertura (editável em Dados), os itens, as observações e o total. Nenhum pedido fica salvo; `/checkout`, `/pedido` e `/conta` respondem 404.
+- **Pagamento** (Vitrine e Loja), em **Recursos › Integrações**: **Pix manual** ou **Checkout** (InfinitePay ou Mercado Pago). Ligar um desliga o outro. Com Pix manual, o comprador preenche nome, WhatsApp, e-mail opcional e entrega, e vai para `/pedido/?t=…`, um link secreto que o site não indexa, com o QR Code e o Pix copia e cola no valor exato (gerados sem banco e sem API). Dois botões abrem o WhatsApp da loja: **Já paguei, enviar comprovante** e **Falar com um atendente**. A loja marca o pedido como pago em **Vendas › Pedidos**. Na Loja, quem tem conta entra e acompanha o pedido em **Minha conta**.
+- **Estoque com Pix manual**: o estoque não fica reservado. O pedido só é aceito se houver saldo. O estoque baixa quando a loja marca como pago e volta quando ela cancela.
+
+No banco, `orders.channel = 'vitrine'` continua significando "pago por Pix manual" (nome histórico); `'checkout'` é InfinitePay ou Mercado Pago.
 
 ## Entregas
 
-A **retirada no local** é opcional, gratuita e pode ser oferecida junto com qualquer forma de entrega. Ela tem endereço, horário e instruções. Quem escolhe retirar não informa endereço.
+Três cartões, cada um com seu switch ou seleção:
 
-Além dela, a loja escolhe **uma** forma principal de entrega:
+- **Retirada no local**: gratuita, com endereço, horário e instruções. Combina com tudo. Quem escolhe retirar não informa endereço.
+- **Entrega local**: a loja cadastra a cidade e os bairros atendidos. Cada bairro tem valor (0 para grátis) e, se quiser, um prazo. O comprador digita o bairro e escolhe na lista; aparecem primeiro os nomes que começam com o texto e depois os que o contêm, sem diferenciar acentos nem maiúsculas. Também combina com tudo.
+- **Entrega para outras cidades**: **Nenhuma**, **Melhor Envio** (Correios PAC e SEDEX; conta em Integrações, CEP de origem, embalagem e serviços em Entregas) ou **Tabela por estado** (estados marcados com valor e prazo opcional). Só uma das duas pode ficar ativa.
 
-- **Entrega local**: a loja cadastra a cidade e os bairros atendidos. Cada bairro tem valor (0 para grátis) e, se quiser, um prazo. O comprador digita o bairro e escolhe na lista. Aparecem primeiro os nomes que começam com o texto digitado e depois os que contêm o texto, sem diferenciar acentos nem maiúsculas. O CEP é opcional. Para um bairro fora da lista não há entrega, e o comprador ainda pode escolher a retirada.
-- **Nacional · Melhor Envio**: cotação dos Correios (PAC e SEDEX). A conta é conectada em Integrações. CEP de origem, embalagem e serviços ficam em Entregas. Para um CEP sem atendimento não há compra.
-- **Nacional · Tabela por estado**: a loja marca os estados que atende e informa o valor de cada um. O prazo é opcional.
-- **Somente retirada no local**.
+Com a entrega local e a nacional ligadas, quem mora num bairro da lista vê as duas opções; nos outros endereços, o frete sai pelo CEP. Sem entrega nacional, o CEP é opcional e só os bairros da lista recebem. Pelo menos uma forma precisa ficar ligada. Lojas antigas que usavam "Entrega local" como forma única passam a ter a entrega local ligada e a nacional em Nenhuma.
 
 O código separa as opções nacionais (`kind: 'national'`) para facilitar a entrada de outras transportadoras no futuro.
 
@@ -86,11 +99,11 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 - Local: **Saiu para entrega** → **Entregue**.
 - Retirada: **Pronto para retirar** → **Retirado**.
 
-Em Pedidos, o filtro **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
+Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
 
 ## Cupons
 
-Os cupons ficam em **Extras › Cupons** e valem nos dois modelos:
+Os cupons ficam em **Extras › Cupons** e valem na Vitrine e na Loja:
 
 - **Tipo**: com código (o comprador digita na sacola) ou automático (aparece sozinho na sacola).
 - **Desconto**: em % ou em R$.
@@ -107,7 +120,7 @@ O uso é reservado quando o pedido é criado, confirmado quando o pedido é pago
 - **Envio de várias fotos.** A Mídia aceita até 12 imagens por vez. Os quadros de fotos do produto e da biblioteca aceitam arrastar e soltar, e os envios mostram uma barra de progresso.
 - **Duplicar produto.** No editor, **Duplicar este produto** abre uma cópia em rascunho com fotos, preços, categoria, tags, cores e tamanhos. SKU e estoque ficam em branco, porque o SKU é único na loja. O vídeo não é copiado.
 - **Observação na peça.** A página de cada produto tem um campo opcional **Observação**, que a cliente pode deixar em branco. O texto aparece na sacola, no resumo do checkout, em **Pedidos** e no histórico da conta. Duas unidades da mesma peça com observações diferentes viram linhas separadas e dividem o mesmo saldo. Para desligar o campo, use `"notes": false` em `loja.config.json`. Se uma loja precisar de algo mais específico, como nome para gravar, ajuste só nela.
-- **Checklist de lançamento** na Visão geral, com link para cada tela.
+- **Checklist de lançamento** no Painel, com link para cada tela e itens conforme o plano.
 
 ## Desenvolvimento local
 
@@ -135,7 +148,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 | `/api/webhooks/infinitepay` | Recebe notificações de pagamento e confirma a transação na InfinitePay |
 | `/conta/` | Cadastro, acesso, recuperação, perfil, endereços e histórico de pedidos |
 | `/api/sacola` | Alterações por POST com verificação de origem e estoque |
-| `/admin/` | Visão geral após login, ou 404 se o verificador não estiver configurado |
+| `/admin/` | Painel após login, ou 404 se o verificador não estiver configurado |
 | `/admin/media/<id>` | Imagem privada no R2, acessível com sessão válida |
 | `/api/health` | 200 se as tabelas e o binding R2 existirem, 503 caso contrário |
 
@@ -145,7 +158,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 - **Produtos** permite criar e editar nome, preço, descrição, foto de capa, até oito fotos adicionais, situação e variações. O SKU é único em toda a loja. Cada produto aceita até 50 variações. Ativo publica imediatamente, inclusive se o produto estiver esgotado. Use Rascunho ou Arquivado para ocultar a peça, mantendo seu histórico.
 - **Estoque** registra entradas e saídas por SKU com motivo e exibe as 12 movimentações mais recentes. O saldo inicial é informado ao criar a variação. Produtos arquivados ficam fora dos saldos e alertas da visão geral.
 - **Configurações** altera nome, frase, Instagram e limite do alerta por variação. O limite inicial é de 3 unidades.
-- **Visão geral** mostra quantidades do catálogo e do estoque. A página pública permanece com indexação desativada até o lançamento.
+- **Painel** mostra quantidades do catálogo e do estoque. A página pública permanece com indexação desativada até o lançamento.
 
 ## Vitrine e sacola
 
@@ -167,20 +180,23 @@ O cliente pode editar nome e telefone, incluir vários endereços e escolher o p
 
 Não existe código de recuperação. A nova senha é sempre criada por um **link de uso único**:
 
-- **Por e-mail (Resend)**: em **Esqueci minha senha**, o comprador informa o e-mail e recebe um link válido por 15 minutos. Só aparece quando a loja conectou o Resend em **Configurações › Integrações** (veja abaixo).
-- **Pela loja**: em **Cliente**, abra o contato e clique em **Gerar link de nova senha**. O link vale 24 horas; copie a mensagem e envie pelo WhatsApp. Sem Resend, a tela de recuperação orienta o comprador a falar com a loja.
+- **Por e-mail (Resend)**: em **Esqueci minha senha**, o comprador informa o e-mail e recebe um link válido por 15 minutos. Só aparece quando a loja (plano Loja) conectou o próprio Resend em **Recursos › Integrações** (veja abaixo).
+- **Pela loja**: em **Vendas › Clientes**, abra o contato e clique em **Gerar link de nova senha**. O link vale 24 horas; copie a mensagem e envie pelo WhatsApp. Sem Resend, a tela de recuperação orienta o comprador a falar com a loja.
 
 Toda troca de senha encerra as sessões abertas e invalida links pendentes. O banco guarda apenas hashes da senha e dos links. A senha usa PBKDF2-SHA256 com 20 mil repetições (cerca de 3 ms), dimensionado para o limite de 10 ms de CPU do plano gratuito do Workers; o número de repetições fica gravado em cada hash.
 
 ### E-mail da loja (Resend)
 
-Cada loja usa a **própria conta gratuita do Resend** e o **próprio domínio** (3.000 e-mails por mês, até 100 por dia). A cliente configura sozinha, em **Configurações › Integrações**:
+Há dois usos do Resend, separados:
+
+- **Resend central (do suporte)**, só para recuperar a senha do **painel**, em todos os planos. Configure no Worker os segredos `PANEL_RESEND_KEY` e `PANEL_MAIL_FROM` (por exemplo, `avisos@seudominio.com.br`). Nunca é usado para marketing. Sem ele, o painel usa o Resend da loja, se houver; sem nenhum, "Esqueci minha senha" fica oculto e o suporte gera um novo convite.
+- **Resend da loja** (opcional, plano Loja), para os e-mails aos compradores. Cada loja usa a **própria conta gratuita** e o **próprio domínio** (3.000 e-mails por mês, até 100 por dia). A cliente configura sozinha, em **Recursos › Integrações**:
 
 1. Criar a conta em resend.com e, em *Domains*, adicionar o domínio da loja. Copiar os registros DNS para o Cloudflare e aguardar *Verified*.
 2. Em *API Keys*, criar uma chave com permissão *Sending access*, restrita ao domínio.
 3. No painel, colar a chave, informar o remetente (ex.: `nao-responda@dominiodaloja.com.br`) e clicar em **Salvar e enviar teste**.
 
-A chave fica criptografada no D1 com `INTEGRATION_ENCRYPTION_KEY`, como as chaves de pagamento. O mesmo Resend atende o "Esqueci minha senha" do painel e o dos compradores. Para trocar de conta, cole outra chave; para desconectar, use **Remover chave**.
+A chave fica criptografada no D1 com `INTEGRATION_ENCRYPTION_KEY`, como as chaves de pagamento. Para trocar de conta, cole outra chave; para desconectar, use **Remover chave**.
 
 ## Verificação
 
@@ -201,13 +217,13 @@ O projeto não provisiona recursos remotos durante os testes. Os nomes do Worker
 2. Gere a **chave geral** (só sua, de suporte) em um terminal privado com `npm run admin:key -- seu-email`, omitindo a opção local.
 3. Cadastre apenas o verificador como segredo ADMIN_VERIFIER no Worker correto. Não registre valores no GitHub, em logs ou em variáveis públicas. A chave geral não é entregue à cliente.
 4. Verifique o acesso por HTTPS, a saída da conta, o bloqueio sem credencial e as imagens no bucket de destino. A troca do verificador invalida as sessões vinculadas à chave anterior.
-5. Entre com a chave geral e gere o convite da cliente em **Configurações › Acessos** (veja abaixo). Peça para ela conectar o Resend em **Configurações › Integrações**.
+5. Entre com a chave geral e gere o convite da cliente em **Controle › Acesso** (veja abaixo). No plano Loja, peça para ela conectar o Resend da loja em **Recursos › Integrações**.
 
 ### Acessos ao painel
 
 - **Chave geral** (`ADMIN_VERIFIER`): só sua. Entre com o e-mail e a chave no campo Senha. É a única que vê **Configurações › Acessos**. Sem ela configurada, `/admin` responde 404.
 - **Convite para a cliente**: em Acessos, informe nome, e-mail e, se quiser, a validade do acesso (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O painel mostra **uma vez** um link de convite que vale **24 horas e funciona uma única vez**. Copie a mensagem pronta e envie pelo WhatsApp. A cliente abre o link, cria a própria senha (12 a 128 caracteres) e já entra. Ninguém vê a senha.
-- Quem entra por convite usa o painel normalmente, inclusive Configurações › Integrações, mas não vê nem abre a tela Acessos.
+- Quem entra por convite usa o painel normalmente, inclusive Recursos › Integrações, mas não vê nem abre a área Controle.
 - **Esqueci minha senha** (no login): com o Resend conectado, a cliente recebe um link de 15 minutos por e-mail.
 - **Renovar** (restaurar o acesso): gera um novo link de 24 horas para o mesmo e-mail. A senha antiga deixa de valer e as sessões abertas caem na hora. Use quando a cliente perder a senha sem e-mail configurado ou quando o convite vencer. Dá para manter ou mudar a validade.
 - **Revogar** apaga o acesso e encerra as sessões na hora. Ao vencer a validade, o login e as sessões param de valer sozinhos.
@@ -222,7 +238,7 @@ A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de
 
 Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.
 
-A cliente conecta as contas pelo painel, em **Configurações › Integrações**: InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e Resend (e-mail). As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
+A cliente conecta as contas pelo painel, em **Recursos › Integrações**: forma de pagamento, Pix manual, InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e, na Loja, o Resend da loja. As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
 
 | Configuração | Uso |
 | --- | --- |

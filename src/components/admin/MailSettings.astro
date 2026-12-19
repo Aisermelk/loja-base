@@ -7,9 +7,9 @@ const saved = await mailSettings(env.DB);
 const field = (name: string, fallback: string) => (form ? String(form.get(name) ?? '') : fallback);
 ---
 <details class="panel integration" open={!!form?.get('action')?.toString().startsWith('mail') || !saved.keySaved}>
-<summary><strong>Resend</strong> <small>E-mail: "Esqueci minha senha"</small> <span class:list={['status', { on: saved.keySaved }]} role="img" aria-label={saved.keySaved ? 'Conectado' : 'Não conectado'} title={saved.keySaved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
+<summary><strong>Resend</strong> <small>E-mails aos compradores</small> <span class:list={['status', { on: saved.keySaved }]} role="img" aria-label={saved.keySaved ? 'Conectado' : 'Não conectado'} title={saved.keySaved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
 <form method="post" class="stack settings">
-  <p class="muted">Usado para o "Esqueci minha senha" do painel e da conta dos compradores. O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado aqui no painel.</p>
+  <p class="muted">Conta e domínio da própria loja no Resend, para os e-mails aos compradores (como o "Esqueci minha senha" da conta). O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado em Vendas › Clientes.</p>
   <label>Nome do remetente (opcional)
     <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
   </label>
@@ -30,7 +30,7 @@ const field = (name: string, fallback: string) => (form ? String(form.get(name) 
   </div>
 </form>
 {saved.keySaved && (
-  <form method="post" class="disconnect" data-confirm="Desconectar o Resend? O Esqueci minha senha deixa de aparecer até cadastrar outra chave.">
+  <form method="post" class="disconnect" data-confirm="Desconectar o Resend da loja? O Esqueci minha senha dos compradores deixa de aparecer até cadastrar outra chave.">
     <input type="hidden" name="action" value="mail_remove" />
     <button class="secondary">Desconectar Resend</button>
   </form>

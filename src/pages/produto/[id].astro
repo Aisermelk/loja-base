@@ -24,7 +24,7 @@ const available = options.some((v) => v.stock > 0);
 
 <Shop title={item?.name ?? 'Produto indisponível'} cart={cart} publicPage={item ? {
   path: '/produto/' + encodeURIComponent(item.id) + '/',
-  index: true, title: item.seo_title, description: item.seo_description || item.description.trim().slice(0, 180) || item.name,
+  index: true, title: item.seo_title, description: (Astro.locals.mode === 'loja' && item.seo_description) || item.description.trim().slice(0, 180) || item.name,
   image: first ? photo(first) : undefined,
   product: { name: item.name, price: item.price_cents / 100, available },
 } : undefined}>

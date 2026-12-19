@@ -9,7 +9,7 @@ import { settings, socialChannels, type Settings } from '../modules/admin/settin
 import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseAvailability } from '../modules/shop/catalog';
 import { readCart, type Cart } from '../modules/shop/cart';
-import { storeMode } from '../modules/admin/mode';
+import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
 import '../styles/shop.css';
 interface Props {
@@ -36,14 +36,16 @@ const menuLinks = [
   ...(showcase.offers ? [{ href: '/#ofertas', label: 'Promoções', icon: 'tag' as const }] : []),
 ];
 const firstName = Astro.locals.customer?.name.trim().split(/\s+/)[0];
-// Na vitrine não há conta de comprador.
-const accounts = (Astro.locals.mode ?? await storeMode(env.DB)) !== 'vitrine';
+// Conta de comprador, SEO editável, pixels e mapa só no plano Loja.
+const plan = planFeatures(Astro.locals.mode ?? await storeMode(env.DB));
+const accounts = plan.accounts;
+const custom = plan.optimization;
 const origin = optimize && canonicalOrigin(optimize, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN);
 const canonical = publicPage && origin ? new URL(publicPage.path, origin).href : '';
-const shareImage = optimize?.image_id ?? config.banner_id ?? config.mobile_banner_id;
+const shareImage = (custom ? optimize?.image_id : null) ?? config.banner_id ?? config.mobile_banner_id;
 const image = origin ? new URL(publicPage?.image ?? (shareImage ? '/fotos/' + shareImage : store.banner), origin).href : '';
-const title = publicPage?.title || (publicPage?.home && optimize?.title) || Astro.props.title + ' · ' + config.name;
-const description = (publicPage?.home && optimize?.description) || publicPage?.description || config.slogan;
+const title = (custom && publicPage?.title) || (custom && publicPage?.home && optimize?.title) || Astro.props.title + ' · ' + config.name;
+const description = (custom && publicPage?.home && optimize?.description) || publicPage?.description || config.slogan;
 const seo = publicPage && optimize ? {
   index: publicPage.index && !!optimize.indexing, canonical, title, description, image,
   product: publicPage.product && {
@@ -154,6 +156,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         <a href="/#colecao">Coleção</a>
         <a href="/carrinho/">Sacola</a>
         <a href="/politica-de-privacidade/">Política de Privacidade</a>
+        {plan.maps && details?.maps && <a href={details.maps} target="_blank" rel="noopener">Como chegar</a>}
       </nav>
       {links.length > 0 && (
         <nav id="contatos" class="contact-links" aria-label="Contatos">
@@ -172,7 +175,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         </div>
       )}
     </div>
-    {optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
+    {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
       <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
     )}
   </footer>

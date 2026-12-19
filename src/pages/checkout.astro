@@ -14,9 +14,10 @@ import { money } from '../modules/shop/catalog';
 import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 import { buyerWhatsAppEnabled, whatsappContact, type WhatsAppConfig } from '../modules/checkout/notifications';
 import { createOrder, getOrder, getQuote, makeQuote, optionDays, pickupAddress, renewOrderLink } from '../modules/checkout/orders';
-import { deliverySettings, districts } from '../modules/checkout/delivery';
+import { deliverySettings, districts, postalOptional, shipsToAddress as shipsTo } from '../modules/checkout/delivery';
 import { paymentEnabled, paymentLink, type PaymentConfig } from '../modules/checkout/mercado-pago';
 import { infinitePayEnabled, infinitePayLink, type InfinitePayConfig } from '../modules/checkout/infinitepay';
+import { payment, pixReady } from '../modules/checkout/pix';
 import '../styles/account.css';
 
 const { request, url, locals, cookies } = Astro;
@@ -24,8 +25,11 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Referrer-Policy', 'same-origin');
 if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
 const db = env.DB;
-// Vitrine: o pedido é criado sem pagamento online e segue para a página do pedido (Pix e WhatsApp).
-const vitrine = locals.mode === 'vitrine';
+// Pix manual: o pedido é criado sem pagamento online e segue para a página do pedido (QR do Pix e WhatsApp).
+// Checkout: o pedido segue para a InfinitePay (ou o Mercado Pago). As duas formas nunca ficam ligadas juntas.
+const { method, pix } = await payment(db);
+const manual = method === 'pix';
+const accounts = locals.mode === 'loja';
 const id = url.searchParams.get('pedido') ?? '';
 let user = locals.customer;
 let guest = !user;
@@ -36,21 +40,22 @@ if (!user || (id && !await getOrder(db, user.id, id))) {
     guest = true;
   }
 }
-if (vitrine && id && user) {
+// Pedido com Pix manual: o detalhe fica na página do pedido, com um link novo.
+if (id && user) {
   const token = await renewOrderLink(db, user.id, id);
-  if (!token) return new Response(null, { status: 404 });
-  return Astro.redirect('/pedido/?t=' + token, 303);
+  if (token) return Astro.redirect('/pedido/?t=' + token, 303);
 }
 const visitorBag = parseBag(cookies.get(key)?.value);
 const visitorCart = encodeBag(visitorBag);
 const runtime = env as Env & PaymentConfig & InfinitePayConfig & Parameters<typeof makeQuote>[1];
 const config = { ...runtime, ...await checkoutConfiguration(db, runtime, url.origin) };
 const payEnabled = infinitePayEnabled(config, url.origin);
-const enabled = vitrine || payEnabled;
-const whatsappEnabled = !vitrine && buyerWhatsAppEnabled(runtime as Env & WhatsAppConfig);
+const enabled = manual ? pixReady(pix) : payEnabled;
+const whatsappEnabled = !manual && buyerWhatsAppEnabled(runtime as Env & WhatsAppConfig);
 const legacyEnabled = paymentEnabled(config, url.origin);
 const delivery = await deliverySettings(db);
-const localDistricts = delivery.mode === 'local' ? await districts(db) : [];
+const localDistricts = delivery.area.enabled ? await districts(db) : [];
+const noPostal = postalOptional(delivery);
 const couponCode = readCouponCode(cookies);
 const quoteID = url.searchParams.get('cotacao') ?? '';
 let error = '';
@@ -66,7 +71,7 @@ async function syncGuestCart() {
   }
 }
 async function contact(form: FormData, nameKey: string) {
-  const person = guestContact(form, vitrine, nameKey);
+  const person = guestContact(form, manual, nameKey);
   if (!user) {
     if (!enabled || !visitorBag.size) throw new AccountError('Adicione um produto à sacola para continuar.');
     if (!await throttle(db, request, 'guest-checkout', person.email || person.phone))
@@ -85,11 +90,11 @@ if (request.method === 'POST') {
     const action = form.get('action');
     if (action === 'save') {
       addressForm = form;
-      addressFields(form, delivery.mode === 'local');
+      addressFields(form, noPostal);
       if (!user || guest) await contact(form, 'recipient');
       const fields = new FormData();
       for (const [key, value] of form) if (!['id', 'email', 'phone'].includes(key)) fields.set(key, value);
-      const saved = await changeAddress(db, user!.id, fields, 'save', delivery.mode === 'local');
+      const saved = await changeAddress(db, user!.id, fields, 'save', noPostal);
       // Endereço salvo: a entrega já é calculada para ele.
       if (saved && enabled) {
         // O endereço já ficou salvo: se a entrega falhar, ele aparece na lista e o formulário fecha.
@@ -109,7 +114,7 @@ if (request.method === 'POST') {
       return Astro.redirect('/checkout/?cotacao=' + quote, 303);
     }
     if (!user) return new Response(null, { status: 404 });
-    if (action === 'pay' && !vitrine) {
+    if (action === 'pay' && !manual) {
       const order = await getOrder(db, user.id, id);
       if (!order) return new Response(null, { status: 404 });
       if (order.payment_provider === 'mercado_pago' && legacyEnabled && order.payment_url)
@@ -130,9 +135,9 @@ if (request.method === 'POST') {
       if (guest && !existing && user.cart !== visitorCart)
         throw new AccountError('A sacola mudou. Calcule o frete novamente.');
       const order = await createOrder(db, user, quoteID, String(form.get('shipping') ?? ''),
-        whatsappContact(form, whatsappEnabled), vitrine ? 'vitrine' : 'loja');
+        whatsappContact(form, whatsappEnabled), method);
       if (guest && !existing) writeBag(cookies, new Map(), url);
-      if (vitrine && order.token) return Astro.redirect('/pedido/?t=' + order.token, 303);
+      if (order.token) return Astro.redirect('/pedido/?t=' + order.token, 303);
       return Astro.redirect('/checkout/?pedido=' + order.id, 303);
     }
     return new Response(null, { status: 400 });
@@ -157,8 +162,8 @@ const lines = order ? JSON.parse(order.checkout) as { name:string; quantity:numb
   quote?.items ?? cart.items;
 const delivery_address = order ? JSON.parse(order.delivery_address) as string[] : [];
 const defaultAddress = list[0]?.id;
-const shipsToAddress = delivery.mode !== 'none';
-const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
+const shipsToAddress = shipsTo(delivery);
+const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
 ---
 
 <Shop title={order ? 'Detalhe do pedido' : 'Finalizar compra'} cart={cart}>
@@ -192,7 +197,7 @@ const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
       <div class="checkout-grid">
         <section>
           <h2>Entrega</h2>
-          {guest && !user && !vitrine && <p>Você pode comprar sem conta. <a class="under" href="/conta/?aba=entrar&origem=checkout">Já tem conta? Entrar</a></p>}
+          {guest && !user && accounts && <p>Você pode comprar sem conta. <a class="under" href="/conta/?aba=entrar&origem=checkout">Já tem conta? Entrar</a></p>}
           {quote ? (
             <>
               {quote.pickup
@@ -211,8 +216,8 @@ const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
                     <input type="hidden" name="action" value="pickup" />
                     {contactKind && <>
                       <label>Seu nome <input name="name" maxlength="100" autocomplete="name" required value={String(pickupForm?.get('name') ?? user?.name ?? '')} /></label>
-                      {vitrine && <label>WhatsApp com DDD <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(pickupForm?.get('phone') ?? '')} /></label>}
-                      <label>E-mail{vitrine && <small> (opcional)</small>} <input name="email" type="email" autocomplete="email" maxlength="254" required={!vitrine} value={String(pickupForm?.get('email') ?? '')} /></label>
+                      {manual && <label>WhatsApp com DDD <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(pickupForm?.get('phone') ?? '')} /></label>}
+                      <label>E-mail{manual && <small> (opcional)</small>} <input name="email" type="email" autocomplete="email" maxlength="254" required={!manual} value={String(pickupForm?.get('email') ?? '')} /></label>
                     </>}
                     <button class="cta">Continuar com retirada</button>
                   </form>
@@ -235,7 +240,7 @@ const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
                 <details open={!list.length || !!addressForm}>
                   <summary>Cadastrar endereço</summary>
                   <AddressForm name={user?.name ?? ''} form={addressForm} guestContact={contactKind}
-                    districts={localDistricts} area={delivery.area} cancel="/carrinho/" />
+                    districts={localDistricts} area={delivery.area} postalOptional={noPostal} cancel="/carrinho/" />
                 </details>
               </>}
             </>
@@ -271,8 +276,8 @@ const contactKind = guest ? (vitrine ? 'vitrine' : 'loja') : false;
                   <span>Quero receber pelo WhatsApp a confirmação deste pedido quando o pagamento for aprovado.</span>
                 </label>
               </fieldset>}
-              <button class="cta" name="action" value="order">{vitrine ? 'Finalizar pedido' : 'Criar pedido'}</button>
-              {vitrine && <p class="muted">Na próxima tela você vê o Pix do pedido e envia o resumo para a loja pelo WhatsApp.</p>}
+              <button class="cta" name="action" value="order">{manual ? 'Finalizar pedido' : 'Criar pedido'}</button>
+              {manual && <p class="muted">Na próxima tela você vê o Pix do pedido e envia o resumo para a loja pelo WhatsApp.</p>}
             </form>
           )}
         </aside>

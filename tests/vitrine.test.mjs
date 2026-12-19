@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { crc16, pixKey, pixPayload } from '../src/modules/checkout/pix.ts';
+import { crc16, payment, pixKey, pixPayload, savePaymentMethod, savePix } from '../src/modules/checkout/pix.ts';
 import { cartCoupon, couponDiscount, removeCoupon, saveCoupon } from '../src/modules/shop/coupons.ts';
 import { makeQuote, createOrder, orderByToken, pickupAddress } from '../src/modules/checkout/orders.ts';
-import { districtKey, quoteDelivery, removeDistrict, saveDeliveryMode, saveDistrict, savePickup, saveStateTable } from '../src/modules/checkout/delivery.ts';
+import { deliverySettings, districtKey, quoteDelivery, removeDistrict, saveDistrict, saveLocalArea, saveLocalEnabled, saveNational, savePickup, saveStateTable } from '../src/modules/checkout/delivery.ts';
 import { updateOrder } from '../src/modules/checkout/admin.ts';
-import { saveMode, storeMode } from '../src/modules/admin/mode.ts';
+import { features, saveMode, storeMode } from '../src/modules/admin/mode.ts';
 import { nextSteps, statusLabel } from '../src/modules/checkout/status.ts';
-import { orderSummary, parseMessages, defaultMessages } from '../src/modules/checkout/whatsapp-order.ts';
+import { cartSummary, orderSummary, parseMessages, defaultMessages } from '../src/modules/checkout/whatsapp-order.ts';
 
 const variant = '12345678-abcd-abcd-abcd-123456789abc';
 
@@ -105,7 +105,7 @@ test('cupom: maior desconto vence, código menor mantém o automático e usos co
   assert.match(quote.message, /retirada/);
   await savePickup(db, form({ enabled: '1', address: 'Rua da Loja, 1', hours: '9h às 18h' }));
   const id = await makeQuote(db, {}, { id: 'b', name: 'Bia', cart: variant + '_1' }, pickupAddress, 'BOAS5');
-  const order = await createOrder(db, { id: 'b', name: 'Bia', cart: variant + '_1' }, id, 'retirada', null, 'vitrine');
+  const order = await createOrder(db, { id: 'b', name: 'Bia', cart: variant + '_1' }, id, 'retirada', null, 'pix');
   const row = sqlite.prepare('SELECT total_cents,discount_cents,coupon_code,delivery_kind FROM orders WHERE id=?').get(order.id);
   assert.deepEqual({ ...row }, { total_cents: 4500, discount_cents: 500, coupon_code: 'BOAS5', delivery_kind: 'pickup' });
   assert.deepEqual({ ...sqlite.prepare("SELECT used,reserved FROM coupons WHERE code='BOAS5'").get() }, { used: 0, reserved: 1 });
@@ -123,13 +123,13 @@ test('pedido da vitrine não reserva, baixa ao marcar pago, devolve ao cancelar 
   await savePickup(db, form({ enabled: '1', address: 'Rua da Loja, 1' }));
   const a = await makeQuote(db, {}, user('a'), pickupAddress);
   const b = await makeQuote(db, {}, user('b'), pickupAddress);
-  const first = await createOrder(db, user('a'), a, 'retirada', null, 'vitrine');
+  const first = await createOrder(db, user('a'), a, 'retirada', null, 'pix');
   assert.match(first.token, /^[a-f0-9]{48}$/);
   assert.equal((await orderByToken(db, first.token)).id, a);
   assert.equal(await orderByToken(db, 'f'.repeat(48)), null);
   assert.deepEqual(stockRow(), { stock: 1, reserved: 0 });
   // Sem reserva, outro comprador ainda consegue pedir a última unidade; o primeiro a ser pago leva.
-  const second = await createOrder(db, user('b'), b, 'retirada', null, 'vitrine');
+  const second = await createOrder(db, user('b'), b, 'retirada', null, 'pix');
   const row = sqlite.prepare('SELECT channel,expires,status,delivery_address FROM orders WHERE id=?').get(a);
   assert.equal(row.channel, 'vitrine');
   assert.equal(row.expires, null);
@@ -150,18 +150,23 @@ test('pedido da vitrine não reserva, baixa ao marcar pago, devolve ao cancelar 
 
 test('entrega local usa o bairro sem CEP; nacional por tabela só nos estados marcados', async t => {
   const { db, user } = fixture(t);
-  await assert.rejects(saveDeliveryMode(db, form({ mode: 'local' })), /bairro/);
+  await assert.rejects(saveLocalEnabled(db, form({ enabled: '1' })), /cidade/);
+  await saveLocalArea(db, form({ city: 'Curitiba', state: 'pr' }));
+  await assert.rejects(saveLocalEnabled(db, form({ enabled: '1' })), /bairro/);
   await saveDistrict(db, form({ name: 'Jardim  Botanico', price: '8,50', eta: 'Mesmo dia' }));
   await assert.rejects(saveDistrict(db, form({ name: 'jardim botânico', price: '1' })), /já está na lista/);
   assert.equal(districtKey('Jardim Botânico'), districtKey('jardim botanico'));
-  await saveDeliveryMode(db, form({ mode: 'local' }));
+  await saveLocalEnabled(db, form({ enabled: '1' }));
+  await assert.rejects(saveNational(db, form({ mode: 'fixed' })), /estado/);
+  await saveNational(db, form({ mode: 'none' }));
+  await assert.rejects(saveLocalEnabled(db, form({})), /pelo menos uma forma/);
   const local = await makeQuote(db, {}, user('a'), 'aa');
   const options = JSON.parse((await db.prepare('SELECT options FROM checkout_quotes WHERE id=?').bind(local).first()).options);
   assert.deepEqual(options.map(option => [option.kind, option.cents, option.eta]), [['local', 850, 'Mesmo dia']]);
   await assert.rejects(makeQuote(db, {}, user('b'), 'bb'), /Ainda não entregamos no bairro Centro/);
   const district = (await db.prepare('SELECT id FROM delivery_districts').first()).id;
   await assert.rejects(removeDistrict(db, form({ district_id: district })), /pelo menos um bairro/);
-  const order = await createOrder(db, user('a'), local, options[0].id, null, 'vitrine');
+  const order = await createOrder(db, user('a'), local, options[0].id, null, 'pix');
   assert.deepEqual(nextSteps('paid', 'local'), [['shipped', 'Saiu para entrega']]);
   await updateOrder(db, form({ order: order.id, status: 'paid' }));
   await updateOrder(db, form({ order: order.id, status: 'shipped' }));
@@ -169,13 +174,24 @@ test('entrega local usa o bairro sem CEP; nacional por tabela só nos estados ma
 
   await assert.rejects(saveStateTable(db, form({ state: ['SP'] })), /valor para SP/);
   await saveStateTable(db, form({ state: ['SP'], price_SP: '20', price_RS: '5' }));
-  await saveDeliveryMode(db, form({ mode: 'fixed' }));
+  await saveNational(db, form({ mode: 'fixed' }));
   const rows = await db.prepare('SELECT state,cents,days FROM state_freight').all();
   assert.deepEqual(rows.results.map(row => ({ ...row })), [{ state: 'SP', cents: 2000, days: null }]);
   assert.deepEqual(await quoteDelivery(db, {}, { postal_code: '90000002', state: 'RS', district: 'Centro' }, []), []);
   await savePickup(db, form({ enabled: '1', address: 'Rua da Loja, 1' }));
   const withPickup = await quoteDelivery(db, {}, { postal_code: '01000000', state: 'SP', district: 'Sé' }, []);
   assert.deepEqual(withPickup.map(option => option.kind), ['national', 'pickup']);
+  // Local e nacional juntas: no bairro da lista aparecem as duas; fora dele, só a nacional.
+  const both = await quoteDelivery(db, {}, { postal_code: '80000000', state: 'SP', district: 'Jardim Botânico' }, []);
+  assert.deepEqual(both.map(option => option.kind), ['local', 'national', 'pickup']);
+  await saveLocalEnabled(db, form({}));
+  await savePickup(db, form({ address: 'Rua da Loja, 1' }));
+  await assert.rejects(saveNational(db, form({ mode: 'none' })), /pelo menos uma forma/);
+  // Formato antigo: 'local' como forma única vira entrega local ligada e nacional nenhuma.
+  await db.prepare("UPDATE integration_settings SET value='local' WHERE name='shipping_mode'").run();
+  const legacy = await deliverySettings(db);
+  assert.equal(legacy.national, 'none');
+  assert.equal(legacy.area.enabled, true);
 });
 
 test('modelo exige confirmação com pedidos em andamento e mensagens do WhatsApp têm limite', async t => {
@@ -185,12 +201,19 @@ test('modelo exige confirmação com pedidos em andamento e mensagens do WhatsAp
   assert.equal(await storeMode(db), 'vitrine');
   await savePickup(db, form({ enabled: '1', address: 'Rua da Loja, 1' }));
   const quote = await makeQuote(db, {}, user('a'), pickupAddress);
-  await createOrder(db, user('a'), quote, 'retirada', null, 'vitrine');
+  await createOrder(db, user('a'), quote, 'retirada', null, 'pix');
   await assert.rejects(saveMode(db, form({ mode: 'loja' })), /confirmação/);
   await saveMode(db, form({ mode: 'loja', confirm: '1' }));
   assert.equal(await storeMode(db), 'loja');
 
-  assert.deepEqual(parseMessages(form({ message_paid: '', message_help: 'Oi!' })), { paid: defaultMessages.paid, help: 'Oi!' });
+  assert.deepEqual(parseMessages(form({ message_paid: '', message_help: 'Oi!' })), { ...defaultMessages, help: 'Oi!' });
+  // Só as frases enviadas mudam; as outras mantêm o que estava salvo.
+  assert.deepEqual(parseMessages(form({ message_cart: 'Quero:' }), { ...defaultMessages, help: 'Oi!' }), { ...defaultMessages, help: 'Oi!', cart: 'Quero:' });
+  const cart = cartSummary('Quero:', [{ name: 'Camiseta', color: 'Preta', size: 'M', quantity: 2, price_cents: 5000, note: 'Presente' }], 'Loja', 10000, 'https://loja.test');
+  assert.match(cart, /^Quero:/);
+  assert.match(cart, /Camiseta – M \(Preta\) ×2/);
+  assert.match(cart, /Obs\.: Presente/);
+  assert.match(cart, /Total: R\$\s?100,00/);
   assert.throws(() => parseMessages(form({ message_paid: 'x'.repeat(201), message_help: 'Oi' })), /200/);
   const text = orderSummary('Olá!', { number: 'ABC', subtotal_cents: 5000, total_cents: 4500, shipping_cents: 0, discount_cents: 500,
     coupon_code: 'BOAS5', shipping_label: 'Retirada no local', delivery_address: '["Ana","","Rua da Loja, 1","","","","",""]', delivery_kind: 'pickup' },
@@ -202,4 +225,29 @@ test('modelo exige confirmação com pedidos em andamento e mensagens do WhatsAp
   assert.match(text, /^Olá!/);
   assert.match(text, /ABC/);
   assert.match(text, /https:\/\/loja\.test\/pedido\/\?t=1/);
+});
+
+test('planos liberam recursos e o pagamento é Pix manual ou checkout, nunca os dois', async t => {
+  const { db } = fixture(t);
+  assert.deepEqual(features('catalogo'), { orders: false, extras: false, integrations: false, accounts: false, optimization: false, maps: false, storeMail: false });
+  assert.equal(features('vitrine').orders, true);
+  assert.equal(features('vitrine').accounts, false);
+  assert.equal(features('vitrine').optimization, false);
+  assert.equal(features('loja').accounts, true);
+  await saveMode(db, form({ mode: 'catalogo' }));
+  assert.equal(await storeMode(db), 'catalogo');
+  await assert.rejects(saveMode(db, form({ mode: 'premium' })), /Catálogo, Vitrine ou Loja/);
+
+  assert.equal((await payment(db)).method, 'checkout');
+  await assert.rejects(savePaymentMethod(db, form({ method: 'pix' })), /chave/);
+  await savePix(db, form({ key: 'loja@example.test', name: 'Loja', city: 'Porto Alegre' }));
+  await savePaymentMethod(db, form({ method: 'pix' }));
+  assert.equal((await payment(db)).method, 'pix');
+  await assert.rejects(savePix(db, form({ key: '', name: 'Loja', city: 'Porto Alegre' })), /obrigatórios/);
+  await savePaymentMethod(db, form({ method: 'checkout' }));
+  assert.equal((await payment(db)).method, 'checkout');
+  // Pix antigo ligado (antes da escolha) conta como Pix manual.
+  await db.prepare("DELETE FROM integration_settings WHERE name='payment_method'").run();
+  await db.prepare(`UPDATE integration_settings SET value='{"enabled":true,"key":"a@b.co","name":"L","city":"C"}' WHERE name='pix'`).run();
+  assert.equal((await payment(db)).method, 'pix');
 });

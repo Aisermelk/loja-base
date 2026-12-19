@@ -11,8 +11,10 @@ interface Props {
   categories: {id:string; name:string; parent_id:string | null}[];
   tags: {id:string; name:string}[];
   productTags: string[];
+  /** SEO editável só no plano Loja. */
+  seo?: boolean;
 }
-const { product, variants, media, form, categories, tags, productTags } = Astro.props;
+const { product, variants, media, form, categories, tags, productTags, seo = true } = Astro.props;
 const field = (key: string, fallback: string | number = '', i = 0) =>
   String(form?.getAll(key)[i] ?? fallback);
 const count = form ? Math.max(1, Math.min(50, form.getAll('sku').length)) : Math.max(variants.length, 1);
@@ -94,11 +96,11 @@ const category = field('category_id', product?.category_id ?? '');
         maxlength="4000"
       >{field('description',product?.description)}</textarea>
     </label>
-    <details class="stack">
+    {seo && <details class="stack">
       <summary>SEO do produto</summary>
       <label>Título para buscadores <input name="seo_title" maxlength="70" value={field('seo_title', product?.seo_title)} /></label>
       <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{field('seo_description', product?.seo_description)}</textarea></label>
-    </details>
+    </details>}
     <p class="muted">
       Cada produto precisa de pelo menos uma foto. Ao salvar como Ativo, ele aparece na loja. Para ocultá-lo, use
       Rascunho ou Arquivado.

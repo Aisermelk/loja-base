@@ -1,75 +1,168 @@
 ---
+// Vendas › Clientes: lista com busca e etapas em chips; o clique abre o detalhe com as ações no topo.
 import { env } from 'cloudflare:workers';
-import { contacts, contactOrders, stages } from '../../modules/admin/crm';
+import { contact, contactCounts, contacts, contactOrders, stages } from '../../modules/admin/crm';
 import { statusNames } from '../../modules/customer/account';
 import { money } from '../../modules/shop/catalog';
 import LinkCard from './LinkCard.astro';
 import type { Link } from '../../modules/admin/access';
-const { addingLead, form, resetLink } = Astro.props as { addingLead: boolean; form?: FormData; resetLink?: Link };
+const { addingLead, form, resetLink, accounts = true } = Astro.props as { addingLead: boolean; form?: FormData; resetLink?: Link; accounts?: boolean };
 const params = Astro.url.searchParams;
-const q = (params.get('q') ?? '').trim().slice(0,100);
+const q = (params.get('q') ?? '').trim().slice(0, 100);
 const option = params.get('etapa') ?? '';
 const stage = Object.hasOwn(stages, option) ? option : '';
 const cursor = Number(params.get('antes')) || 0;
-const id = params.get('cliente') ?? '';
-const list = addingLead ? [] : await contacts(env.DB,q,stage,Number.isSafeInteger(cursor) ? cursor : 0);
-const purchases = !addingLead && id ? await contactOrders(env.DB,id) : [];
+const id = (params.get('cliente') ?? '').slice(0, 64);
+const [list, counts, person, purchases] = await Promise.all([
+  addingLead || id ? [] : contacts(env.DB, q, stage, Number.isSafeInteger(cursor) ? cursor : 0),
+  addingLead || id ? {} as Record<string, number> : contactCounts(env.DB, q),
+  id ? contact(env.DB, id) : null,
+  id ? contactOrders(env.DB, id) : [],
+]);
+const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 const next = list.length > 30 ? list[29]?.position : undefined;
+const link = (changes: Record<string, string>) => {
+  const url = new URLSearchParams({ view: 'customers', ...(q ? { q } : {}), ...(stage ? { etapa: stage } : {}) });
+  for (const [key, value] of Object.entries(changes)) value ? url.set(key, value) : url.delete(key);
+  return '/admin/?' + url;
+};
+const pill = (key: string) => key === 'cliente' ? 'client' : key === 'novo' ? 'lead' : '';
+const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' });
 ---
 {addingLead ? (
-  <form method="post" class="panel stack">
-    <label>Nome <input name="name" required maxlength="100" value={String(form?.get('name') ?? '')} /></label>
-    <label>E-mail <input name="email" type="email" required maxlength="254" value={String(form?.get('email') ?? '')} /></label>
+  <form method="post" class="panel stack settings">
+    <div class="cols">
+      <label>Nome <input name="name" required maxlength="100" value={String(form?.get('name') ?? '')} /></label>
+      <label>E-mail <input name="email" type="email" required maxlength="254" value={String(form?.get('email') ?? '')} /></label>
+    </div>
     <label>Telefone <input name="phone" type="tel" maxlength="30" value={String(form?.get('phone') ?? '')} /></label>
     <input type="hidden" name="stage" value="novo" />
-    <div class="row"><button>Salvar lead</button><a href="/admin/?view=customers">Cancelar</a></div>
+    <div class="row"><button>Salvar lead</button><a class="button link" href="/admin/?view=customers">Cancelar</a></div>
   </form>
-) : <>
-{resetLink && (
-  <LinkCard title="Link de nova senha" name={resetLink.label} email={resetLink.email} link={resetLink.link} until={resetLink.until}
-    message={`Olá, ${resetLink.label}! Use este link para criar uma nova senha na sua conta da loja. Ele vale por 24 horas e funciona uma vez:`} />
-)}
-<form class="panel stack" method="get">
-  <input type="hidden" name="view" value="customers" />
-  <label>Buscar por nome, e-mail ou telefone <input name="q" type="search" value={q} maxlength="100" /></label>
-  <label>Etapa
-    <select name="etapa">
-      <option value="">Todas</option>
-      {Object.entries(stages).map(([key,label]) => <option value={key} selected={key===stage}>{label}</option>)}
-    </select>
-  </label>
-  <button>Buscar</button>
-</form>
-{list.length === 0 && <p>Nenhum contato encontrado.</p>}
-{list.slice(0,30).map(person => (
-  <details class="panel" open={id===person.id}>
-    <summary>{person.name} · {stages[person.stage]}</summary>
-    <p>{person.email} {person.phone && ' · ' + person.phone}</p>
-    {person.source === 'customer' && <a class="link" href={'/admin/?'+new URLSearchParams({view:'customers',q,etapa:stage,antes:String(cursor),cliente:person.id})}>{person.orders} pedidos</a>}
-    {id === person.id && purchases.length > 0 && (
-      <ul>
-        {purchases.map(order => <li>{order.number} · {statusNames[order.status as keyof typeof statusNames]} · {money(order.total_cents)}</li>)}
-      </ul>
-    )}
-    <form method="post" class="stack">
-      <input type="hidden" name="contact_id" value={person.id} />
-      <input type="hidden" name="source" value={person.source} />
-      <label>Etapa
-        <select name="stage">
-          {Object.entries(stages).map(([key,label]) => <option value={key} selected={person.stage===key}>{label}</option>)}
-        </select>
-      </label>
-      <label>Anotações internas <textarea name="notes" maxlength="2000">{person.notes}</textarea></label>
-      <button>Salvar contato</button>
+) : id ? (
+  !person ? <p class="panel empty">Contato não encontrado. <a class="link" href="?view=customers">Voltar aos clientes</a></p> : (
+    <>
+      <a class="link back" href="?view=customers">← Clientes</a>
+      {resetLink && (
+        <LinkCard title="Link de nova senha" name={resetLink.label} email={resetLink.email} link={resetLink.link} until={resetLink.until}
+          message={`Olá, ${resetLink.label}! Use este link para criar uma nova senha na sua conta da loja. Ele vale por 24 horas e funciona uma vez:`} />
+      )}
+      <section class="panel stack">
+        <div class="detail-head">
+          <div>
+            <h2>{person.name} <span class:list={['pill', pill(person.stage)]}>{stages[person.stage]}</span></h2>
+            <small class="muted">{[person.email, person.phone, person.source === 'lead' && 'Lead'].filter(Boolean).join(' · ')}</small>
+          </div>
+          {accounts && person.source === 'customer' && person.has_password === 1 && (
+            <form method="post" class="detail-actions">
+              <input type="hidden" name="contact_id" value={person.id} />
+              <button class="secondary" name="action" value="reset_link" title="Para quando o cliente esquecer a senha. Vale 24 horas, uso único.">Gerar link de nova senha</button>
+            </form>
+          )}
+        </div>
+        <form method="post" class="stack">
+          <input type="hidden" name="contact_id" value={person.id} />
+          <input type="hidden" name="source" value={person.source} />
+          <fieldset class="segmented">
+            <legend class="sr-only">Etapa</legend>
+            {Object.entries(stages).map(([key, label]) => (
+              <label><input type="radio" name="stage" value={key} checked={person.stage === key} /><span>{label}</span></label>
+            ))}
+          </fieldset>
+          <label>Anotações internas <textarea name="notes" maxlength="2000" rows="3">{person.notes}</textarea></label>
+          <div class="row"><button>Salvar</button></div>
+        </form>
+      </section>
+      {person.source === 'customer' && (
+        <section class="panel stack">
+          <h2>Pedidos <small class="count">{person.orders}</small></h2>
+          {purchases.length === 0 ? <p class="muted">Nenhum pedido ainda.</p> : (
+            <table class="mini">
+              <tbody>
+                {purchases.map(order => (
+                  <tr>
+                    <td><a href={'?view=orders&pedido=' + encodeURIComponent(order.id)}>{order.number}</a></td>
+                    <td class="muted">{date.format(new Date(order.created_at.replace(' ', 'T') + 'Z'))}</td>
+                    <td><span class:list={['pill', order.status]}>{statusNames[order.status as keyof typeof statusNames]}</span></td>
+                    <td class="num">{money(order.total_cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+    </>
+  )
+) : (
+  <>
+    <form class="panel filters" method="get">
+      <input type="hidden" name="view" value="customers" />
+      {stage && <input type="hidden" name="etapa" value={stage} />}
+      <input name="q" type="search" aria-label="Buscar" placeholder="Buscar por nome, e-mail ou telefone" value={q} maxlength="100" />
+      <button class="secondary">Buscar</button>
+      {q && <a class="button link" href={stage ? '?view=customers&etapa=' + stage : '?view=customers'}>Limpar</a>}
     </form>
-    {person.source === 'customer' && (
-      <form method="post" class="reset-link">
-        <input type="hidden" name="contact_id" value={person.id} />
-        <button class="secondary" name="action" value="reset_link">Gerar link de nova senha</button>
-        <small class="muted">Para quando o cliente esquecer a senha. Vale 24 horas, uso único.</small>
-      </form>
+    <nav class="chips" aria-label="Etapas">
+      <a class="chip" href={link({ etapa: '', antes: '' })} aria-current={!stage ? 'true' : undefined}>Todos <b>{total}</b></a>
+      {Object.entries(stages).map(([key, label]) => (
+        <a class="chip" href={link({ etapa: key, antes: '' })} aria-current={stage === key ? 'true' : undefined}>{label} <b>{counts[key] ?? 0}</b></a>
+      ))}
+    </nav>
+    {list.length === 0 ? (
+      <p class="panel empty">{total ? 'Nenhum contato com esses filtros.' : 'Os clientes aparecem aqui após a primeira compra. Use "Adicionar lead" para anotar interessados.'}</p>
+    ) : (
+      <div class="panel list">
+        <table class="people">
+          <thead><tr><th>Nome</th><th>Contato</th><th>Etapa</th><th class="num">Pedidos</th></tr></thead>
+          <tbody>
+            {list.slice(0, 30).map(row => (
+              <tr>
+                <td><a href={link({ cliente: row.id, antes: '' })}>{row.name}</a></td>
+                <td class="muted">{[row.email, row.phone].filter(Boolean).join(' · ')}</td>
+                <td><span class:list={['pill', pill(row.stage)]}>{stages[row.stage]}</span></td>
+                <td class="num">{row.source === 'lead' ? '—' : row.orders}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     )}
-  </details>
-))}
-{next !== undefined && <a class="link" href={'/admin/?'+new URLSearchParams({view:'customers',q,etapa:stage,antes:String(next)})}>Próxima página</a>}
-</>}
+    {next !== undefined && <a class="button secondary" href={link({ antes: String(next) })}>Próxima página</a>}
+  </>
+)}
+<script>
+  document.querySelectorAll<HTMLTableRowElement>('table.people tbody tr').forEach(row =>
+    row.addEventListener('click', event => {
+      if ((event.target as HTMLElement).closest('a')) return;
+      row.querySelector('a')?.click();
+    }));
+</script>
+<style>
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; }
+  .filters input[type='search'] { flex: 1 1 16rem; margin: 0; }
+  .list { padding: 0; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  .people th { text-align: left; font: 500 12px Arial, sans-serif; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .people td { padding: 10px 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .people tbody tr { cursor: pointer; }
+  .people tbody tr:hover { background: #faf9f6; }
+  .people tbody tr:last-child td { border-bottom: 0; }
+  .people a, .mini a { color: var(--ink); font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
+  .mini td { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .mini td + td { padding-left: 10px; }
+  .back { justify-self: start; }
+  .detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .detail-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .count { display: inline; margin-left: 4px; }
+  @media (max-width: 700px) {
+    .people, .people tbody { display: block; }
+    .people thead { display: none; }
+    .people tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    .people td { padding: 0; border: 0; }
+    .people td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
+    .people td:nth-child(3) { grid-column: 2; grid-row: 1; }
+    .people td:nth-child(4) { display: none; }
+  }
+</style>

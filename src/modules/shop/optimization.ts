@@ -10,7 +10,7 @@ export async function optimization(db: D1Database) {
   return await db.prepare('SELECT * FROM store_optimization WHERE id=1').first<typeof defaults>() ?? defaults;
 }
 
-// A otimização foi dividida: endereço oficial em Dados, SEO em Aparência e as tags em Integrações.
+// Endereço oficial e indexação ficam em Dados (todos os planos); SEO editável e tags em Recursos › Otimização (Loja).
 const ensureRow = (db: D1Database) => db.prepare('INSERT OR IGNORE INTO store_optimization(id) VALUES(1)');
 
 export function parseOrigin(origin: string) {
@@ -30,8 +30,13 @@ export async function saveSeo(db: D1Database, form: FormData) {
   const image = value(form, 'image_id') || null;
   if (image && !await db.prepare('SELECT id FROM media WHERE id=?').bind(image).first())
     throw new CatalogError('Selecione uma imagem disponível na Biblioteca.');
-  await db.batch([ensureRow(db), db.prepare('UPDATE store_optimization SET title=?,description=?,image_id=?,indexing=? WHERE id=1')
-    .bind(title, description, image, Number(form.has('indexing')))]);
+  await db.batch([ensureRow(db), db.prepare('UPDATE store_optimization SET title=?,description=?,image_id=? WHERE id=1')
+    .bind(title, description, image)]);
+}
+
+/** "Aparecer no Google": salvo junto com os Dados da loja. */
+export function indexingUpdate(db: D1Database, on: boolean) {
+  return [ensureRow(db), db.prepare('UPDATE store_optimization SET indexing=? WHERE id=1').bind(Number(on))];
 }
 
 export const tagFields = {

@@ -6,6 +6,8 @@ import { decryptSetting, encryptSetting, integrationSettings, type IntegrationEn
 export type Message = { to: string; subject: string; text: string; html?: string };
 export type Mailer = { from: string; send(message: Message): Promise<void> };
 export type MailEnv = IntegrationEnv & { RESEND_API_KEY?: string };
+/** Resend central do suporte (domínio do suporte): só para recuperar a senha do painel, nunca para marketing. */
+export type PanelMailEnv = MailEnv & { PANEL_RESEND_KEY?: string; PANEL_MAIL_FROM?: string };
 
 const endpoint = 'https://api.resend.com/emails';
 const validEmail = (v: string) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v) && v.length <= 254;
@@ -21,6 +23,21 @@ export async function mailer(db: D1Database, env: MailEnv, fetcher: typeof fetch
   const key = env.RESEND_API_KEY ?? (await decryptSetting(env, 'resend_key', settings.stored));
   if (!key || !validEmail(settings.from)) return null;
   const from = settings.name ? `${settings.name.replace(/[<>"]/g, '')} <${settings.from}>` : settings.from;
+  return resend(key, from, fetcher);
+}
+
+/**
+ * E-mail da recuperação de senha do painel: usa o Resend central quando o suporte configurou
+ * PANEL_RESEND_KEY e PANEL_MAIL_FROM; senão, o Resend da própria loja (se houver).
+ */
+export async function panelMailer(db: D1Database, env: PanelMailEnv, storeName: string, fetcher: typeof fetch = fetch): Promise<Mailer | null> {
+  const address = env.PANEL_MAIL_FROM ?? '';
+  if (env.PANEL_RESEND_KEY && validEmail(address))
+    return resend(env.PANEL_RESEND_KEY, `${storeName.replace(/[<>"]/g, '').slice(0, 60) || 'Painel'} <${address}>`, fetcher);
+  return mailer(db, env, fetcher);
+}
+
+function resend(key: string, from: string, fetcher: typeof fetch): Mailer {
   return {
     from,
     async send(message) {

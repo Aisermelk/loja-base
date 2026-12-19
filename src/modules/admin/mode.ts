@@ -1,14 +1,37 @@
 import { CatalogError } from '../catalog/input.ts';
 
-// Modelo da loja, escolhido só pela chave de suporte em Administração › Modelo.
-// Loja: checkout (InfinitePay/Mercado Pago) e conta de comprador.
-// Vitrine: sem checkout nem conta de comprador; o pedido é pago por Pix manual e segue pelo WhatsApp.
-export type StoreMode = 'loja' | 'vitrine';
-export const modeNames: Record<StoreMode, string> = { loja: 'Loja', vitrine: 'Vitrine' };
+// Plano da loja, escolhido só pela chave de suporte em Controle › Modelo.
+// Catálogo: vitrine com sacola que envia o pedido pelo WhatsApp (nada é salvo como pedido).
+// Vitrine: pedido salvo, entregas e pagamento (Pix manual ou checkout); sem login de comprador.
+// Loja: tudo, com login de comprador, SEO editável, pixels/analytics, mapa e e-mail próprio.
+export type StoreMode = 'catalogo' | 'vitrine' | 'loja';
+export const modes: StoreMode[] = ['catalogo', 'vitrine', 'loja'];
+export const modeNames: Record<StoreMode, string> = { catalogo: 'Catálogo', vitrine: 'Vitrine', loja: 'Loja' };
+
+/** O que cada plano oferece. O que fica de fora some do site e do painel e é bloqueado no servidor. */
+export function features(mode: StoreMode) {
+  return {
+    /** Pedido salvo, entregas, vendas e financeiro. No catálogo a sacola vai para o WhatsApp. */
+    orders: mode !== 'catalogo',
+    /** Destaques e cupons. */
+    extras: mode !== 'catalogo',
+    /** Pix, checkout, Melhor Envio. */
+    integrations: mode !== 'catalogo',
+    /** Login e conta do comprador. */
+    accounts: mode === 'loja',
+    /** SEO editável, Meta Pixel, Tag Manager e Analytics. */
+    optimization: mode === 'loja',
+    /** Mapa da loja no site. */
+    maps: mode === 'loja',
+    /** Resend da própria loja (e-mails aos compradores). */
+    storeMail: mode === 'loja',
+  };
+}
+export type Features = ReturnType<typeof features>;
 
 export async function storeMode(db: D1Database): Promise<StoreMode> {
   const row = await db.prepare("SELECT value FROM integration_settings WHERE name='store_mode'").first<{ value: string }>();
-  return row?.value === 'vitrine' ? 'vitrine' : 'loja';
+  return modes.includes(row?.value as StoreMode) ? row!.value as StoreMode : 'loja';
 }
 
 /** Pedidos que ainda dependem do modelo atual: aguardando pagamento ou pagos e ainda não entregues. */
@@ -21,8 +44,8 @@ export async function modeImpact(db: D1Database) {
 }
 
 export async function saveMode(db: D1Database, form: FormData) {
-  const mode = String(form.get('mode') ?? '');
-  if (mode !== 'loja' && mode !== 'vitrine') throw new CatalogError('Escolha Loja ou Vitrine.');
+  const mode = String(form.get('mode') ?? '') as StoreMode;
+  if (!modes.includes(mode)) throw new CatalogError('Escolha Catálogo, Vitrine ou Loja.');
   if (mode === await storeMode(db)) return mode;
   const impact = await modeImpact(db);
   if ((impact.pending || impact.open) && form.get('confirm') !== '1')

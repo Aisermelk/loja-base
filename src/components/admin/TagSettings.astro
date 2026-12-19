@@ -1,0 +1,44 @@
+---
+// Recursos › Otimização › Medição (plano Loja): Meta Pixel, Tag Manager e Analytics.
+import { env } from 'cloudflare:workers';
+import { optimization, tagFields, type TagField } from '../../modules/shop/optimization';
+const { form } = Astro.props as { form?: FormData };
+const tags = await optimization(env.DB);
+const tagForm = form?.get('action') === 'tag' ? form : undefined;
+---
+{(Object.keys(tagFields) as TagField[]).map(name => {
+  const field = tagFields[name];
+  const sent = tagForm?.get('tag') === name ? tagForm : undefined;
+  const saved = !!tags[name];
+  return (
+    <details class="panel integration" open={!!sent}>
+      <summary><strong>{field.label}</strong> <small>Medição</small><span class:list={['status', { on: saved }]} role="img" aria-label={saved ? 'Conectado' : 'Não conectado'} title={saved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
+      <form method="post" class="stack settings">
+        <input type="hidden" name="action" value="tag" />
+        <input type="hidden" name="tag" value={name} />
+        <label>ID
+          <input name="value" maxlength="24" value={String(sent?.get('value') ?? tags[name] ?? '')} />
+          <small class="muted">{field.hint}</small>
+        </label>
+        <button>Salvar {field.label}</button>
+      </form>
+      {saved && (
+        <form method="post" class="disconnect" data-confirm={'Desconectar o ' + field.label + '?'}>
+          <input type="hidden" name="action" value="tag" />
+          <input type="hidden" name="tag" value={name} />
+          <input type="hidden" name="value" value="" />
+          <button class="secondary">Desconectar {field.label}</button>
+        </form>
+      )}
+    </details>
+  );
+})}
+<p class="muted">Com o Tag Manager preenchido, configure o GA4 no contêiner. Para instalar o Pixel pelo contêiner, deixe o Pixel desconectado. As tags carregam na vitrine depois do consentimento do visitante.</p>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>('.integration form[data-confirm]').forEach(form =>
+    form.addEventListener('submit', event => {
+      if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
+    }),
+  );
+</script>

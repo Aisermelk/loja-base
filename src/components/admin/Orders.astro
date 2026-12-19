@@ -1,6 +1,7 @@
 ---
+// Vendas › Pedidos: lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
 import { env } from 'cloudflare:workers';
-import { adminOrders, orderFilters } from '../../modules/checkout/admin';
+import { adminOrders, orderCounts, orderFilters } from '../../modules/checkout/admin';
 import { money } from '../../modules/shop/catalog';
 import { canIssueLabel } from '../../modules/checkout/shipping-labels';
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
@@ -8,11 +9,18 @@ import { nextSteps, statusLabel } from '../../modules/checkout/status';
 import { phoneLabel } from '../../modules/checkout/whatsapp-order';
 import ShippingLabel from './ShippingLabel.astro';
 
-const status = Astro.url.searchParams.get('status') ?? '';
-const cursor = Astro.url.searchParams.get('antes') ?? '';
-const requestedOrder = (Astro.url.searchParams.get('pedido') ?? '').slice(0, 36);
-const rows = await adminOrders(env.DB, status, /^\d{1,15}$/.test(cursor) ? cursor : '', requestedOrder);
-const packageDefaults = await shippingSettings(env.DB, env as Env & ShippingDefaults);
+const params = Astro.url.searchParams;
+const status = params.get('status') ?? '';
+const cursor = params.get('antes') ?? '';
+const requestedOrder = (params.get('pedido') ?? '').slice(0, 36);
+const search = { q: (params.get('q') ?? '').slice(0, 100), from: params.get('de') ?? '', to: params.get('ate') ?? '' };
+const [rows, counts] = await Promise.all([
+  adminOrders(env.DB, requestedOrder ? '' : status, /^\d{1,15}$/.test(cursor) ? cursor : '', requestedOrder, requestedOrder ? {} : search),
+  requestedOrder ? {} as Record<string, number> : orderCounts(env.DB, search),
+]);
+const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+const detail = requestedOrder ? rows[0] : undefined;
+const packageDefaults = detail ? await shippingSettings(env.DB, env as Env & ShippingDefaults) : null;
 const notificationLabels: Record<string, string> = {
   pending: 'Aguardando envio ou configuração',
   sending: 'Enviando',
@@ -22,89 +30,196 @@ const notificationLabels: Record<string, string> = {
   expired: 'Prazo de envio expirado',
 };
 const notificationRecipients = { store: 'Loja', buyer: 'Comprador' };
+const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const when = (created: string) => date.format(new Date(created.replace(' ', 'T') + 'Z'));
+const link = (changes: Record<string, string>) => {
+  const next = new URLSearchParams({ view: 'orders', ...(search.q ? { q: search.q } : {}), ...(search.from ? { de: search.from } : {}), ...(search.to ? { ate: search.to } : {}), ...(status ? { status } : {}) });
+  for (const [key, value] of Object.entries(changes)) value ? next.set(key, value) : next.delete(key);
+  return '/admin/?' + next;
+};
+const backLink = Astro.request.headers.get('referer')?.includes('view=orders') && !Astro.request.headers.get('referer')?.includes('pedido=')
+  ? new URL(Astro.request.headers.get('referer')!).search : '?view=orders';
 ---
-
-<form method="get" class="panel stack">
-  <input type="hidden" name="view" value="orders" />
-  <label>Status <select name="status">
-    <option value="">Todos</option>
-    {Object.entries(orderFilters).map(([code, label]) => <option value={code} selected={code === status}>{label}</option>)}
-  </select></label>
-  <button>Filtrar</button>
-</form>
-{rows.length === 0 && <p>Nenhum pedido encontrado.</p>}
-{rows.slice(0, 30).map(order => {
-  const items = JSON.parse(order.items) as { name: string; quantity: number; sku: string; note?: string }[];
-  const notifications = JSON.parse(order.notifications) as Partial<Record<keyof typeof notificationRecipients, string>>;
-  const address = JSON.parse(order.delivery_address) as string[];
-  const vitrine = order.channel === 'vitrine';
-  const provider = vitrine ? 'Pix manual' : order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
-  const steps = order.needs_review ? [] : nextSteps(order.status, order.delivery_kind);
-  const carrier = canIssueLabel(order.shipping_label);
-  const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;
-  const label = statusLabel(order.status, order.delivery_kind, order.channel, vitrine);
-  return (
-    <details class="panel" open={!!requestedOrder}>
-      <summary class="order-summary">{order.number} · {label} · {money(order.total_cents)}
-        {order.paid_notice_at && order.status === 'pending' && <span class="tag">Comprovante enviado</span>}
-        {order.help_at && <span class="tag">Atendimento solicitado</span>}
-      </summary>
-      <p>{order.name}{order.email && ' · ' + order.email}{order.phone && ' · WhatsApp ' + phoneLabel(order.phone)}</p>
-      <ul>{items.map(item => <li>{item.quantity} × {item.name} · {item.sku}
-        {item.note && <><br /><strong>Observação: {item.note}</strong></>}</li>)}</ul>
-      {order.discount_cents > 0 && <p>Desconto {order.coupon_code ? '(' + order.coupon_code + ')' : ''}: − {money(order.discount_cents)}</p>}
-      <p>{order.shipping_label}
-        {order.delivery_kind !== 'pickup' && address.filter(Boolean).length > 0 && ' · ' + address.filter(Boolean).join(' · ')}</p>
-      {order.payment_id && <p>Pagamento via {provider}: {order.payment_id.replace(/^infinitepay:/, '')}</p>}
-      {Object.entries(notifications).map(([recipient, state]) => (
-        <p>WhatsApp · {notificationRecipients[recipient as keyof typeof notificationRecipients]} · {notificationLabels[state]}</p>
+{requestedOrder ? (
+  !detail ? <p class="empty">Pedido não encontrado. <a class="link" href="?view=orders">Voltar aos pedidos</a></p> : (() => {
+    const order = detail;
+    const items = JSON.parse(order.items) as { name: string; quantity: number; sku: string; note?: string }[];
+    const notifications = JSON.parse(order.notifications) as Partial<Record<keyof typeof notificationRecipients, string>>;
+    const address = JSON.parse(order.delivery_address) as string[];
+    const manual = order.channel === 'vitrine';
+    const provider = manual ? 'Pix manual' : order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
+    const steps = order.needs_review ? [] : nextSteps(order.status, order.delivery_kind);
+    const carrier = canIssueLabel(order.shipping_label);
+    const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;
+    const label = statusLabel(order.status, order.delivery_kind, order.channel, manual);
+    const needsTracking = order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
+    return (
+      <>
+        <a class="link back" href={backLink}>← Pedidos</a>
+        <section class="panel stack order-detail">
+          <div class="detail-head">
+            <div>
+              <h2>Pedido {order.number} <span class:list={['pill', order.status]}>{label}</span></h2>
+              <small class="muted">{when(order.created_at)} · {provider} · <strong>{money(order.total_cents)}</strong></small>
+              <div class="flags">
+                {order.paid_notice_at && order.status === 'pending' && <span class="pill pending">Comprovante enviado</span>}
+                {order.help_at && <span class="pill pending">Atendimento solicitado</span>}
+              </div>
+            </div>
+            {order.needs_review ? (
+              <p class="error">Pagamento em revisão. Consulte o pedido na plataforma {provider}.</p>
+            ) : (
+              <div class="detail-actions">
+                {manual && order.status === 'pending' && (
+                  <form method="post">
+                    <input type="hidden" name="order" value={order.id} />
+                    <input type="hidden" name="status" value="paid" />
+                    <button>Marcar como pago</button>
+                  </form>
+                )}
+                {steps.map(([step, text]) => (
+                  <form method="post" class="step">
+                    <input type="hidden" name="order" value={order.id} />
+                    <input type="hidden" name="status" value={step} />
+                    {step === 'shipped' && needsTracking && (
+                      <input name="tracking" aria-label="Código de rastreio" placeholder={carrier ? 'Código de rastreio' : 'Rastreio (opcional)'} value={order.tracking ?? ''} required={carrier} maxlength="80" />
+                    )}
+                    <button>{text}</button>
+                  </form>
+                ))}
+                {manual && ['pending', 'paid', 'preparing'].includes(order.status) && (
+                  <form method="post" data-confirm={order.status === 'pending' ? 'Cancelar este pedido?' : 'Cancelar este pedido? O estoque volta para a loja; devolva o Pix ao comprador, se for o caso.'}>
+                    <input type="hidden" name="order" value={order.id} />
+                    <input type="hidden" name="status" value="cancelled" />
+                    <button class="danger">Cancelar</button>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+          <div class="detail-grid">
+            <div>
+              <h3>Cliente</h3>
+              <p>{order.name}<br /><small class="muted">{[order.email, order.phone && 'WhatsApp ' + phoneLabel(order.phone)].filter(Boolean).join(' · ')}</small></p>
+            </div>
+            <div>
+              <h3>Entrega</h3>
+              <p>{order.shipping_label}{order.shipping_cents ? ' · ' + money(order.shipping_cents) : ''}
+                {order.delivery_kind !== 'pickup' && address.filter(Boolean).length > 0 && <><br /><small class="muted">{address.filter(Boolean).join(' · ')}</small></>}
+                {order.tracking && <><br /><small>Rastreio: {order.tracking}</small></>}</p>
+            </div>
+          </div>
+          <div>
+            <h3>Itens</h3>
+            <table class="items">
+              <tbody>
+                {items.map(item => <tr><td>{item.quantity}×</td><td>{item.name}<small class="muted">{item.sku}</small>{item.note && <small><strong>Obs.: {item.note}</strong></small>}</td></tr>)}
+              </tbody>
+            </table>
+            {order.discount_cents > 0 && <p class="muted">Desconto{order.coupon_code ? ' (' + order.coupon_code + ')' : ''}: − {money(order.discount_cents)}</p>}
+          </div>
+          {(order.payment_id || !manual) && (
+            <p class="muted">{order.payment_id && 'Pagamento ' + provider + ': ' + order.payment_id.replace(/^infinitepay:/, '') + ' · '}
+              {!manual && <a class="link" href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver no Financeiro</a>}</p>
+          )}
+          {Object.entries(notifications).length > 0 && (
+            <p class="muted">{Object.entries(notifications).map(([recipient, state]) =>
+              'WhatsApp ' + notificationRecipients[recipient as keyof typeof notificationRecipients] + ': ' + notificationLabels[state]).join(' · ')}</p>
+          )}
+        </section>
+        {(order.label_state || canStage) && packageDefaults && <ShippingLabel {order} {canStage} {packageDefaults} />}
+      </>
+    );
+  })()
+) : (
+  <>
+    <form method="get" class="panel filters">
+      <input type="hidden" name="view" value="orders" />
+      {status && <input type="hidden" name="status" value={status} />}
+      <input name="q" type="search" aria-label="Buscar" placeholder="Buscar por número, nome, e-mail ou telefone" value={search.q} maxlength="100" />
+      <label class="period">De <input type="date" name="de" value={search.from} /></label>
+      <label class="period">Até <input type="date" name="ate" value={search.to} /></label>
+      <button class="secondary">Filtrar</button>
+      {(search.q || search.from || search.to) && <a class="button link" href={status ? '?view=orders&status=' + status : '?view=orders'}>Limpar</a>}
+    </form>
+    <nav class="chips" aria-label="Status">
+      <a class="chip" href={link({ status: '', antes: '' })} aria-current={!status ? 'true' : undefined}>Todos <b>{total}</b></a>
+      {Object.entries(orderFilters).map(([code, name]) => (code === 'sem_etiqueta' || counts[code]) && (
+        <a class="chip" href={link({ status: code, antes: '' })} aria-current={status === code ? 'true' : undefined}>{name}{code !== 'sem_etiqueta' && <b>{counts[code]}</b>}</a>
       ))}
-      {!vitrine && <a href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver pagamento no Financeiro</a>}
-      {order.tracking && <p>Rastreio: {order.tracking}</p>}
-      {(order.label_state || canStage) && <ShippingLabel {order} {canStage} {packageDefaults} />}
-      {order.needs_review ? (
-        <p role="status">Pagamento em revisão. Consulte as transações do pedido na plataforma {provider}.</p>
-      ) : (
-        <div class="row actions">
-          {vitrine && order.status === 'pending' && (
-            <form method="post">
-              <input type="hidden" name="order" value={order.id} />
-              <input type="hidden" name="status" value="paid" />
-              <button>Marcar como pago</button>
-            </form>
-          )}
-          {steps.map(([step, text]) => (
-            <form method="post" class="stack">
-              <input type="hidden" name="order" value={order.id} />
-              <input type="hidden" name="status" value={step} />
-              {step === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup' && (
-                <label>Código de rastreio{!carrier && <small class="muted"> (opcional)</small>}
-                  <input name="tracking" value={order.tracking ?? ''} required={carrier} maxlength="80" /></label>
-              )}
-              <button>{text}</button>
-            </form>
-          ))}
-          {vitrine && ['pending', 'paid', 'preparing'].includes(order.status) && (
-            <details class="cancel">
-              <summary>Cancelar pedido</summary>
-              <form method="post" class="stack">
-                <input type="hidden" name="order" value={order.id} />
-                <input type="hidden" name="status" value="cancelled" />
-                <p class="muted">{order.status === 'pending' ? 'O pedido será cancelado.' : 'O estoque dos itens volta para a loja. Devolva o Pix ao comprador, se for o caso.'}</p>
-                <button class="secondary">Confirmar cancelamento</button>
-              </form>
-            </details>
-          )}
-        </div>
-      )}
-    </details>
-  );
-})}
-{rows.length > 30 && (
-  <a href={'/admin/?view=orders&status=' + encodeURIComponent(status) + '&antes=' + rows[29]?.seq}>Pedidos anteriores</a>
+    </nav>
+    {rows.length === 0 ? (
+      <p class="panel empty">{total ? 'Nenhum pedido com esses filtros.' : 'Os pedidos aparecem aqui assim que os compradores finalizarem a compra.'}</p>
+    ) : (
+      <div class="panel list">
+        <table class="orders">
+          <thead><tr><th>Pedido</th><th>Data</th><th>Cliente</th><th>Status</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            {rows.slice(0, 30).map(order => (
+              <tr>
+                <td><a href={'?view=orders&pedido=' + encodeURIComponent(order.id)}>{order.number}</a></td>
+                <td class="muted">{when(order.created_at)}</td>
+                <td>{order.name}{(order.help_at || (order.paid_notice_at && order.status === 'pending')) && <span class="dot" title="Comprador chamou no WhatsApp"></span>}</td>
+                <td><span class:list={['pill', order.status]}>{statusLabel(order.status, order.delivery_kind, order.channel, order.channel === 'vitrine')}</span></td>
+                <td class="num">{money(order.total_cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {rows.length > 30 && <a class="button secondary" href={link({ antes: String(rows[29]?.seq) })}>Pedidos anteriores</a>}
+  </>
 )}
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(form =>
+    form.addEventListener('submit', event => { if (!confirm(form.dataset.confirm ?? '')) event.preventDefault(); }));
+  // A linha inteira abre o pedido.
+  document.querySelectorAll<HTMLTableRowElement>('table.orders tbody tr').forEach(row =>
+    row.addEventListener('click', event => {
+      if ((event.target as HTMLElement).closest('a')) return;
+      row.querySelector('a')?.click();
+    }));
+</script>
 <style>
-  .order-summary { cursor: pointer; overflow-wrap: anywhere; }
-  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--line); font-size: .8em; }
-  .actions { flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; }
+  .filters input[type='search'] { flex: 1 1 16rem; margin: 0; }
+  .period { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 400; }
+  .period input { margin: 0; width: auto; }
+  .list { padding: 0; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  .orders th { text-align: left; font: 500 12px Arial, sans-serif; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .orders td { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .orders tbody tr { cursor: pointer; }
+  .orders tbody tr:hover { background: #faf9f6; }
+  .orders tbody tr:last-child td { border-bottom: 0; }
+  .orders a { color: var(--ink); font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
+  .dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d97706; vertical-align: middle; }
+  .back { justify-self: start; }
+  .detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .detail-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .flags { display: flex; gap: 6px; margin-top: 6px; }
+  .flags:empty { display: none; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .step { display: flex; gap: 6px; align-items: center; }
+  .step input { width: 12rem; margin: 0; }
+  .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .order-detail h3 { margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
+  .order-detail p { margin: 0; }
+  .items td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .items td:first-child { width: 3rem; color: var(--muted); }
+  .orders td:first-child a { overflow-wrap: anywhere; }
+  @media (max-width: 700px) {
+    .orders, .orders tbody { display: block; }
+    .orders thead { display: none; }
+    .orders td:nth-child(2) { white-space: nowrap; }
+    .orders tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    .orders td { padding: 0; border: 0; }
+    .orders td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }
+    .orders td:nth-child(3) { grid-column: 1; }
+    .orders td:nth-child(4) { grid-column: 1; }
+    .orders td:nth-child(5) { grid-column: 2; grid-row: 2 / span 2; align-self: end; }
+    .detail-grid { grid-template-columns: 1fr; }
+  }
 </style>

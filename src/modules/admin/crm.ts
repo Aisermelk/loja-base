@@ -35,23 +35,39 @@ export async function saveContact(db: D1Database, form: FormData) {
   if (!saved.meta.changes) throw new CatalogError('Já existe um contato com esse e-mail.');
 }
 
-export async function contacts(db: D1Database, query: string, stage: string, before: number) {
-  return (await db.prepare(`WITH records AS (
+const records = `WITH records AS (
     SELECT c.id,c.name,coalesce(c.guest_email,c.email,'') AS email,c.phone,'customer' AS source,
       coalesce(crm.stage,l.stage,'cliente') AS stage, coalesce(crm.notes,l.notes,'') AS notes,
-      (SELECT count(*) FROM orders WHERE customer_id=c.id) AS orders, c.rowid AS position
+      (SELECT count(*) FROM orders WHERE customer_id=c.id) AS orders, c.rowid AS position,
+      c.guest_email IS NULL AS has_password
     FROM customers c LEFT JOIN customer_crm crm ON crm.customer_id=c.id LEFT JOIN leads l ON l.email=c.email COLLATE NOCASE
     WHERE c.guest_email IS NULL OR EXISTS(SELECT 1 FROM orders WHERE customer_id=c.id)
     UNION ALL
-    SELECT l.id,l.name,l.email,l.phone,'lead',l.stage,l.notes,0,-l.rowid
+    SELECT l.id,l.name,l.email,l.phone,'lead',l.stage,l.notes,0,-l.rowid,0
     FROM leads l WHERE NOT EXISTS(SELECT 1 FROM customers c WHERE c.email=l.email COLLATE NOCASE)
-  )
-  SELECT * FROM records WHERE (?='' OR instr(lower(name || ' ' || email || ' ' || phone),lower(?))>0)
+  )`;
+export type Contact = {
+  id:string; name:string; email:string; phone:string; source:'customer' | 'lead';
+  stage:keyof typeof stages; notes:string; orders:number; position:number; has_password:number;
+};
+const matches = `(?='' OR instr(lower(name || ' ' || email || ' ' || coalesce(phone,'')),lower(?))>0)`;
+
+export async function contacts(db: D1Database, query: string, stage: string, before: number) {
+  return (await db.prepare(`${records}
+  SELECT * FROM records WHERE ${matches}
     AND (?='' OR stage=?) AND (?=0 OR position<?) ORDER BY position DESC LIMIT 31`)
-    .bind(query,query,stage,stage,before,before).all<{
-      id:string; name:string; email:string; phone:string; source:'customer' | 'lead';
-      stage:keyof typeof stages; notes:string; orders:number; position:number;
-    }>()).results;
+    .bind(query,query,stage,stage,before,before).all<Contact>()).results;
+}
+
+/** Quantos contatos há em cada etapa, com a mesma busca da lista. */
+export async function contactCounts(db: D1Database, query: string) {
+  const rows = (await db.prepare(`${records} SELECT stage,COUNT(*) AS n FROM records WHERE ${matches} GROUP BY stage`)
+    .bind(query,query).all<{ stage: string; n: number }>()).results;
+  return Object.fromEntries(rows.map(row => [row.stage, row.n])) as Record<string, number>;
+}
+
+export async function contact(db: D1Database, id: string) {
+  return await db.prepare(`${records} SELECT * FROM records WHERE id=?`).bind(id).first<Contact>();
 }
 
 export async function contactOrders(db: D1Database, id: string) {

@@ -1,5 +1,5 @@
 ---
-// Configurações › Aparência › No Google e ao compartilhar.
+// Recursos › Otimização › No Google e ao compartilhar (plano Loja).
 import { env } from 'cloudflare:workers';
 import { library } from '../../modules/admin/media';
 import { canonicalOrigin, optimization } from '../../modules/shop/optimization';
@@ -25,11 +25,6 @@ const sitemap = new URL('/sitemap.xml', canonicalOrigin(saved, Astro.url, (env a
       {images.map(image => <option value={image.id} selected={image.id === current('image_id')}>{image.name}</option>)}
     </select>
   </label>
-  <label class="indexing"><input type="checkbox" name="indexing" checked={sent ? sent.has('indexing') : !!saved.indexing} /> Permitir que o Google mostre a vitrine e os produtos</label>
-  <p><a href={sitemap.href} target="_blank" rel="noopener">Abrir sitemap XML</a></p>
-  <button>Salvar</button>
+  <p class="muted">{saved.indexing ? 'A loja está liberada para o Google.' : 'A loja ainda está oculta do Google.'} A liberação fica em Configurações › Dados. <a class="link" href={sitemap.href} target="_blank" rel="noopener">Abrir sitemap</a></p>
+  <div class="row"><button>Salvar</button></div>
 </form>
-<style>
-  .indexing { display: flex; align-items: center; gap: 8px; }
-  .indexing input { width: auto; }
-</style>

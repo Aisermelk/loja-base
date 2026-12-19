@@ -2,7 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { env } from 'cloudflare:workers';
 import { officialStoreUrl } from './config/store';
 import { customer } from './modules/customer/auth';
-import { storeMode } from './modules/admin/mode';
+import { features, storeMode } from './modules/admin/mode';
 export const onRequest = defineMiddleware(async ({ url, cookies, locals, request, redirect }, next) => {
   const path = url.pathname;
   const storefront = path === '/' || path.startsWith('/produto/') ||
@@ -22,14 +22,16 @@ export const onRequest = defineMiddleware(async ({ url, cookies, locals, request
     path.startsWith('/api/cupom')
   ) {
     locals.mode = await storeMode(env.DB);
-    // Na vitrine não existe conta de comprador: nada de sessão nem de página de conta.
-    if (locals.mode === 'vitrine') {
+    const plan = features(locals.mode);
+    const gone = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    // Catálogo: a sacola vai para o WhatsApp; não há checkout, página de pedido nem cupom.
+    if (!plan.orders && (path.startsWith('/checkout') || path.startsWith('/pedido') || path.startsWith('/api/cupom')))
+      return gone();
+    // Só a Loja tem conta de comprador.
+    if (plan.accounts) locals.customer = await customer(env.DB, cookies, url);
+    else {
       locals.customer = null;
-      if (path.startsWith('/conta') || path.startsWith('/checkout/retorno'))
-        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-    } else {
-      if (path.startsWith('/pedido')) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-      locals.customer = await customer(env.DB, cookies, url);
+      if (path.startsWith('/conta')) return gone();
     }
   }
   return next();

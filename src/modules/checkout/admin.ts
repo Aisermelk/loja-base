@@ -45,7 +45,26 @@ export async function updateOrder(db: D1Database, form: FormData) {
 
 export const orderFilters = { ...statusNames, sem_etiqueta: 'Pagos sem etiqueta' } as const;
 
-export async function adminOrders(db: D1Database, status: string, cursor: string, order = '') {
+export type OrderSearch = { q?: string; from?: string; to?: string };
+const day = (value = '') => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+/** Busca por número, nome, e-mail ou telefone e período (data de criação, UTC). */
+function searchArgs({ q = '', from = '', to = '' }: OrderSearch) {
+  const text = q.trim().slice(0, 100);
+  return [text, text, day(from), day(from), day(to), day(to)];
+}
+const searchSql = `(?='' OR instr(lower(o.number || ' ' || c.name || ' ' || coalesce(c.guest_email,c.email,'') || ' ' || coalesce(c.phone,'')),lower(?))>0)
+  AND (?='' OR o.created_at>=?) AND (?='' OR o.created_at<date(?,'+1 day'))`;
+
+/** Quantos pedidos há em cada status, com a mesma busca e período da lista. */
+export async function orderCounts(db: D1Database, search: OrderSearch = {}) {
+  const rows = (await db.prepare(`SELECT o.status,COUNT(*) AS n FROM orders o JOIN customers c ON c.id=o.customer_id
+    WHERE o.checkout IS NOT NULL AND ${searchSql} GROUP BY o.status`).bind(...searchArgs(search)).all<{ status: string; n: number }>()).results;
+  const counts: Record<string, number> = {};
+  for (const row of rows) counts[row.status] = row.n;
+  return counts;
+}
+
+export async function adminOrders(db: D1Database, status: string, cursor: string, order = '', search: OrderSearch = {}) {
   const filter = Object.hasOwn(statusNames, status) ? status : '';
   const unlabeled = status === 'sem_etiqueta' ? 1 : 0;
   const result = await db.prepare(`SELECT o.id,o.number,o.status,o.total_cents,o.created_at,o.tracking,
@@ -57,11 +76,11 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
     (SELECT json_group_array(json_object('name',i.name,'quantity',i.quantity,'sku',i.sku,'note',i.note))
       FROM order_items i WHERE i.order_id=o.id) items
     FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN shipping_labels l ON l.order_id=o.id
-    WHERE o.checkout IS NOT NULL AND (?='' OR o.status=?) AND (?=0 OR o.rowid<?) AND (?='' OR o.id=?)
+    WHERE o.checkout IS NOT NULL AND (?='' OR o.status=?) AND (?=0 OR o.rowid<?) AND (?='' OR o.id=?) AND ${searchSql}
       AND (?=0 OR (o.status IN ('paid','preparing') AND o.shipping_label IN ('Correios · PAC','Correios · SEDEX') AND COALESCE(o.tracking,'')=''
         AND (l.state IS NULL OR l.state<>'generated')))
     ORDER BY o.rowid DESC LIMIT 31`)
-    .bind(filter, filter, Number(cursor) || 0, Number(cursor) || 0, order, order, unlabeled)
+    .bind(filter, filter, Number(cursor) || 0, Number(cursor) || 0, order, order, ...searchArgs(search), unlabeled)
     .all<{
       id: string; number: string; status: keyof typeof statusNames; total_cents: number;
       created_at: string; tracking: string | null; needs_review: number; shipping_label: string;

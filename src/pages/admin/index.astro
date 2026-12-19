@@ -13,14 +13,15 @@ import { saveHighlight } from '../../modules/admin/highlights';
 import SortCatalog from '../../components/admin/SortCatalog.astro';
 import Taxonomy from '../../components/admin/Taxonomy.astro';
 import SeoSettings from '../../components/admin/SeoSettings.astro';
+import TagSettings from '../../components/admin/TagSettings.astro';
 import Coupons from '../../components/admin/Coupons.astro';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
-import { optimization, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
+import { indexingUpdate, optimization, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
-import { modeNames, saveMode, storeMode } from '../../modules/admin/mode';
-import { savePix } from '../../modules/checkout/pix';
-import { defaultMessages, messageLimit, orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
-import { removeDistrict, saveDeliveryMode, saveDistrict, saveLocalArea, savePickup, saveStateTable } from '../../modules/checkout/delivery';
+import { features, modeNames, saveMode, storeMode } from '../../modules/admin/mode';
+import { payment, savePaymentMethod, savePix } from '../../modules/checkout/pix';
+import { defaultMessages, messageLimit, messageNames, orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
+import { removeDistrict, saveDistrict, saveLocalArea, saveLocalEnabled, saveNational, savePickup, saveStateTable } from '../../modules/checkout/delivery';
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
@@ -38,7 +39,7 @@ import { acceptsRequest, allowed, identify, session, supportVerifier } from '../
 import Access from '../../components/admin/Access.astro';
 import { accesses, createInvite, linkOwner, maxAccesses, renewAccess, requestAccessReset, revokeAccess, usePasswordLink, type Link } from '../../modules/admin/access';
 import Integrations from '../../components/admin/Integrations.astro';
-import { mailer, removeMailKey, saveMail, type MailEnv } from '../../modules/mail';
+import { panelMailer, removeMailKey, saveMail, type PanelMailEnv } from '../../modules/mail';
 import { adminResetLink } from '../../modules/customer/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
 import { duplicateForm } from '../../modules/admin/duplicate';
@@ -62,7 +63,7 @@ Astro.response.headers.set(
 );
 
 const sections = {
-  home: 'Visão geral',
+  home: 'Painel',
   products: 'Produtos',
   taxonomy: 'Categorias',
   stock: 'Estoque',
@@ -72,31 +73,33 @@ const sections = {
   customers: 'Clientes',
   delivery: 'Entregas',
   finance: 'Financeiro',
-  media: 'Mídia',
-  settings: 'Dados',
-  appearance: 'Aparência',
   integrations: 'Integrações',
+  optimization: 'Otimização',
   access: 'Acesso',
   mode: 'Modelo',
+  settings: 'Dados',
+  appearance: 'Aparência',
+  media: 'Mídia',
 } as const;
 type Section = keyof typeof sections;
 // Grupos do menu: cada item da lateral abre o primeiro da sua lista; as abas aparecem no topo.
 const groups = {
+  home: { label: 'Painel', icon: 'home', sections: ['home'] },
   products: { label: 'Vitrine', icon: 'products', sections: ['products', 'taxonomy', 'stock'] },
   highlights: { label: 'Extras', icon: 'extras', sections: ['highlights', 'coupons'] },
   orders: { label: 'Vendas', icon: 'orders', sections: ['orders', 'customers'] },
   delivery: { label: 'Entregas', icon: 'delivery', sections: ['delivery'] },
   finance: { label: 'Financeiro', icon: 'checkout', sections: ['finance'] },
-  media: { label: 'Mídia', icon: 'media', sections: ['media'] },
-  settings: { label: 'Configurações', icon: 'settings', sections: ['settings', 'appearance', 'integrations'] },
-  access: { label: 'Administração', icon: 'admin', sections: ['access', 'mode'] },
+  integrations: { label: 'Recursos', icon: 'admin', sections: ['integrations', 'optimization'] },
+  access: { label: 'Controle', icon: 'lock', sections: ['access', 'mode'] },
+  settings: { label: 'Configurações', icon: 'settings', sections: ['settings', 'appearance', 'media'] },
 } as const;
 type Group = keyof typeof groups;
+const mainGroups = ['home', 'products', 'highlights', 'orders', 'delivery', 'finance', 'integrations'] as const;
 const supportSections = ['access', 'mode'];
 const requested = url.searchParams.get('view') ?? 'home';
-// Endereços antigos: Financeiro › Checkout e E-mail abrem Integrações; Otimização virou Aparência.
+// Endereços antigos: Financeiro › Checkout e E-mail abrem Integrações.
 if (requested === 'checkout' || requested === 'mail') return Astro.redirect('/admin/?view=integrations', 301);
-if (requested === 'optimization') return Astro.redirect('/admin/?view=appearance', 301);
 const view = requested;
 const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
 const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
@@ -122,7 +125,17 @@ if (logged && (view === 'login' || view === 'esqueci')) return Astro.redirect('/
 // Only the support key manages accesses and the store model; for everyone else these screens do not exist.
 if (supportSections.includes(view) && !isSupport) return new Response(null, { status: 404 });
 const mode = logged ? await storeMode(env.DB) : 'loja';
-const vitrine = mode === 'vitrine';
+const plan = features(mode);
+// O que o plano não tem não aparece no menu e responde 404 (os dados ficam guardados).
+const inPlan = (section: string) => ({
+  highlights: plan.extras, coupons: plan.extras,
+  orders: plan.orders, customers: plan.orders, delivery: plan.orders, finance: plan.orders,
+  integrations: plan.integrations, optimization: plan.optimization,
+} as Record<string, boolean>)[section] ?? true;
+if (logged && !inPlan(view)) return new Response(null, { status: 404 });
+const groupSections = (key: Group) => (groups[key].sections as readonly Section[]).filter(section => inPlan(section) && (isSupport || !supportSections.includes(section)));
+const { method: paymentMethod } = logged && plan.orders ? await payment(env.DB) : { method: 'checkout' as const };
+const manualPix = paymentMethod === 'pix';
 if (view === 'logout') {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   await access.end();
@@ -132,8 +145,8 @@ let error = '';
 let form: FormData | undefined;
 let shippingTest = '';
 let notice = '';
-// "Esqueci minha senha" only exists when the store has its Resend configured.
-const panelMail = view === 'login' || view === 'esqueci' ? await mailer(env.DB, env as Env & MailEnv) : null;
+// "Esqueci minha senha" só aparece com o Resend central do suporte ou o da própria loja.
+const panelMail = view === 'login' || view === 'esqueci' ? await panelMailer(env.DB, env as Env & PanelMailEnv, (await settings(env.DB)).name) : null;
 const linkOrigin = officialStoreUrl(url)?.origin ?? url.origin;
 const linkToken = view === 'convite' || view === 'redefinir' ? (url.searchParams.get('t') ?? '') : '';
 const linkFor = view === 'convite' || view === 'redefinir' ? await linkOwner(env.DB, view, linkToken) : null;
@@ -213,27 +226,37 @@ if (request.method === 'POST') {
         else if (view === 'appearance') {
           const action = form.get('action');
           if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
-          else if (action === 'seo') await saveSeo(env.DB, form);
+          else return new Response(null, { status: 400 });
+        }
+        else if (view === 'optimization') {
+          const action = form.get('action');
+          if (action === 'seo') await saveSeo(env.DB, form);
+          else if (action === 'tag') await saveTag(env.DB, value(form, 'tag'), value(form, 'value'));
           else return new Response(null, { status: 400 });
         }
         else if (view === 'customers') {
           if (form.get('action') === 'reset_link') {
+            if (!plan.accounts) return new Response(null, { status: 404 });
             const made = await adminResetLink(env.DB, value(form, 'contact_id'), linkOrigin);
             if (!made) throw new CatalogError('Este cliente não tem conta com senha.');
             setFlash({ kind: 'customer', label: made.name, email: made.email, link: made.link, until: Math.floor(Date.now() / 1000) + 86400 });
             return Astro.redirect('/admin/?view=customers&cliente=' + encodeURIComponent(value(form, 'contact_id')), 303);
           }
           await saveContact(env.DB, form);
+          const contactId = value(form, 'contact_id');
+          return Astro.redirect('/admin/?view=customers&saved=1' + (contactId ? '&cliente=' + encodeURIComponent(contactId) : ''), 303);
         }
         else if (view === 'integrations') {
           const action = String(form.get('action') ?? '');
+          if ((action === 'mail_remove' || action === 'mail_save' || action === 'mail_test') && !plan.storeMail) return new Response(null, { status: 404 });
           if (action === 'mail_remove' || action === 'infinitepay_remove' || action === 'carrier_remove') {
             if (action === 'mail_remove') await removeMailKey(env.DB);
             else await removeIntegrationKey(env.DB, action === 'infinitepay_remove' ? 'infinitepay' : 'carrier');
             return Astro.redirect('/admin/?view=integrations&saved=' + action.replace('_remove', '-off'), 303);
           }
-          if (action === 'tag') await saveTag(env.DB, value(form, 'tag'), value(form, 'value'));
-          else if (action === 'infinitepay' && !vitrine) await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
+          if (action === 'payment_method') await savePaymentMethod(env.DB, form);
+          else if (action === 'pix') await savePix(env.DB, form);
+          else if (action === 'infinitepay') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
           else if (action === 'carrier_account') await saveCarrierAccount(env, form);
           else if (action === 'mail_save' || action === 'mail_test') {
             const result = await saveMail(env, form);
@@ -246,7 +269,8 @@ if (request.method === 'POST') {
           if (action === 'test_carrier') {
             shippingTest = await testCarrierQuote(env.DB, env as Env & ShippingConfig, value(form, 'test_cep'));
           }
-          else if (action === 'mode') await saveDeliveryMode(env.DB, form);
+          else if (action === 'national') await saveNational(env.DB, form);
+          else if (action === 'local_enabled') await saveLocalEnabled(env.DB, form);
           else if (action === 'pickup') await savePickup(env.DB, form);
           else if (action === 'carrier') { await saveCarrierServices(env, form); return back('carrier'); }
           else if (action === 'fixed') { await saveStateTable(env.DB, form); return back('fixed'); }
@@ -263,19 +287,19 @@ if (request.method === 'POST') {
             return Astro.redirect('/admin/?view=orders&saved=label&pedido=' + encodeURIComponent(value(form, 'order')), 303);
           }
           await updateOrder(env.DB, form);
-        }
-        else if (view === 'finance') {
-          if (form.get('action') !== 'pix' || !vitrine) return new Response(null, { status: 400 });
-          await savePix(env.DB, form);
+          return Astro.redirect('/admin/?view=orders&saved=1&pedido=' + encodeURIComponent(value(form, 'order')), 303);
         }
         else if (view === 'settings') {
-          // Dados, endereço oficial e (na vitrine) as mensagens do WhatsApp são salvos juntos.
+          // Dados, endereço oficial, indexação e as mensagens do WhatsApp são salvos juntos.
           const origin = parseOrigin(value(form, 'origin'));
-          const messages = vitrine ? parseMessages(form) : null;
+          // Fora da Loja o campo do mapa não aparece: o link salvo continua guardado.
+          if (!plan.maps) form.set('maps', (await settings(env.DB)).details?.maps ?? '');
+          const messages = parseMessages(form, await orderMessages(env.DB));
           await env.DB.batch([
             settingsUpdate(env.DB, form),
             ...originUpdate(env.DB, origin),
-            ...(messages ? [saveMessages(env.DB, messages)] : []),
+            ...indexingUpdate(env.DB, form.get('indexing') === '1'),
+            saveMessages(env.DB, messages),
           ]);
         }
         else if (view === 'access') {
@@ -312,6 +336,8 @@ if (request.method === 'POST') {
 const config = await settings(env.DB);
 const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
 const storeForm = view === 'settings' ? form : undefined;
+// Mensagens do WhatsApp: no Catálogo, a da sacola; com Pix manual, as da página do pedido.
+const waKinds = (!plan.orders ? ['cart'] : manualPix ? ['paid', 'help'] : []) as ('cart' | 'paid' | 'help')[];
 const [seo, messages] = view === 'settings' ? await Promise.all([optimization(env.DB), orderMessages(env.DB)]) : [null, null];
 const title =
   view === 'login'
@@ -332,7 +358,7 @@ const [products, variants, media, movements, gallery, terms, productTags, sortab
   (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
     ? inventory(env.DB, view === 'edit' ? sourceId : undefined, view === 'products')
     : [],
-  !ordering && ['media', 'edit', 'highlights', 'appearance'].includes(view) ? library(env.DB) : [],
+  !ordering && ['media', 'edit', 'highlights', 'appearance', 'optimization'].includes(view) ? library(env.DB) : [],
   view === 'stock' ? history(env.DB) : [],
   view === 'edit' && sourceId
     ? env.DB.prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
@@ -379,11 +405,11 @@ const notices: Record<string, string> = {
   settings: 'Dados atualizados.',
   appearance: 'Aparência atualizada.',
   coupons: 'Cupons atualizados.',
-  finance: 'Pix atualizado.',
+  optimization: 'Otimização atualizada.',
   mode: 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
   integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
-    : url.searchParams.get('saved') === 'mail-off' ? 'Resend desconectado. O "Esqueci minha senha" fica oculto até cadastrar outra chave.'
+    : url.searchParams.get('saved') === 'mail-off' ? 'Resend da loja desconectado.'
     : url.searchParams.get('saved') === 'infinitepay-off' ? 'InfinitePay desconectada.'
     : url.searchParams.get('saved') === 'carrier-off' ? 'Melhor Envio desconectado.' : 'Integração salva.',
 };
@@ -471,13 +497,13 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
       <button class="shade" aria-label="Fechar menu" hidden></button>
       <aside id="sidebar">
         <div class="brand">
-          <a href="/admin/" aria-label="Visão geral" aria-current={view === 'home' ? 'page' : undefined}>
+          <a href="/admin/" aria-label="Painel">
             <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="144" height="144" alt={config.name} />
           </a>
         </div>
         <nav aria-label="Administração">
-          {(['products', 'highlights', 'orders', 'delivery', 'finance', 'media'] as const).map((key) => (
-            <a href={'/admin/?view=' + key} aria-current={currentGroup === key ? 'page' : undefined}>
+          {mainGroups.filter(key => groupSections(key).length).map((key) => (
+            <a href={'/admin/?view=' + groupSections(key)[0]} aria-current={currentGroup === key ? 'page' : undefined}>
               <Icon name={groups[key].icon} />
               {groups[key].label}
             </a>
@@ -487,14 +513,14 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           <a href={store.url} target="_blank" rel="noopener">
             <Icon name="open" /> Ver loja
           </a>
+          {isSupport && (
+            <a href="/admin/?view=access" aria-current={currentGroup === 'access' ? 'page' : undefined}>
+              <Icon name="lock" /> Controle
+            </a>
+          )}
           <a href="/admin/?view=settings" aria-current={currentGroup === 'settings' ? 'page' : undefined}>
             <Icon name="settings" /> Configurações
           </a>
-          {isSupport && (
-            <a href="/admin/?view=access" aria-current={currentGroup === 'access' ? 'page' : undefined}>
-              <Icon name="admin" /> Administração
-            </a>
-          )}
         </div>
       </aside>
       <div class="workspace">
@@ -509,7 +535,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
             <Icon name="menu" />
           </button>
           <strong>{config.name}</strong>
-          <span class="muted">Administração</span>
+          <span class="muted">{modeNames[mode]}</span>
         </header>
         <main class="stack page">
           <div class="row headline">
@@ -530,16 +556,16 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               </a>
             )}
           </div>
-          {currentGroup && view !== 'edit' && groups[currentGroup].sections.length > 1 && (
+          {currentGroup && view !== 'edit' && groupSections(currentGroup).length > 1 && (
             <nav class="section-nav" aria-label={groups[currentGroup].label}>
-              {groups[currentGroup].sections.map(section => (
+              {groupSections(currentGroup).map(section => (
                 <a href={'/admin/?view=' + section} aria-current={view === section ? 'page' : undefined}>
                   {sections[section]}
                 </a>
               ))}
             </nav>
           )}
-          {currentGroup === 'access' && <p class="muted">Só a chave de suporte vê esta área. Modelo atual: <strong>{modeNames[mode]}</strong>.</p>}
+          {currentGroup === 'access' && <p class="muted">Só a chave de suporte vê esta área. Plano atual: <strong>{modeNames[mode]}</strong>.</p>}
           {!error && url.searchParams.has('bemvindo') && (
             <p role="status" class="success">Senha salva. Você já está no painel.</p>
           )}
@@ -580,17 +606,18 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'orders' && <Orders />}
           {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
           {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
-          {view === 'finance' && <Finance {vitrine} {form} />}
+          {view === 'finance' && <Finance manual={manualPix} />}
           {view === 'coupons' && <Coupons {form} />}
           {view === 'mode' && <ModeSettings />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
-          {view === 'integrations' && <Integrations {form} storeName={config.name} {vitrine} />}
+          {view === 'integrations' && <Integrations {form} storeName={config.name} storeMail={plan.storeMail} />}
+          {view === 'optimization' && <><SeoSettings {form} /><TagSettings {form} /></>}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
-          {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} />}
+          {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} accounts={plan.accounts} />}
           {view === 'edit' && (
             <>
               <Editor gallery={gallery} product={product} variants={product ? variants : []} media={media} form={editorForm}
-                categories={terms.categories} tags={terms.tags} productTags={productTags} />
+                categories={terms.categories} tags={terms.tags} productTags={productTags} seo={plan.optimization} />
               {duplicateSource && (
                 <p class="muted">Cópia de {duplicateSource.name}. Preencha os SKUs e o estoque de cada variação e salve. O vídeo não é copiado.</p>
               )}
@@ -720,37 +747,44 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                   <input name={key} type="url" maxlength="500" placeholder="https://" value={storeForm ? value(storeForm, key) : config.details?.[key as keyof typeof socialChannels]} />
                 </label>
               ))}
+              {plan.maps && <label>Link do Google Maps
+                <input name="maps" type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" value={storeForm ? value(storeForm, 'maps') : config.details?.maps} />
+                <small class="muted">No Google Maps, toque em Compartilhar e cole o link. Aparece como "Como chegar" no rodapé.</small>
+              </label>}
               <h2>Endereço oficial da loja</h2>
               <label>Domínio HTTPS
                 <input name="origin" type="url" maxlength="200" placeholder="https://minhaloja.com.br" value={storeForm ? value(storeForm, 'origin') : seo?.origin} />
                 <small class="muted">Usado nos links enviados aos compradores, no Google e nas integrações.</small>
               </label>
-              {vitrine && messages && (
+              <div class="switch-row">
+                <span><strong>Aparecer no Google</strong><small class="muted">Ligue quando a loja estiver pronta para abrir.</small></span>
+                <label class="switch"><input type="checkbox" name="indexing" value="1" checked={storeForm ? storeForm.get('indexing') === '1' : !!seo?.indexing} /><span class="sr-only">Aparecer no Google</span></label>
+              </div>
+              {messages && waKinds.length > 0 && (
                 <>
                   <h2>Mensagens do WhatsApp</h2>
-                  <p class="muted">Frase que abre a mensagem quando o comprador toca em cada botão da página do pedido. O resumo do pedido e o link vêm logo abaixo.</p>
-                  {(['paid', 'help'] as const).map(kind => (
+                  <p class="muted">{plan.orders ? 'Frase que abre a mensagem quando o comprador toca em cada botão da página do pedido.' : 'Frase que abre a mensagem quando o comprador envia a sacola.'} O resumo e o link vêm logo abaixo.</p>
+                  {waKinds.map(kind => (
                     <div class="stack wa-message">
-                      <label>{kind === 'paid' ? 'Botão "Já paguei, enviar comprovante"' : 'Botão "Falar com um atendente"'}
+                      <label>{messageNames[kind]}
                         <textarea name={'message_' + kind} maxlength={messageLimit} rows="2" required data-default={defaultMessages[kind]}>{storeForm ? value(storeForm, 'message_' + kind) : messages[kind]}</textarea>
                       </label>
                       <div class="row">
                         <small class="muted" data-count>0/{messageLimit}</small>
                         <button type="button" class="link" data-reset>Voltar ao padrão</button>
                       </div>
-                      <p class="preview"><small class="muted">Prévia:</small><br /><span data-preview></span><br /><small class="muted">Pedido 1A2B3C… · itens · total · link do pedido</small></p>
+                      <p class="preview"><small class="muted">Prévia:</small><br /><span data-preview></span><br /><small class="muted">{kind === 'cart' ? 'itens · subtotal · link da loja' : 'Pedido #… · itens · total · link do pedido'}</small></p>
                     </div>
                   ))}
                 </>
               )}
-              <button>Salvar dados</button>
+              <div class="row"><button>Salvar dados</button></div>
             </form>
           )}
           {view === 'appearance' && <>
             <StoreImageSettings kind="logo" imageId={config.logo_id} {media} />
             <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} />
             <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} />
-            <SeoSettings {form} />
           </>}
           {(currentGroup === 'settings' || currentGroup === 'access') && (
             <form method="post" action="/admin/?view=logout">
