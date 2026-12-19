@@ -78,6 +78,9 @@ test('criação reserva a última unidade, repetições são seguras e aprovaç�
   assert.equal(first.value.token, null);
   assert.match(second.reason.message, /estoque/);
   assert.equal((await createOrder(db, user('a'), a, '1')).id, a);
+  // Número curto em sequência; a tentativa recusada e a repetição não gastam número.
+  assert.equal((await getOrder(db, 'a', a)).number, '1001');
+  assert.equal(sqlite.prepare('SELECT last FROM order_counter').get().last, 1001);
   assert.equal(await getOrder(db, 'b', a), null);
   assert.deepEqual({ ...sqlite.prepare('SELECT stock,reserved FROM variants').get() }, { stock: 1, reserved: 1 });
   assert.equal(sqlite.prepare("SELECT cart FROM customers WHERE id='a'").get().cart, '');

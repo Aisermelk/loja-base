@@ -143,7 +143,7 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
         {rows.slice(0, 30).map(order => (
           <li class="link">
             <div class="main">
-              <a href={'?view=orders&pedido=' + encodeURIComponent(order.id)}>{order.number} · {order.name}{(order.help_at || (order.paid_notice_at && order.status === 'pending')) && <span class="dot" title="Comprador chamou no WhatsApp"></span>}</a>
+              <a href={'?view=orders&pedido=' + encodeURIComponent(order.id)}>#{order.number} · {order.name}{(order.help_at || (order.paid_notice_at && order.status === 'pending')) && <span class="dot" title="Comprador chamou no WhatsApp"></span>}</a>
               <small class="muted">{when(order.created_at)}</small>
             </div>
             <div class="side">

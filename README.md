@@ -246,6 +246,8 @@ O login administrativo aceita até oito tentativas por endereço IP em uma janel
 
 ## Checkout e pedidos
 
+Os pedidos têm número curto e em sequência: o primeiro é **1001**, depois 1002, 1003… (no painel aparecem como #1001). O contador só avança quando o pedido é gravado, então uma tentativa recusada não pula número. Pedidos antigos mantêm o número longo que já foi enviado ao comprador.
+
 A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de pedidos. O comprador precisa entrar na conta para finalizar a compra. A cotação é válida por 10 minutos. A criação do pedido reserva os itens por 30 minutos e limpa a sacola correspondente. A migração `0007_infinitepay.sql` registra o provedor de cada pedido. O link da InfinitePay expira no fim da reserva e só permite um pagamento. O Worker verifica reservas vencidas a cada cinco minutos e aguarda cinco minutos adicionais após o vencimento do link antes de liberar estoque. Uma aprovação que chega após a liberação da reserva ou com valor divergente fica sinalizada para revisão no painel.
 
 Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.

@@ -113,7 +113,7 @@ export async function createOrder(
       db.prepare(`INSERT INTO orders(id,customer_id,number,status,total_cents,checkout,subtotal_cents,
         shipping_cents,shipping_label,delivery_days,delivery_address,expires,payment_provider,
         channel,delivery_kind,coupon_id,coupon_code,discount_cents,public_digest)
-        SELECT q.id,q.customer_id,upper(replace(q.id,'-','')),'pending',?,q.items,?,?,?,?,q.address,?,'infinitepay',
+        SELECT q.id,q.customer_id,(SELECT CAST(last + 1 AS TEXT) FROM order_counter WHERE id=1),'pending',?,q.items,?,?,?,?,q.address,?,'infinitepay',
           ?,?,?,?,?,?
         FROM checkout_quotes q JOIN customers c ON c.id=q.customer_id AND c.cart=q.cart
         LEFT JOIN addresses a ON a.id=q.address_id AND a.customer_id=q.customer_id
