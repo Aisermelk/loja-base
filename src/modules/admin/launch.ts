@@ -61,7 +61,7 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
         ? { label: 'Pix', hint: 'Cadastre a chave Pix, o nome e a cidade em Recursos › Integrações.', href: '/admin/?view=integrations', done: pixReady(method.pix) }
         : { label: 'Pagamento', hint: 'Conecte a InfinitePay em Recursos › Integrações (o Mercado Pago é ligado pelo suporte).', href: '/admin/?view=integrations', done: paid },
       ...(national === 'carrier' ? [{ label: 'Origem e embalagem do frete', hint: 'Salve o CEP de origem e as medidas da embalagem em Entregas › Melhor Envio.',
-        href: '/admin/?view=delivery&editar=carrier', done: (parcel ?? 0) > 0 }] : []),
+        href: '/admin/?view=delivery&abrir=sheet-national', done: (parcel ?? 0) > 0 }] : []),
       { label: 'Entrega', hint: shippingProblems[0] ?? 'Formas de entrega prontas.',
         href: national === 'carrier' && !carrier.token ? '/admin/?view=integrations' : '/admin/?view=delivery', done: !shippingProblems.length },
     ]),

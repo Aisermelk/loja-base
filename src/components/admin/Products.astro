@@ -1,5 +1,6 @@
 ---
 import Icon from './Icon.astro';
+import Filters from './Filters.astro';
 import { labels, type Product, type Variant } from '../../modules/catalog/repository';
 import { store } from '../../config/store';
 interface Props {
@@ -12,53 +13,41 @@ const { products, variants, compact, categories = [] } = Astro.props;
 const category = Astro.url.searchParams.get('categoria') ?? '';
 const matchedCategories = new Set(categories.filter(item => item.parent_id === category).map(item => item.id));
 matchedCategories.add(category);
-const visible = category && !compact
+const situation = Object.hasOwn(labels, Astro.url.searchParams.get('situacao') ?? '') ? Astro.url.searchParams.get('situacao')! : '';
+const inCategory = category && !compact
   ? products.filter(p => category === 'sem' ? !p.category_id : !!p.category_id && matchedCategories.has(p.category_id))
   : products;
+const visible = situation && !compact ? inCategory.filter(p => p.status === situation) : inCategory;
+const statusCounts = Object.fromEntries(Object.keys(labels).map(key => [key, inCategory.filter(p => p.status === key).length]));
 const categoryNames = new Map(categories.map(({id,name}) => [id,name]));
 const money = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
 const codes = new Map<string, string>();
 for (const v of variants) codes.set(v.product_id, (codes.get(v.product_id) ?? '') + ' ' + v.sku);
 ---
 
+{!compact && (
+  <Filters view="products" local placeholder="Buscar por nome ou SKU"
+    status={{ name: 'situacao', label: 'Situação', value: situation, all: inCategory.length, choices: Object.entries(labels).map(([value, label]) => ({ value, label, count: statusCounts[value] })) }}
+    extras={categories.length ? [{ name: 'categoria', label: 'Categoria', value: category, choices: [{ value: '', label: 'Todas' }, { value: 'sem', label: 'Sem categoria' }, ...categories.map(({ id, name, parent_id }) => ({ value: id, label: parent_id ? '— ' + name : name }))] }] : []}>
+    {products.length > 1 && <a slot="actions" class="button secondary" href="?view=products&ordenar=1">Ordenar</a>}
+  </Filters>
+)}
 <section class="panel">
-  <div class="row head">
-    <h2>{compact ? 'Últimos produtos' : 'Catálogo'}</h2>
-    {compact ? (
-      <a href="/admin/?view=products" class="link">
-        Ver todos <Icon name="arrow" size={16} />
-      </a>
-    ) : (
-      <div class="row">
-        {products.length > 1 && <a class="button secondary" href="?view=products&ordenar=1">Ordenar</a>}
-        <select aria-label="Filtrar situação" id="filter">
-          <option value="">Todas as situações</option>
-          {Object.entries(labels).map(([k, v]) => <option value={k}>{v}</option>)}
-        </select>
-      </div>
-    )}
-  </div>
-  {!compact && (
-    <input type="search" placeholder="Buscar por nome ou SKU" aria-label="Buscar produto" id="search" />
-  )}
-  {!compact && categories.length > 0 && (
-    <form action="/admin/" class="row">
-      <input type="hidden" name="view" value="products" />
-      <label>Categoria <select name="categoria">
-        <option value="">Todas</option>
-        <option value="sem" selected={category === 'sem'}>Sem categoria</option>
-        {categories.map(({id,name,parent_id}) => <option value={id} selected={category === id}>{parent_id ? '— ' + name : name}</option>)}
-      </select></label>
-      <button class="secondary">Filtrar categoria</button>
-    </form>
+  {compact && (
+    <div class="row head">
+      <h2>Últimos produtos</h2>
+      <a href="/admin/?view=products" class="link">Ver todos <Icon name="arrow" size={16} /></a>
+    </div>
   )}
   {!visible.length && (
     <div class="empty">
       <Icon name="products" size={40} />
-      <h3>Nenhum produto cadastrado</h3>
-      <a class="link" href="/admin/?view=edit">
-        Criar o primeiro produto
-      </a>
+      {products.length ? <h3>Nenhum produto com esses filtros</h3> : (
+        <>
+          <h3>Nenhum produto cadastrado</h3>
+          <a class="link" href="/admin/?view=edit">Criar o primeiro produto</a>
+        </>
+      )}
     </div>
   )}
   {visible.map((p) => (

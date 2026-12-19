@@ -2,15 +2,25 @@
 // Recursos › Integrações › Pix manual: a loja monta o Pix com o valor de cada pedido, sem banco nem API.
 import { env } from 'cloudflare:workers';
 import { pixCityLimit, pixNameLimit, pixReady, pixSettings } from '../../modules/checkout/pix';
+import Sheet from './Sheet.astro';
 const { form, active = false } = Astro.props as { form?: FormData; active?: boolean };
 const pix = await pixSettings(env.DB);
 const sent = form?.get('action') === 'pix' ? form : undefined;
 const val = (key: 'key' | 'name' | 'city') => String(sent?.get(key) ?? pix[key]);
 const ready = pixReady(pix);
 ---
-<details class="panel integration" open={!!sent || (active && !ready)}>
-  <summary><strong>Pix manual</strong> <small>{active ? 'Em uso' : ready ? 'Pronto' : 'Não configurado'}</small><span class:list={['status', { on: active && ready }]} role="img" aria-label={active ? 'Em uso' : 'Fora de uso'} title={active ? 'Em uso' : 'Fora de uso'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-  <form method="post" class="stack settings">
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Pix manual <span class:list={['pill', ready ? 'on' : 'off']}>{active && ready ? 'Em uso' : ready ? 'Pronto' : 'Não configurado'}</span></h2>
+    <small class="muted">{ready ? `${pix.name} · chave ${pix.key}` : 'QR code e copia e cola com o valor de cada pedido.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-pix">Configurar</button>
+  </div>
+</section>
+
+<Sheet id="sheet-pix" title="Pix manual" open={!!sent}>
+  <form method="post" class="stack">
     <input type="hidden" name="action" value="pix" />
     <label>Chave Pix
       <input name="key" maxlength="77" autocomplete="off" placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" value={val('key')} />
@@ -22,6 +32,6 @@ const ready = pixReady(pix);
       <input name="city" maxlength="40" value={val('city')} />
     </label>
     <p class="muted">O comprador vê o QR code e o "copia e cola" com o valor exato do pedido. A confirmação não é automática: confira o valor no app do banco e marque o pedido como pago em Vendas › Pedidos.</p>
-    <div class="row"><button>Salvar Pix</button></div>
+    <div class="sheet-foot"><button>Salvar</button></div>
   </form>
-</details>
+</Sheet>

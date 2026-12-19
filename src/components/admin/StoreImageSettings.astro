@@ -1,4 +1,5 @@
 ---
+import Sheet from './Sheet.astro';
 import { store } from '../../config/store';
 import type { StoreImageKind } from '../../modules/admin/store-images';
 import type { Media } from '../../modules/admin/media';
@@ -7,35 +8,56 @@ interface Props {
   imageId?: string | null;
   media: Media[];
   fallbackId?: string | null;
+  form?: FormData;
 }
-const { kind, imageId, media, fallbackId } = Astro.props;
+const { kind, imageId, media, fallbackId, form } = Astro.props;
 const logo = kind === 'logo';
 const mobile = kind === 'banner_mobile';
 const title = logo ? 'Logo da loja' : mobile ? 'Banner celular' : 'Banner computador';
 const previewId = imageId ?? fallbackId;
 const defaultLabel = logo ? 'Usar logo padrão' : fallbackId ? 'Usar o banner da outra tela' : 'Usar banner padrão';
+const src = previewId ? '/admin/media/' + previewId + '?t=sm' : logo ? store.logo : store.banner;
+const summary = imageId ? media.find(item => item.id === imageId)?.name ?? 'Imagem própria' : fallbackId ? 'Usando o banner da outra tela' : 'Imagem padrão';
+const id = 'sheet-' + kind.replace('_', '-');
 ---
+<section class="panel tile image-tile">
+  <img class:list={['thumb', { logo }]} src={src} alt="" loading="lazy" />
+  <div class="tile-text">
+    <h2>{title}</h2>
+    <small class="muted">{summary}</small>
+  </div>
+  <div class="tile-actions"><button type="button" class="secondary" data-open={id}>Trocar</button></div>
+</section>
 
-<form method="post" enctype="multipart/form-data" class="panel stack settings">
-  <input type="hidden" name="action" value={kind} />
-  <h2>{title}</h2>
-  <img class:list={['image-preview', { 'logo-preview': logo }]} src={previewId ? '/admin/media/' + previewId : logo ? store.logo : store.banner} alt={title} loading="lazy" />
-  <label>
-    {logo ? 'Carregar nova logo' : 'Carregar novo banner'}
-    <input type="file" name={kind + '_upload'} accept="image/jpeg,image/png,image/webp" data-max-size={logo ? 1200 : 2400} />
-  </label>
-  <p class="muted">{logo ? 'Use JPG, PNG ou WebP. PNG com fundo transparente funciona bem na barra escura.' : 'Use JPG, PNG ou WebP. A imagem é otimizada automaticamente.' + (mobile ? ' Para celular, use uma arte no formato 3:2, como 1536 × 1024 px.' : ' Para computador, use uma arte panorâmica, como 1920 × 800 px.') }</p>
-  <label>
-    Escolher na biblioteca
-    <select name={kind}>
-      <option value="" selected={!imageId}>{defaultLabel}</option>
-      {media.map(item => <option value={item.id} selected={imageId === item.id}>{item.name}</option>)}
-    </select>
-  </label>
-  <button>{logo ? 'Salvar logo' : mobile ? 'Salvar banner celular' : 'Salvar banner computador'}</button>
-</form>
+<Sheet id={id} title={title} open={form?.get('action') === kind}>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="action" value={kind} />
+    <img class:list={['image-preview', { 'logo-preview': logo }]} src={previewId ? '/admin/media/' + previewId : logo ? store.logo : store.banner} alt={title} loading="lazy" />
+    <label>
+      {logo ? 'Carregar nova logo' : 'Carregar novo banner'}
+      <input type="file" name={kind + '_upload'} accept="image/jpeg,image/png,image/webp" data-max-size={logo ? 1200 : 2400} />
+    </label>
+    <p class="muted">{logo ? 'Use JPG, PNG ou WebP. PNG com fundo transparente funciona bem na barra escura.' : 'Use JPG, PNG ou WebP. A imagem é otimizada automaticamente.' + (mobile ? ' Para celular, use uma arte no formato 3:2, como 1536 × 1024 px.' : ' Para computador, use uma arte panorâmica, como 1920 × 800 px.') }</p>
+    <label>
+      Ou escolha na biblioteca
+      <select name={kind}>
+        <option value="" selected={!imageId}>{defaultLabel}</option>
+        {media.map(item => <option value={item.id} selected={imageId === item.id}>{item.name}</option>)}
+      </select>
+    </label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
 
 <style>
+  .image-tile { justify-content: flex-start; }
+  .image-tile .tile-text { flex: 1; }
+  .thumb { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; background: #f0eeea; flex: none; }
+  .thumb.logo { object-fit: contain; padding: 4px; background: #0b0b0a; }
   .image-preview { width: 100%; max-height: 16rem; object-fit: contain; object-position: left center; }
   .logo-preview { width: 144px; max-width: 100%; height: 100px; padding: 10px; background: #0b0b0a; object-position: center; }
+  @media (max-width: 640px) {
+    .image-tile { flex-wrap: nowrap; }
+    .image-tile .tile-actions { width: auto; }
+  }
 </style>

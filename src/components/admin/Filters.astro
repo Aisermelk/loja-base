@@ -1,0 +1,138 @@
+---
+// Busca sempre visível + ícone de filtro que abre o pop-up (status, período e filtros da tela).
+// Tudo por GET: o endereço guarda os filtros e o "voltar" funciona. Os filtros ativos viram chips removíveis.
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+export type Choice = { value: string; label: string; count?: number };
+export type Extra = { name: string; label: string; value: string; choices: Choice[] };
+interface Props {
+  view: string;
+  q?: string | false;
+  placeholder?: string;
+  status?: { name?: string; value: string; choices: Choice[]; all?: number; label?: string };
+  period?: { from: string; to: string; note?: string } | false;
+  extras?: Extra[];
+  keep?: Record<string, string>;
+  /** Busca só na tela, sem recarregar (Produtos). */
+  local?: boolean;
+}
+const { view, q = '', placeholder = 'Buscar', status, period, extras = [], keep = {}, local = false } = Astro.props;
+const statusName = status?.name ?? 'status';
+const current: Record<string, string> = { ...keep };
+if (q) current.q = q;
+if (status?.value) current[statusName] = status.value;
+if (period && period.from) current.de = period.from;
+if (period && period.to) current.ate = period.to;
+for (const extra of extras) if (extra.value) current[extra.name] = extra.value;
+const href = (without: string[]) => {
+  const next = new URLSearchParams({ view });
+  for (const [key, value] of Object.entries(current)) if (!without.includes(key)) next.set(key, value);
+  return '/admin/?' + next;
+};
+const brDate = (iso: string) => iso.split('-').reverse().join('/');
+const chips: { label: string; href: string }[] = [];
+if (status?.value) chips.push({ label: status.choices.find(c => c.value === status.value)?.label ?? status.value, href: href([statusName, 'antes']) });
+if (period && (period.from || period.to))
+  chips.push({ label: period.from && period.to ? (period.from === period.to ? brDate(period.from) : brDate(period.from) + ' a ' + brDate(period.to)) : period.from ? 'Desde ' + brDate(period.from) : 'Até ' + brDate(period.to), href: href(['de', 'ate', 'antes']) });
+for (const extra of extras) if (extra.value) chips.push({ label: extra.choices.find(c => c.value === extra.value)?.label ?? extra.value, href: href([extra.name, 'antes']) });
+const active = chips.length;
+const id = 'sheet-filters';
+const all = status?.all ?? status?.choices.reduce((sum, c) => sum + (c.count ?? 0), 0);
+---
+<div class="listbar">
+  <form method="get" action="/admin/" role="search" data-local={local ? '' : undefined}>
+    <input type="hidden" name="view" value={view} />
+    {Object.entries(current).filter(([key]) => key !== 'q').map(([key, value]) => <input type="hidden" name={key} value={value} />)}
+    {q !== false && <input type="search" name={local ? undefined : 'q'} id={local ? 'search' : undefined} aria-label={placeholder} placeholder={placeholder} value={q || ''} maxlength="100" />}
+  </form>
+  <button type="button" class="secondary icon-button" data-open={id} aria-label={'Filtros' + (active ? ` (${active} ativos)` : '')}>
+    <Icon name="filter" size={16} />{active > 0 && <span class="count">{active}</span>}
+  </button>
+  <slot name="actions" />
+</div>
+{chips.length > 0 && (
+  <nav class="active-filters" aria-label="Filtros ativos">
+    {chips.map(chip => <a href={chip.href} aria-label={'Remover filtro ' + chip.label}>{chip.label}</a>)}
+    {chips.length > 1 && <a class="clear" href={href([statusName, 'de', 'ate', 'antes', ...extras.map(e => e.name)])}>Limpar tudo</a>}
+  </nav>
+)}
+
+<Sheet id={id} title="Filtros" size="small">
+  <form method="get" action="/admin/" class="stack filters-form" data-all={all ?? ''}>
+    <input type="hidden" name="view" value={view} />
+    {Object.entries(keep).map(([key, value]) => <input type="hidden" name={key} value={value} />)}
+    {q && <input type="hidden" name="q" value={q} />}
+    {status && (
+      <div class="field">
+        <span class="field-label">{status.label ?? 'Status'}</span>
+        <div class="chips">
+          <label class="chip"><input class="sr-only" type="radio" name={statusName} value="" checked={!status.value} data-count={all ?? ''} /><span>Todos</span>{all !== undefined && <b>{all}</b>}</label>
+          {status.choices.map(choice => (
+            <label class="chip"><input class="sr-only" type="radio" name={statusName} value={choice.value} checked={status.value === choice.value} data-count={choice.count ?? ''} /><span>{choice.label}</span>{choice.count !== undefined && <b>{choice.count}</b>}</label>
+          ))}
+        </div>
+      </div>
+    )}
+    {period && (
+      <div class="field period-field">
+        <span class="field-label">Período</span>
+        <div class="chips" data-shortcuts>
+          {[['0', 'Hoje'], ['6', '7 dias'], ['29', '30 dias'], ['custom', 'Personalizado']].map(([days, label]) => (
+            <label class="chip"><input class="sr-only" type="radio" name="_periodo" value={days} /><span>{label}</span></label>
+          ))}
+        </div>
+        <div class="cols" data-dates>
+          <label>De <input type="date" name="de" value={period.from} /></label>
+          <label>Até <input type="date" name="ate" value={period.to} /></label>
+        </div>
+        {period.note && <small class="muted">{period.note}</small>}
+      </div>
+    )}
+    {extras.map(extra => (
+      <label>{extra.label}
+        <select name={extra.name}>
+          {extra.choices.map(choice => <option value={choice.value} selected={choice.value === extra.value}>{choice.label}</option>)}
+        </select>
+      </label>
+    ))}
+    <div class="sheet-foot">
+      <a class="button link" href={href([statusName, 'de', 'ate', 'antes', ...extras.map(e => e.name)])}>Limpar</a>
+      <button data-results>Ver resultados</button>
+    </div>
+  </form>
+</Sheet>
+
+<script>
+  // Busca local filtra a lista na hora; Enter não recarrega a página.
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-local]')) form.addEventListener('submit', event => event.preventDefault());
+  for (const form of document.querySelectorAll<HTMLFormElement>('.filters-form')) {
+    const button = form.querySelector<HTMLButtonElement>('[data-results]')!;
+    const from = form.querySelector<HTMLInputElement>('input[name=de]');
+    const to = form.querySelector<HTMLInputElement>('input[name=ate]');
+    let periodChanged = false;
+    const iso = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    // "Ver N resultados": o número vem da contagem do status escolhido enquanto o período não muda.
+    const label = () => {
+      const checked = form.querySelector<HTMLInputElement>('input[type=radio][data-count]:checked');
+      const count = checked?.dataset.count;
+      button.textContent = !periodChanged && count ? `Ver ${count} ${count === '1' ? 'resultado' : 'resultados'}` : 'Ver resultados';
+    };
+    for (const radio of form.querySelectorAll<HTMLInputElement>('input[name=_periodo]'))
+      radio.addEventListener('change', () => {
+        periodChanged = true;
+        if (radio.value !== 'custom' && from && to) {
+          const start = new Date();
+          start.setDate(start.getDate() - Number(radio.value));
+          from.value = iso(start);
+          to.value = iso(new Date());
+        } else from?.focus();
+        label();
+      });
+    for (const input of [from, to]) input?.addEventListener('change', () => { periodChanged = true; label(); });
+    form.addEventListener('change', label);
+    // O atalho não vai no endereço.
+    form.addEventListener('submit', () => form.querySelectorAll<HTMLInputElement>('input[name=_periodo]').forEach(radio => (radio.disabled = true)));
+    form.addEventListener('reset', () => setTimeout(() => { periodChanged = false; label(); }));
+    label();
+  }
+</script>

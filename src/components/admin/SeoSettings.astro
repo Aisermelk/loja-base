@@ -1,6 +1,7 @@
 ---
 // Recursos › Otimização › No Google e ao compartilhar (plano Loja).
 import { env } from 'cloudflare:workers';
+import Sheet from './Sheet.astro';
 import { library } from '../../modules/admin/media';
 import { canonicalOrigin, optimization } from '../../modules/shop/optimization';
 const { form } = Astro.props as { form?: FormData };
@@ -9,22 +10,33 @@ const sent = form?.get('action') === 'seo' ? form : undefined;
 const current = (key: keyof typeof saved) => String(sent?.get(key) ?? saved[key] ?? '');
 const sitemap = new URL('/sitemap.xml', canonicalOrigin(saved, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN));
 ---
-<form method="post" class="panel stack settings">
-  <input type="hidden" name="action" value="seo" />
-  <h2>No Google e ao compartilhar</h2>
-  <p class="muted">Como a página inicial aparece nas buscas e quando o link é enviado no WhatsApp ou nas redes.</p>
-  <label>Título da página inicial
-    <input name="title" maxlength="70" value={current('title')} />
-  </label>
-  <label>Descrição da página inicial
-    <textarea name="description" maxlength="180" rows="3">{current('description')}</textarea>
-  </label>
-  <label>Imagem de compartilhamento
-    <select name="image_id">
-      <option value="">Usar o banner principal</option>
-      {images.map(image => <option value={image.id} selected={image.id === current('image_id')}>{image.name}</option>)}
-    </select>
-  </label>
-  <p class="muted">{saved.indexing ? 'A loja está liberada para o Google.' : 'A loja ainda está oculta do Google.'} A liberação fica em Configurações › Dados. <a class="link" href={sitemap.href} target="_blank" rel="noopener">Abrir sitemap</a></p>
-  <div class="row"><button>Salvar</button></div>
-</form>
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>No Google e ao compartilhar {!saved.indexing && <span class="pill off">Oculta do Google</span>}</h2>
+    <small class="muted">{saved.title || 'Título e descrição da página inicial, e a imagem que aparece no WhatsApp.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-seo">Configurar</button>
+  </div>
+</section>
+
+<Sheet id="sheet-seo" title="No Google e ao compartilhar" open={!!sent}>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="seo" />
+    <p class="muted">Como a página inicial aparece nas buscas e quando o link é enviado no WhatsApp ou nas redes.</p>
+    <label>Título da página inicial
+      <input name="title" maxlength="70" value={current('title')} />
+    </label>
+    <label>Descrição da página inicial
+      <textarea name="description" maxlength="180" rows="3">{current('description')}</textarea>
+    </label>
+    <label>Imagem de compartilhamento
+      <select name="image_id">
+        <option value="">Usar o banner principal</option>
+        {images.map(image => <option value={image.id} selected={image.id === current('image_id')}>{image.name}</option>)}
+      </select>
+    </label>
+    <p class="muted">{saved.indexing ? 'A loja está liberada para o Google.' : 'A loja ainda está oculta do Google.'} A liberação fica em Configurações › Dados. <a class="link" href={sitemap.href} target="_blank" rel="noopener">Abrir sitemap</a></p>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>

@@ -1,49 +1,66 @@
 ---
+// Recursos › Integrações › Resend da loja (só no plano Loja): e-mails aos compradores.
 import { mailSettings } from '../../modules/mail';
 import { env } from 'cloudflare:workers';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
 interface Props { form?: FormData; storeName: string }
 const { form, storeName } = Astro.props;
 const saved = await mailSettings(env.DB);
-const field = (name: string, fallback: string) => (form ? String(form.get(name) ?? '') : fallback);
+const sent = form?.get('action')?.toString().startsWith('mail') ? form : undefined;
+const field = (name: string, fallback: string) => (sent ? String(sent.get(name) ?? '') : fallback);
 ---
-<details class="panel integration" open={!!form?.get('action')?.toString().startsWith('mail') || !saved.keySaved}>
-<summary><strong>Resend</strong> <small>E-mails aos compradores</small> <span class:list={['status', { on: saved.keySaved }]} role="img" aria-label={saved.keySaved ? 'Conectado' : 'Não conectado'} title={saved.keySaved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-<form method="post" class="stack settings">
-  <p class="muted">Conta e domínio da própria loja no Resend, para os e-mails aos compradores (como o "Esqueci minha senha" da conta). O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado em Vendas › Clientes.</p>
-  <label>Nome do remetente (opcional)
-    <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
-  </label>
-  <label>E-mail remetente
-    <input type="email" name="mail_from" required maxlength="254" placeholder="nao-responda@seudominio.com.br" value={field('mail_from', saved.from)} />
-    <small class="muted">Precisa ser do domínio verificado no Resend.</small>
-  </label>
-  <label>Chave da API do Resend
-    <input type="password" name="api_key" autocomplete="new-password" maxlength="210" placeholder="re_..." />
-    <small class="muted">{saved.keySaved ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Crie uma chave com permissão "Sending access" no Resend.'}</small>
-  </label>
-  <label>Enviar teste para (opcional)
-    <input type="email" name="test_to" maxlength="254" placeholder="seu@email.com" value={field('test_to', '')} />
-  </label>
-  <div class="row">
-    <button name="action" value="mail_save">Salvar</button>
-    <button class="secondary" name="action" value="mail_test">Salvar e enviar teste</button>
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Resend <span class:list={['pill', saved.keySaved ? 'on' : 'off']}>{saved.keySaved ? 'Conectado' : 'Não conectado'}</span></h2>
+    <small class="muted">{saved.keySaved ? `E-mails aos compradores saem de ${saved.from}` : 'E-mails aos compradores, como o Esqueci minha senha.'}</small>
   </div>
-</form>
-{saved.keySaved && (
-  <form method="post" class="disconnect" data-confirm="Desconectar o Resend da loja? O Esqueci minha senha dos compradores deixa de aparecer até cadastrar outra chave.">
-    <input type="hidden" name="action" value="mail_remove" />
-    <button class="secondary">Desconectar Resend</button>
-  </form>
-)}
-<details>
-  <summary>Como configurar o Resend (passo a passo)</summary>
-  <ol>
-    <li>Crie uma conta gratuita em resend.com.</li>
-    <li>Em <em>Domains</em>, adicione o domínio da loja e copie os registros DNS para o Cloudflare (DNS do domínio). Aguarde o status <em>Verified</em>.</li>
-    <li>Em <em>API Keys</em>, crie uma chave com permissão <em>Sending access</em>, restrita ao domínio da loja.</li>
-    <li>Cole a chave aqui, informe o remetente (por exemplo nao-responda@seudominio.com.br) e clique em <em>Salvar e enviar teste</em>.</li>
-  </ol>
-  <p class="muted">O plano gratuito do Resend envia até 100 e-mails por dia e 3.000 por mês.</p>
-</details>
-</details>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-mail">Configurar</button>
+    {saved.keySaved && (
+      <details class="more">
+        <summary aria-label="Mais ações"><Icon name="more" /></summary>
+        <div>
+          <form method="post" data-confirm="Desconectar o Resend da loja? O Esqueci minha senha dos compradores deixa de aparecer até cadastrar outra chave.">
+            <input type="hidden" name="action" value="mail_remove" />
+            <button class="danger">Desconectar</button>
+          </form>
+        </div>
+      </details>
+    )}
+  </div>
+</section>
 
+<Sheet id="sheet-mail" title="Resend" open={!!sent}>
+  <form method="post" class="stack">
+    <p class="muted">Conta e domínio da própria loja no Resend. O link de nova senha vale 15 minutos. Sem esta configuração, a opção fica oculta e a nova senha é feita por link gerado em Vendas › Clientes.</p>
+    <label>Nome do remetente (opcional)
+      <input name="mail_name" maxlength="60" value={field('mail_name', saved.name || storeName)} />
+    </label>
+    <label>E-mail remetente
+      <input type="email" name="mail_from" required maxlength="254" placeholder="nao-responda@seudominio.com.br" value={field('mail_from', saved.from)} />
+      <small class="muted">Precisa ser do domínio verificado no Resend.</small>
+    </label>
+    <label>Chave da API do Resend
+      <input type="password" name="api_key" autocomplete="new-password" maxlength="210" placeholder="re_..." />
+      <small class="muted">{saved.keySaved ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Crie uma chave com permissão "Sending access" no Resend.'}</small>
+    </label>
+    <label>Enviar teste para (opcional)
+      <input type="email" name="test_to" maxlength="254" placeholder="seu@email.com" value={field('test_to', '')} />
+    </label>
+    <details class="howto">
+      <summary>Como configurar o Resend</summary>
+      <ol>
+        <li>Crie uma conta gratuita em resend.com.</li>
+        <li>Em <em>Domains</em>, adicione o domínio da loja e copie os registros DNS para o Cloudflare. Aguarde o status <em>Verified</em>.</li>
+        <li>Em <em>API Keys</em>, crie uma chave com permissão <em>Sending access</em>, restrita ao domínio da loja.</li>
+        <li>Cole a chave aqui, informe o remetente e toque em <em>Salvar e testar</em>.</li>
+      </ol>
+      <p class="muted">O plano gratuito do Resend envia até 100 e-mails por dia e 3.000 por mês.</p>
+    </details>
+    <div class="sheet-foot">
+      <button class="secondary" name="action" value="mail_test">Salvar e testar</button>
+      <button name="action" value="mail_save">Salvar</button>
+    </div>
+  </form>
+</Sheet>

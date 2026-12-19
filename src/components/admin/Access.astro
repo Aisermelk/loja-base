@@ -1,6 +1,9 @@
 ---
+// Administração › Acesso: lista de quem entra no painel e um botão "+ Novo acesso" que abre o pop-up.
 import type { Access, Link } from '../../modules/admin/access';
+import Icon from './Icon.astro';
 import LinkCard from './LinkCard.astro';
+import Sheet from './Sheet.astro';
 interface Props {
   list: Access[];
   created?: Link & { renewed?: boolean };
@@ -12,99 +15,101 @@ const now = Math.floor(Date.now() / 1000);
 const date = (t: number) =>
   new Date(t * 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
 const hours = (t: number) => Math.max(1, Math.ceil((t - now) / 3600));
-const field = (name: string) => (form && form.get('action') === 'create' ? String(form.get(name) ?? '') : '');
+const creating = form?.get('action') === 'create';
+const renewing = form?.get('action') === 'renew';
+const field = (name: string) => (creating ? String(form!.get(name) ?? '') : '');
 const validity = [['0', 'Sem prazo'], ['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['365', '1 ano'], ['date', 'Até uma data…']];
+const full = list.length >= max;
 ---
 
 {created && (
-  <LinkCard title={created.renewed ? 'Acesso restaurado' : 'Convite criado'} name={created.label} email={created.email} link={created.link} until={created.until}
+  <LinkCard title={created.renewed ? 'Novo link gerado' : 'Convite criado'} name={created.label} email={created.email} link={created.link} until={created.until}
     message={`Olá, ${created.label}! Use este link para criar sua senha do painel da loja. Ele vale por 24 horas e funciona uma vez:`} />
 )}
 
-<section class="panel stack">
-  <h2>Convidar para o painel</h2>
-  <p class="muted">Gera um link de 24 horas, de uso único. A pessoa abre o link e cria a própria senha. Você nunca vê a senha. Só a sua chave geral vê esta tela.</p>
-  <form method="post" class="stack access-form">
+<div class="list-head">
+  <p class="muted">{list.length} de {max} acessos · só a sua chave geral vê esta tela.</p>
+  <button type="button" data-open="sheet-access-new" disabled={full} title={full ? 'Limite de acessos atingido' : undefined}>+ Novo acesso</button>
+</div>
+
+{list.length === 0 ? (
+  <p class="empty muted">Nenhum acesso ainda. Só a chave geral entra no painel.</p>
+) : (
+  <ul class="rows">
+    {list.map(item => {
+      const expired = item.expires !== null && item.expires <= now;
+      const pending = !item.has_password;
+      const inviteOpen = pending && item.invite_expires !== null && item.invite_expires > now;
+      const status = expired ? ['off', 'Expirado'] : pending ? (inviteOpen ? ['pending', 'Convite aguardando'] : ['off', 'Convite vencido']) : ['on', 'Ativo'];
+      const detail = expired ? 'Expirou em ' + date(item.expires!)
+        : pending ? (inviteOpen ? `Link vence em ${hours(item.invite_expires!)} h` : 'Use Renovar para gerar outro link')
+        : [item.expires ? 'Até ' + date(item.expires) : 'Sem prazo', item.last_used ? 'último acesso ' + date(item.last_used) : 'ainda não entrou'].join(' · ');
+      return (
+        <li>
+          <div class="main">
+            <strong>{item.label}</strong>
+            <small class="muted">{item.email} · {detail}</small>
+          </div>
+          <div class="side">
+            <span class:list={['pill', status[0]]}>{status[1]}</span>
+            <details class="more">
+              <summary aria-label={'Ações de ' + item.label}><Icon name="more" /></summary>
+              <div>
+                <button type="button" data-open="sheet-access-renew" data-fill={JSON.stringify({ access_id: item.id, label: item.label })}>Renovar link</button>
+                <form method="post" data-confirm={`Revogar o acesso de ${item.label}? Quem estiver logado com ele sai na hora.`}>
+                  <input type="hidden" name="action" value="revoke" />
+                  <input type="hidden" name="access_id" value={item.id} />
+                  <button class="danger">Revogar</button>
+                </form>
+              </div>
+            </details>
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+)}
+
+<Sheet id="sheet-access-new" title="Novo acesso" open={creating} size="small">
+  <form method="post" class="stack">
     <input type="hidden" name="action" value="create" />
     <label>Nome <input name="label" maxlength="60" placeholder="Ex.: Maria (dona)" value={field('label')} /></label>
     <label>E-mail <input type="email" name="email" required maxlength="254" autocomplete="off" value={field('email')} /></label>
     <label>Validade do acesso
-      <select name="days">
+      <select name="days" data-until>
         {validity.map(([v, t]) => <option value={v} selected={field('days') === v}>{t}</option>)}
       </select>
     </label>
-    <label>Data (se escolheu "Até uma data") <input type="date" name="until" value={field('until')} /></label>
-    <button>Gerar link de convite</button>
+    <label data-until-date hidden={field('days') !== 'date'}>Até <input type="date" name="until" value={field('until')} /></label>
+    <p class="muted">Gera um link de 24 horas, de uso único. A pessoa abre o link e cria a própria senha; você nunca vê a senha.</p>
+    <div class="sheet-foot"><button>Gerar convite</button></div>
   </form>
-</section>
+</Sheet>
 
-<section class="panel stack">
-  <h2>Acessos <span class="muted">({list.length} de {max})</span></h2>
-  {list.length === 0 ? (
-    <p class="muted">Nenhum acesso. Só a chave geral entra no painel.</p>
-  ) : (
-    <ul class="access-list">
-      {list.map(item => {
-        const expired = item.expires !== null && item.expires <= now;
-        const pending = !item.has_password;
-        const inviteOpen = pending && item.invite_expires !== null && item.invite_expires > now;
-        return (
-          <li>
-            <div>
-              <strong>{item.label}</strong> <span class="muted">{item.email}</span>
-              <p class="muted">
-                {expired ? <span class="tag">Expirado em {date(item.expires!)}</span>
-                  : pending ? (inviteOpen ? <span class="tag wait">Convite aguardando · vence em {hours(item.invite_expires!)} h</span> : <span class="tag">Convite vencido · use Renovar</span>)
-                  : item.expires ? 'Válido até ' + date(item.expires) : 'Sem prazo'}
-                {!pending && <>{' · '}{item.last_used ? 'Último acesso em ' + date(item.last_used) : 'Ainda não entrou'}</>}
-              </p>
-            </div>
-            <div class="row">
-              <details>
-                <summary class="button secondary">Renovar</summary>
-                <form method="post" class="stack renew" data-confirm={pending ? '' : `Restaurar o acesso de ${item.label}? A senha atual deixa de valer e um novo link é gerado.`}>
-                  <input type="hidden" name="action" value="renew" />
-                  <input type="hidden" name="access_id" value={item.id} />
-                  <label>Validade
-                    <select name="days">
-                      <option value="keep">Manter a atual</option>
-                      {validity.map(([v, t]) => <option value={v}>{t}</option>)}
-                    </select>
-                  </label>
-                  <label>Data <input type="date" name="until" /></label>
-                  <button>Gerar novo link</button>
-                </form>
-              </details>
-              <form method="post" data-confirm={`Revogar o acesso de ${item.label}? Quem estiver logado com ele sai na hora.`}>
-                <input type="hidden" name="action" value="revoke" />
-                <input type="hidden" name="access_id" value={item.id} />
-                <button class="secondary">Revogar</button>
-              </form>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
-  )}
-  <p class="muted"><strong>Renovar</strong> serve para quando a pessoa perde a senha ou o convite vence: gera um novo link de 24 horas para o mesmo e-mail e a senha antiga deixa de valer. Se a loja tiver o e-mail configurado, ela também pode usar "Esqueci minha senha" no login.</p>
-</section>
+<Sheet id="sheet-access-renew" title="Renovar link" open={renewing} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="renew" />
+    <input type="hidden" name="access_id" value={renewing ? String(form!.get('access_id') ?? '') : ''} />
+    <p>Novo link de 24 horas para <strong data-text="label"></strong>. A senha atual deixa de valer.</p>
+    <label>Validade
+      <select name="days" data-until>
+        <option value="keep">Manter a atual</option>
+        {validity.map(([v, t]) => <option value={v}>{t}</option>)}
+      </select>
+    </label>
+    <label data-until-date hidden>Até <input type="date" name="until" /></label>
+    <div class="sheet-foot"><button>Gerar novo link</button></div>
+  </form>
+</Sheet>
 
 <script>
-  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(form =>
-    form.addEventListener('submit', event => {
-      if (form.dataset.confirm && !confirm(form.dataset.confirm)) event.preventDefault();
-    }),
-  );
+  // "Até uma data…" mostra o campo de data.
+  for (const select of document.querySelectorAll<HTMLInputElement>('select[data-until]')) {
+    const sync = () => {
+      const label = select.form?.querySelector<HTMLElement>('[data-until-date]');
+      if (label) label.hidden = select.value !== 'date';
+    };
+    select.addEventListener('change', sync);
+    select.form?.addEventListener('reset', () => setTimeout(sync));
+  }
 </script>
-
-<style>
-  .access-form { max-width: 28rem; }
-  .access-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
-  .access-list > li { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-start; padding-block: .75rem; border-bottom: 1px solid var(--line); }
-  .access-list p { margin: .2rem 0 0; font-size: 13px; }
-  .access-list summary { list-style: none; cursor: pointer; }
-  .access-list summary::-webkit-details-marker { display: none; }
-  .renew { margin-top: .5rem; min-width: 14rem; }
-  .tag { color: #b42318; font-weight: 600; }
-  .tag.wait { color: #8a5a00; }
-</style>

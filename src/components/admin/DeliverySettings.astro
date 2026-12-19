@@ -1,30 +1,32 @@
 ---
-// Entregas: retirada e entrega local ligam sozinhas e combinam com a forma nacional (uma só).
+// Entregas: três cartões fechados; cada "Configurar" abre o editor em pop-up.
+// Retirada e entrega local ligam no switch e combinam com a entrega para outras cidades (uma opção só).
 import { env } from 'cloudflare:workers';
 import { carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
 import { nationalModes, deliverySettings, districts } from '../../modules/checkout/delivery';
+import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
 import { states } from '../../modules/customer/fields';
-import ShippingSettings from './ShippingSettings.astro';
-const config = env as Env & IntegrationEnv;
+import Sheet from './Sheet.astro';
+const config = env as Env & IntegrationEnv & ShippingDefaults;
 const { form, shippingTest } = Astro.props as { form?: FormData; shippingTest?: string };
-const [settings, rates, delivery, list] = await Promise.all([
-  integrationSettings(env.DB, ['shipping_services','shipping_token']),
-  env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{state:string; cents:number; days:number | null}>(),
+const [settings, rates, delivery, list, parcel] = await Promise.all([
+  integrationSettings(env.DB, ['shipping_services', 'shipping_token']),
+  env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{ state: string; cents: number; days: number | null }>(),
   deliverySettings(env.DB),
   districts(env.DB),
+  shippingSettings(env.DB, config),
 ]);
 const { national, pickup, area } = delivery;
 const sent = (action: string) => (form?.get('action') === action ? form : undefined);
-const carrierForm = sent('carrier');
-const fixedForm = sent('fixed');
 const pickupForm = sent('pickup');
-const areaForm = sent('local_area');
-const districtForm = sent('district');
-const editing = Astro.url.searchParams.get('editar') ?? (carrierForm ? 'carrier' : fixedForm ? 'fixed' : areaForm || districtForm ? 'local' : '');
-const selected = carrierForm ? carrierForm.getAll('service') : (settings.get('shipping_services') ?? 'PAC,SEDEX').split(',');
+const localForm = sent('local');
+const nationalForm = sent('national_settings');
+const testing = form?.get('action') === 'test_carrier';
 const hasToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
+const services = nationalForm ? nationalForm.getAll('service').map(String) : (settings.get('shipping_services') ?? 'PAC,SEDEX').split(',');
 const byState = new Map(rates.results.map(rate => [rate.state, rate]));
 const reais = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+const money = (cents: number) => cents ? 'R$ ' + reais(cents) : 'grátis';
 const regions = [
   { name: 'Norte', states: 'AC AP AM PA RO RR TO' },
   { name: 'Nordeste', states: 'AL BA CE MA PB PE PI RN SE' },
@@ -32,194 +34,263 @@ const regions = [
   { name: 'Sudeste', states: 'ES MG RJ SP' },
   { name: 'Sul', states: 'PR RS SC' },
 ];
-const nationalStatus = {
-  carrier: hasToken ? 'Conta conectada' : 'Conta não conectada',
-  fixed: rates.results.length + (rates.results.length === 1 ? ' estado' : ' estados'),
-  none: 'Sem envio para outras cidades',
+const chosen = String(nationalForm?.get('mode') ?? national);
+const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
+// Linhas de bairro do editor: as salvas ou, se o envio falhou, as que a loja tinha digitado.
+const rows = localForm
+  ? localForm.getAll('name').map((name, i) => ({ id: String(localForm.getAll('district_id')[i] ?? ''), name: String(name),
+    price: String(localForm.getAll('price')[i] ?? ''), eta: String(localForm.getAll('eta')[i] ?? '') }))
+  : list.map(d => ({ id: d.id, name: d.name, price: reais(d.cents), eta: d.eta }));
+const val = (f: FormData | undefined, key: string, fallback: string) => String(f?.get(key) ?? fallback);
+const summary = {
+  pickup: pickup.address ? [pickup.address, pickup.hours].filter(Boolean).join(' · ') : 'Endereço não configurado',
+  local: area.city ? plural(list.length, 'bairro', 'bairros') + ' em ' + area.city + '–' + area.state : 'Cidade e bairros não configurados',
+  national: national === 'carrier' ? 'Melhor Envio · ' + services.join(' e ') + (hasToken ? '' : ' · conta não conectada')
+    : national === 'fixed' ? 'Tabela por estado · ' + plural(rates.results.length, 'estado', 'estados')
+    : 'Nenhuma',
 };
-const districtCount = list.length + (list.length === 1 ? ' bairro' : ' bairros');
+const buyerSees = [
+  pickup.enabled && 'Retirada (grátis)',
+  area.enabled && 'Entrega local em ' + plural(list.length, 'bairro', 'bairros'),
+  national === 'carrier' && 'Correios pelo Melhor Envio',
+  national === 'fixed' && 'Frete por estado',
+].filter(Boolean);
 ---
-<form method="post" class="panel delivery-card" data-autosubmit>
-  <input type="hidden" name="action" value="pickup" />
-  <div class="card-head">
-    <div><h2>Retirada no local</h2><small class="muted">Grátis · combina com as outras formas</small></div>
-    <label class="switch" title="Oferecer retirada"><input type="checkbox" name="enabled" value="1" checked={pickupForm ? pickupForm.get('enabled') === '1' : pickup.enabled} /><span class="sr-only">Oferecer retirada no local</span></label>
-  </div>
-  <div class="cols">
-    <label>Endereço de retirada
-      <input name="address" maxlength="200" placeholder="Rua, número, bairro, cidade" value={String(pickupForm?.get('address') ?? pickup.address)} />
-    </label>
-    <label>Horário <small class="muted">(opcional)</small>
-      <input name="hours" maxlength="120" placeholder="Seg a sex, das 9h às 18h" value={String(pickupForm?.get('hours') ?? pickup.hours)} />
-    </label>
-  </div>
-  <label>Instruções <small class="muted">(opcional)</small>
-    <input name="notes" maxlength="200" placeholder="Retire na recepção com o número do pedido" value={String(pickupForm?.get('notes') ?? pickup.notes)} />
-  </label>
-  <div class="row"><button class="secondary" data-manual>Salvar retirada</button></div>
-</form>
+<p class="muted buyer-sees"><strong>No checkout:</strong> {buyerSees.length ? buyerSees.join(' · ') : 'nenhuma forma de entrega ligada'}</p>
 
-<section class="panel delivery-card">
-  <div class="card-head">
-    <div><h2>Entrega local</h2><small class="muted">Por bairro · {districtCount}{area.city ? ' · ' + area.city + '–' + area.state : ''}</small></div>
-    <div class="row">
-      {editing !== 'local' && <a class="button link" href="?view=delivery&editar=local">Editar</a>}
+<div class="tiles">
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Retirada no local {!pickup.address && <span class="pill pending">Falta configurar</span>}</h2>
+      <small class="muted">{summary.pickup}</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-pickup">Configurar</button>
+      <form method="post" data-autosubmit>
+        <input type="hidden" name="action" value="pickup_enabled" />
+        <label class="switch" title="Oferecer retirada"><input type="checkbox" name="enabled" value="1" checked={pickup.enabled} /><span class="sr-only">Oferecer retirada no local</span></label>
+        <noscript><button class="secondary">Salvar</button></noscript>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Entrega local {(!area.city || !list.length) && <span class="pill pending">Falta configurar</span>}</h2>
+      <small class="muted">{summary.local}</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-local">Configurar</button>
       <form method="post" data-autosubmit>
         <input type="hidden" name="action" value="local_enabled" />
         <label class="switch" title="Oferecer entrega local"><input type="checkbox" name="enabled" value="1" checked={area.enabled} /><span class="sr-only">Oferecer entrega local</span></label>
         <noscript><button class="secondary">Salvar</button></noscript>
       </form>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="panel delivery-card">
-  <div class="card-head">
-    <div><h2>Entrega para outras cidades</h2><small class="muted">{nationalStatus[national]}</small></div>
-    {national !== 'none' && editing !== national && <a class="button link" href={'?view=delivery&editar=' + national}>Editar</a>}
-  </div>
-  <form method="post" data-autosubmit>
-    <input type="hidden" name="action" value="national" />
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Outras cidades {national === 'carrier' && !hasToken && <span class="pill pending">Conta não conectada</span>}</h2>
+      <small class="muted">{summary.national}</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-national">Configurar</button>
+    </div>
+  </section>
+</div>
+
+<Sheet id="sheet-pickup" title="Retirada no local" open={!!pickupForm}>
+  <form method="post">
+    <input type="hidden" name="action" value="pickup" />
+    <input type="hidden" name="enabled" value={pickup.enabled ? '1' : ''} />
+    <p class="muted hint">Grátis para o comprador. Quem escolhe retirar não informa endereço.</p>
+    <label>Endereço de retirada
+      <input name="address" maxlength="200" required placeholder="Rua, número, bairro, cidade" value={val(pickupForm, 'address', pickup.address)} />
+    </label>
+    <label>Horário <small class="muted">(opcional)</small>
+      <input name="hours" maxlength="120" placeholder="Seg a sex, das 9h às 18h" value={val(pickupForm, 'hours', pickup.hours)} />
+    </label>
+    <label>Instruções <small class="muted">(opcional)</small>
+      <input name="notes" maxlength="200" placeholder="Retire na recepção com o número do pedido" value={val(pickupForm, 'notes', pickup.notes)} />
+    </label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-local" title="Entrega local" open={!!localForm}>
+  <form method="post" class="local-form">
+    <input type="hidden" name="action" value="local" />
+    <div class="pair">
+      <label>Cidade atendida
+        <input name="city" maxlength="80" required value={val(localForm, 'city', area.city)} />
+      </label>
+      <label>Estado
+        <select name="state" required>
+          <option value="">UF</option>
+          {states.map(state => <option selected={val(localForm, 'state', area.state) === state}>{state}</option>)}
+        </select>
+      </label>
+    </div>
+    <label>Observação para o comprador <small class="muted">(opcional)</small>
+      <input name="notes" maxlength="200" placeholder="Entregas de seg a sáb, das 9h às 18h" value={val(localForm, 'notes', area.notes)} />
+    </label>
+    <h3>Bairros atendidos</h3>
+    <p class="muted hint">Valor em R$ (0 para grátis). O prazo é opcional.</p>
+    <ul class="districts" data-districts>
+      {rows.map(row => (
+        <li>
+          <input type="hidden" name="district_id" value={row.id} />
+          <input name="name" aria-label="Bairro" placeholder="Bairro" maxlength="80" value={row.name} />
+          <input name="price" aria-label="Valor" placeholder="0,00" inputmode="decimal" maxlength="9" value={row.price} />
+          <input name="eta" aria-label="Prazo" placeholder="Prazo" maxlength="40" value={row.eta} />
+          <button type="button" class="link remove" aria-label={'Remover ' + row.name} data-remove-row>×</button>
+        </li>
+      ))}
+    </ul>
+    <template data-district-row>
+      <li>
+        <input type="hidden" name="district_id" value="" />
+        <input name="name" aria-label="Bairro" placeholder="Bairro" maxlength="80" />
+        <input name="price" aria-label="Valor" placeholder="0,00" inputmode="decimal" maxlength="9" />
+        <input name="eta" aria-label="Prazo" placeholder="Prazo" maxlength="40" />
+        <button type="button" class="link remove" aria-label="Remover bairro" data-remove-row>×</button>
+      </li>
+    </template>
+    <button type="button" class="link add-row" data-add-row>+ Adicionar bairro</button>
+    <div class="sheet-foot"><small class="muted" data-district-count>{plural(rows.length, 'bairro', 'bairros')}</small><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-national" title="Outras cidades" open={!!nationalForm || testing}>
+  <form method="post" class="national-form">
+    <input type="hidden" name="action" value="national_settings" />
     <fieldset class="segmented">
-      <legend class="sr-only">Entrega nacional</legend>
-      {(Object.keys(nationalModes) as (keyof typeof nationalModes)[]).map(option => (
-        <label><input type="radio" name="mode" value={option} checked={national === option} /><span>{nationalModes[option]}</span></label>
+      <legend class="sr-only">Entrega para outras cidades</legend>
+      {(['none', 'carrier', 'fixed'] as const).map(option => (
+        <label><input type="radio" name="mode" value={option} checked={chosen === option} /><span>{nationalModes[option]}</span></label>
       ))}
     </fieldset>
-    <noscript><button class="secondary">Salvar</button></noscript>
-  </form>
-  {national === 'none' && (hasToken || rates.results.length > 0) && <p class="muted small">Melhor Envio e Tabela por estado não funcionam juntos: escolha um.</p>}
-</section>
-
-{editing === 'local' && (
-  <>
-    <form method="post" class="panel stack settings">
-      <input type="hidden" name="action" value="local_area" />
-      <h2>Entrega local</h2>
-      <div class="cols">
-        <label>Cidade atendida
-          <input name="city" maxlength="80" required value={String(areaForm?.get('city') ?? area.city)} />
-        </label>
-        <label>Estado
-          <select name="state" required>
-            <option value="">Selecione</option>
-            {states.map(state => <option selected={String(areaForm?.get('state') ?? area.state) === state}>{state}</option>)}
-          </select>
-        </label>
+    <p class="muted hint" data-mode="none">A loja não envia para outras cidades. Melhor Envio e Tabela por estado não funcionam juntos: escolha um.</p>
+    <div class="stack" data-mode="carrier">
+      <p class:list={['hint', hasToken ? 'muted' : 'error']}>
+        {hasToken ? 'Conta do Melhor Envio conectada.' : 'Conta do Melhor Envio não conectada.'}
+        {' '}<a class="link" href="/admin/?view=integrations">{hasToken ? 'Trocar token' : 'Conectar'} em Recursos › Integrações</a>
+      </p>
+      <div>
+        <h3>Serviços dos Correios</h3>
+        <div class="checks">
+          {carrierServices.map(service => <label class="chip check-chip"><input type="checkbox" name="service" value={service} checked={services.includes(service)} /> {service}</label>)}
+        </div>
       </div>
-      <label>Observação para o comprador <small class="muted">(opcional)</small>
-        <input name="notes" maxlength="200" placeholder="Entregas de seg a sáb, das 9h às 18h" value={String(areaForm?.get('notes') ?? area.notes)} />
-      </label>
-      <div class="row"><button>Salvar cidade</button><a class="button link" href="?view=delivery">Fechar</a></div>
-    </form>
-    <section class="panel stack settings">
-      <h2>Bairros atendidos</h2>
-      <p class="muted">O comprador digita o bairro e escolhe na lista; o valor entra no total. Use 0 para frete grátis. O prazo é opcional.</p>
-      {list.length === 0 && <p class="empty">Nenhum bairro ainda. Adicione o primeiro abaixo.</p>}
-      {list.map(district => (
-        <div class="district">
-          <form method="post" class="district-row">
-            <input type="hidden" name="action" value="district" />
-            <input type="hidden" name="district_id" value={district.id} />
-            <label>Bairro <input name="name" maxlength="80" required value={district.name} /></label>
-            <label>Valor (R$) <input name="price" inputmode="decimal" maxlength="9" required value={reais(district.cents)} /></label>
-            <label>Prazo <input name="eta" maxlength="40" placeholder="Opcional" value={district.eta} /></label>
-            <button class="secondary">Salvar</button>
-          </form>
-          <form method="post" class="remove">
-            <input type="hidden" name="action" value="district_remove" />
-            <input type="hidden" name="district_id" value={district.id} />
-            <button class="danger" aria-label={'Remover ' + district.name}>Remover</button>
-          </form>
+      <h3>Embalagem e origem</h3>
+      <div class="pair">
+        <label>CEP de origem <input name="postal_code" maxlength="9" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" value={val(nationalForm, 'postal_code', String(parcel.postal_code))} /></label>
+        <label>Peso (g) <input name="weight_grams" type="number" min="1" max="100000" step="1" value={val(nationalForm, 'weight_grams', String(parcel.weight_grams))} /></label>
+      </div>
+      <div class="triple">
+        <label>Compr. (cm) <input name="length_cm" type="number" min="0.1" max="999" step="any" value={val(nationalForm, 'length_cm', String(parcel.length_cm))} /></label>
+        <label>Largura <input name="width_cm" type="number" min="0.1" max="999" step="any" value={val(nationalForm, 'width_cm', String(parcel.width_cm))} /></label>
+        <label>Altura <input name="height_cm" type="number" min="0.1" max="999" step="any" value={val(nationalForm, 'height_cm', String(parcel.height_cm))} /></label>
+      </div>
+      <p class="muted hint">Medidas de uma unidade pronta para envio.</p>
+    </div>
+    <div class="stack" data-mode="fixed">
+      <p class="muted hint">Marque os estados atendidos e informe o valor (0 para grátis). Prazo em dias úteis, opcional.</p>
+      {regions.map(region => (
+        <div>
+          <h3>{region.name}</h3>
+          <ul class="rows inner states">
+            {region.states.split(' ').map(state => {
+              const saved = byState.get(state);
+              const checked = nationalForm ? nationalForm.getAll('state').includes(state) : !!saved;
+              return <li>
+                <label class="state"><input type="checkbox" name="state" value={state} checked={checked} /> {state}</label>
+                <input name={'price_' + state} aria-label={'Valor em ' + state} placeholder="R$" inputmode="decimal" maxlength="9"
+                  value={val(nationalForm, 'price_' + state, saved ? reais(saved.cents) : '')} />
+                <input name={'days_' + state} aria-label={'Prazo em ' + state} type="number" min="1" max="90" placeholder="Dias"
+                  value={val(nationalForm, 'days_' + state, String(saved?.days ?? ''))} />
+              </li>;
+            })}
+          </ul>
         </div>
       ))}
-      <form method="post" class="district-row add">
-        <input type="hidden" name="action" value="district" />
-        <label>Bairro <input name="name" maxlength="80" required placeholder="Centro" value={districtForm && !districtForm.get('district_id') ? String(districtForm.get('name') ?? '') : ''} /></label>
-        <label>Valor (R$) <input name="price" inputmode="decimal" maxlength="9" required placeholder="8,00" value={districtForm && !districtForm.get('district_id') ? String(districtForm.get('price') ?? '') : ''} /></label>
-        <label>Prazo <input name="eta" maxlength="40" placeholder="Opcional" /></label>
-        <button class="secondary">+ Adicionar</button>
-      </form>
-      <p class="muted">{list.length} {list.length === 1 ? 'bairro cadastrado' : 'bairros cadastrados'}</p>
-    </section>
-  </>
-)}
-{editing === 'carrier' && (
-  <form method="post" class="panel stack settings">
-    <input type="hidden" name="action" value="carrier" />
-    <h2>Nacional · Melhor Envio</h2>
-    <p class={hasToken ? 'muted' : 'error'}>
-      {hasToken ? 'Conta do Melhor Envio conectada.' : 'Conta do Melhor Envio não conectada.'}
-      {' '}<a class="link" href="/admin/?view=integrations">{hasToken ? 'Trocar token' : 'Conectar'} em Recursos › Integrações</a>
-    </p>
-    <fieldset class="services">
-      <legend>Serviços dos Correios</legend>
-      {carrierServices.map(service => <label><input type="checkbox" name="service" value={service} checked={selected.includes(service)} /> {service}</label>)}
-    </fieldset>
-    <ShippingSettings form={carrierForm} />
-    <div class="row"><button>Salvar Correios</button><a class="button link" href="?view=delivery">Fechar</a></div>
+    </div>
+    <div class="sheet-foot"><button>Salvar</button></div>
   </form>
-  <form method="post" class="panel stack settings">
-    <input type="hidden" name="action" value="test_carrier" />
-    <label>CEP de destino para testar
-      <input name="test_cep" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"
-        value={String(form?.get('test_cep') ?? '')} required />
-    </label>
-    <button>Testar cotação salva</button>
-    {shippingTest && <p role="status">{shippingTest}</p>}
-  </form>
-)}
-{editing === 'fixed' && (
-  <form method="post" class="panel stack settings">
-    <input type="hidden" name="action" value="fixed" />
-    <h2>Nacional · Tabela por estado</h2>
-    <p class="muted">Marque os estados que a loja atende e informe o valor (0 para grátis). O prazo é opcional. Quem mora em um estado não marcado não consegue comprar com entrega.</p>
-    <table>
-      <thead><tr><th scope="col">UF</th><th scope="col">Valor (R$)</th><th scope="col">Dias úteis</th></tr></thead>
-      {regions.map(region => (
-        <tbody>
-          <tr><th colspan="3" scope="rowgroup">{region.name}</th></tr>
-          {region.states.split(' ').map(state => {
-            const saved = byState.get(state);
-            const checked = fixedForm ? fixedForm.getAll('state').includes(state) : !!saved;
-            return <tr class="state-row">
-              <th scope="row"><label class="check"><input type="checkbox" name="state" value={state} checked={checked} /> {state}</label></th>
-              <td><input name={'price_' + state} aria-label={'Valor em ' + state} inputmode="decimal" maxlength="9"
-                value={String(fixedForm?.get('price_' + state) ?? (saved ? reais(saved.cents) : ''))} /></td>
-              <td><input name={'days_' + state} aria-label={'Prazo em ' + state} type="number" min="1" max="90" placeholder="Opcional"
-                value={String(fixedForm?.get('days_' + state) ?? saved?.days ?? '')} /></td>
-            </tr>;
-          })}
-        </tbody>
-      ))}
-    </table>
-    <div class="row"><button>Salvar tabela</button><a class="button link" href="?view=delivery">Fechar</a></div>
-  </form>
-)}
+  {national === 'carrier' && (
+    <form method="post" class="test" data-mode="carrier">
+      <input type="hidden" name="action" value="test_carrier" />
+      <label>Testar cotação salva
+        <span class="inline">
+          <input name="test_cep" aria-label="CEP de destino" placeholder="CEP de destino" inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9" required value={String(form?.get('test_cep') ?? '')} />
+          <button class="secondary">Testar</button>
+        </span>
+      </label>
+      {shippingTest && <p role="status" class="muted hint">{shippingTest}</p>}
+    </form>
+  )}
+</Sheet>
+
 <script>
-  // Switch e segmentado salvam na hora; o botão "Salvar" continua para os campos de texto.
-  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-autosubmit]'))
-    for (const input of form.querySelectorAll<HTMLInputElement>('.switch input, .segmented input'))
-      input.addEventListener('change', () => form.requestSubmit());
+  // Bairros: adicionar e remover linhas no editor; tudo é salvo junto.
+  for (const form of document.querySelectorAll<HTMLFormElement>('.local-form')) {
+    const list = form.querySelector('[data-districts]')!;
+    const template = form.querySelector<HTMLTemplateElement>('[data-district-row]')!;
+    const count = form.querySelector('[data-district-count]')!;
+    const sync = () => {
+      const n = list.children.length;
+      count.textContent = n + (n === 1 ? ' bairro' : ' bairros');
+    };
+    form.querySelector('[data-add-row]')!.addEventListener('click', () => {
+      list.appendChild(template.content.cloneNode(true));
+      list.lastElementChild?.querySelector<HTMLInputElement>('input[name=name]')?.focus();
+      sync();
+    });
+    list.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest('[data-remove-row]');
+      if (!button) return;
+      button.closest('li')!.remove();
+      form.closest('dialog')!.dataset.dirty = '1';
+      sync();
+    });
+    if (!list.children.length) list.appendChild(template.content.cloneNode(true));
+  }
+  // Outras cidades: mostra só a configuração da opção escolhida.
+  for (const sheet of document.querySelectorAll<HTMLElement>('#sheet-national')) {
+    const show = () => {
+      const mode = sheet.querySelector<HTMLInputElement>('input[name=mode]:checked')?.value ?? 'none';
+      for (const part of sheet.querySelectorAll<HTMLElement>('[data-mode]')) {
+        part.hidden = part.dataset.mode !== mode;
+        for (const field of part.querySelectorAll<HTMLInputElement>('input')) field.disabled = part.hidden && !part.matches('form');
+      }
+    };
+    sheet.addEventListener('change', show);
+    show();
+  }
 </script>
 <style>
-  .delivery-card { display: grid; gap: 12px; }
-  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .card-head h2 { margin: 0; font-size: 15px; }
-  .card-head .row { display: flex; align-items: center; gap: 8px; }
-  .small { font-size: 13px; margin: 0; }
-  .services label, .check { display: flex; align-items: center; gap: 10px; }
-  input[type="checkbox"] { width: auto; flex-shrink: 0; }
-  .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  th, td { text-align: left; padding: 5px; }
-  thead th:first-child { width: 5rem; }
-  th[scope="rowgroup"] { padding-top: 14px; border-bottom: 1px solid var(--line); }
-  td input { width: 100%; min-width: 0; }
-  .state-row:not(:has(input[type="checkbox"]:checked)) td input { visibility: hidden; }
-  .district { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-  .district-row { display: grid; grid-template-columns: minmax(8rem, 2fr) minmax(5rem, 1fr) minmax(6rem, 1fr) auto; gap: 8px; align-items: end; flex: 1; }
-  .district-row.add { padding-top: 6px; }
-  .remove { padding-bottom: 0; }
-  @media (max-width: 640px) { .district-row { grid-template-columns: 1fr 1fr; } }
+  .buyer-sees { margin: 0; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: 10px; }
+  .triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .districts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .districts li { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 5.5rem 28px; gap: 6px; align-items: center; }
+  .districts input, .states input { margin: 0; }
+  .remove { font-size: 18px; color: var(--muted); justify-content: center; }
+  .add-row { justify-self: start; }
+  .checks { display: flex; gap: 6px; margin-top: 6px; }
+  .check-chip { cursor: pointer; }
+  .check-chip input { margin: 0; }
+  .states li { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 5rem; gap: 8px; }
+  .state { display: flex; align-items: center; gap: 6px; }
+  .state input { margin: 0; }
+  .states li:not(:has(input[type='checkbox']:checked)) input:not([type='checkbox']) { visibility: hidden; }
+  .test { padding-top: 12px; border-top: 1px solid var(--line); }
+  .inline { display: flex; gap: 6px; margin-top: 4px; }
+  .inline input { margin: 0; }
+  @media (max-width: 640px) {
+    .districts { gap: 10px; }
+    .districts li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .districts li input[name='name'] { grid-column: 1 / -1; }
+  }
 </style>

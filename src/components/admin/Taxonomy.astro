@@ -1,8 +1,8 @@
 ---
-import type { Category, taxonomy } from '../../modules/catalog/taxonomy';
-import TaxonomyItem from './TaxonomyItem.astro';
-import TaxonomyGroup from './TaxonomyGroup.astro';
-
+// Vitrine › Categorias e tags: listas limpas com menu ⋯; criar e editar abrem o pop-up.
+import type { Category, Term, taxonomy } from '../../modules/catalog/taxonomy';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
 interface Props {
   terms: Awaited<ReturnType<typeof taxonomy>>;
   form?: FormData;
@@ -15,36 +15,148 @@ for (const category of terms.categories) {
   if (!children.has(category.parent_id)) children.set(category.parent_id, []);
   children.get(category.parent_id)!.push(category);
 }
-const submittedParent = form?.get('parent_id');
-const submittedId = form?.get('term_id');
-const activeParent = Astro.url.searchParams.get('pai');
+const sent = form && !form.has('term_id') ? form : undefined;
+const edited = form?.has('term_id') ? String(form.get('term_id')) : '';
+const sentCategory = sent?.get('type') === 'categories' ? sent : undefined;
+const sentTag = sent?.get('type') === 'tags' ? sent : undefined;
+const everything: { type: 'categories' | 'tags'; item: Term }[] = [
+  ...terms.categories.map(item => ({ type: 'categories' as const, item })),
+  ...terms.tags.map(item => ({ type: 'tags' as const, item })),
+];
+const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&pai=' + encodeURIComponent(parent) : '');
 ---
-
-<section class="panel stack">
-  <h2>Categorias</h2>
-  <TaxonomyGroup type="categories" items={parents} {parents} {form}>
+<h2 class="group-title">Categorias</h2>
+<div class="list-head">
+  <p class="muted">{parents.length} {parents.length === 1 ? 'categoria' : 'categorias'}</p>
+  <div class="row">
+    {parents.length > 1 && <a class="button secondary" href={sortLink()}>Ordenar</a>}
+    <button type="button" data-open="sheet-category-new" data-fill={JSON.stringify({ parent_id: '', where: 'Nova categoria' })}>+ Nova categoria</button>
+  </div>
+</div>
+{parents.length === 0 ? <p class="empty muted">Nenhuma categoria ainda.</p> : (
+  <ul class="rows terms">
     {parents.map(parent => {
       const items = children.get(parent.id) ?? [];
       return (
-        <TaxonomyItem type="categories" item={parent} label="categoria" {parents} branchItems={items} {form}
-          open={activeParent === parent.id || submittedParent === parent.id || items.some(item => item.id === submittedId)}>
-          <div class="subcategories stack">
-            <h3>Subcategorias</h3>
-            <TaxonomyGroup type="categories" {items} {parent} {parents} {form} />
-          </div>
-        </TaxonomyItem>
+        <>
+          <li>
+            <div class="main">
+              <strong>{parent.name}</strong>
+              <small class="muted">{[items.length ? items.length + (items.length === 1 ? ' subcategoria' : ' subcategorias') : 'Sem subcategorias', parent.is_featured ? 'em destaque na página inicial' : ''].filter(Boolean).join(' · ')}</small>
+            </div>
+            <div class="side">
+              <details class="more">
+                <summary aria-label={'Ações de ' + parent.name}><Icon name="more" /></summary>
+                <div>
+                  <button type="button" data-open={'sheet-term-' + parent.id}>Editar</button>
+                  <button type="button" data-open="sheet-category-new" data-fill={JSON.stringify({ parent_id: parent.id, where: 'Subcategoria em ' + parent.name })}>Adicionar subcategoria</button>
+                  {items.length > 1 && <a href={sortLink(parent.id)}>Ordenar subcategorias</a>}
+                </div>
+              </details>
+            </div>
+          </li>
+          {items.map(child => (
+            <li class="child">
+              <div class="main">
+                <span>{child.name}</span>
+                {!!child.is_featured && <small class="muted">em destaque na página inicial</small>}
+              </div>
+              <div class="side">
+                <details class="more">
+                  <summary aria-label={'Ações de ' + child.name}><Icon name="more" /></summary>
+                  <div><button type="button" data-open={'sheet-term-' + child.id}>Editar</button></div>
+                </details>
+              </div>
+            </li>
+          ))}
+        </>
       );
     })}
-  </TaxonomyGroup>
-</section>
-<section class="panel stack">
-  <h2>Tags</h2>
-  <TaxonomyGroup type="tags" items={terms.tags} {form} />
-</section>
+  </ul>
+)}
+
+<h2 class="group-title">Tags</h2>
+<div class="list-head">
+  <p class="muted">{terms.tags.length} {terms.tags.length === 1 ? 'tag' : 'tags'}</p>
+  <button type="button" data-open="sheet-tag-new">+ Nova tag</button>
+</div>
+{terms.tags.length === 0 ? <p class="empty muted">Nenhuma tag ainda.</p> : (
+  <ul class="rows terms">
+    {terms.tags.map(tag => (
+      <li>
+        <div class="main"><span>{tag.name}</span></div>
+        <div class="side">
+          <details class="more">
+            <summary aria-label={'Ações de ' + tag.name}><Icon name="more" /></summary>
+            <div><button type="button" data-open={'sheet-term-' + tag.id}>Editar</button></div>
+          </details>
+        </div>
+      </li>
+    ))}
+  </ul>
+)}
+
+<Sheet id="sheet-category-new" title="Nova categoria" open={!!sentCategory} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="type" value="categories" />
+    <input type="hidden" name="parent_id" value={String(sentCategory?.get('parent_id') ?? '')} />
+    <p class="muted" data-text="where">{sentCategory?.get('parent_id') ? 'Subcategoria em ' + (parents.find(p => p.id === sentCategory.get('parent_id'))?.name ?? '') : 'Nova categoria'}</p>
+    <label>Nome <input name="name" required maxlength="60" value={String(sentCategory?.get('name') ?? '')} /></label>
+    <div class="switch-row">
+      <span><strong>Destacar na página inicial</strong></span>
+      <label class="switch"><input type="checkbox" name="featured_category" value="1" checked={sentCategory?.get('featured_category') === '1'} /><span class="sr-only">Destacar na página inicial</span></label>
+    </div>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-tag-new" title="Nova tag" open={!!sentTag} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="type" value="tags" />
+    <label>Nome <input name="name" required maxlength="60" value={String(sentTag?.get('name') ?? '')} /></label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+{everything.map(({ type, item }) => {
+  const category = type === 'categories' ? item as Category : undefined;
+  const edit = edited === item.id ? form : undefined;
+  const branch = category && !category.parent_id && (children.get(category.id)?.length ?? 0) > 0;
+  const selectedParent = String(edit?.get('parent_id') ?? category?.parent_id ?? '');
+  return (
+    <Sheet id={'sheet-term-' + item.id} title={category ? (category.parent_id ? 'Editar subcategoria' : 'Editar categoria') : 'Editar tag'} open={!!edit} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="type" value={type} />
+        <input type="hidden" name="term_id" value={item.id} />
+        <label>Nome <input name="name" required maxlength="60" value={String(edit?.get('name') ?? item.name)} /></label>
+        {category && (
+          <>
+            {!branch && (
+              <label>Categoria principal
+                <select name="parent_id">
+                  <option value="" selected={selectedParent === ''}>Nenhuma</option>
+                  {parents.filter(root => root.id !== item.id).map(root => (
+                    <option value={root.id} selected={selectedParent === root.id}>{root.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <input type="hidden" name="category_settings" value="1" />
+            <div class="switch-row">
+              <span><strong>Destacar na página inicial</strong></span>
+              <label class="switch"><input type="checkbox" name="featured_category" value="1" checked={edit ? edit.get('featured_category') === '1' : !!category.is_featured} /><span class="sr-only">Destacar na página inicial</span></label>
+            </div>
+            <label>Título para buscadores <input name="seo_title" maxlength="70" value={String(edit?.get('seo_title') ?? category.seo_title)} /></label>
+            <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{String(edit?.get('seo_description') ?? category.seo_description)}</textarea></label>
+          </>
+        )}
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
 <style>
-  .subcategories {
-    margin-inline-start: 16px;
-    padding-inline-start: 12px;
-    border-inline-start: 1px solid var(--line);
-  }
+  .terms li.child { padding-left: 32px; background: #fcfbf9; }
+  .terms li.child .main span { font-weight: 400; }
 </style>

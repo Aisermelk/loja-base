@@ -1,6 +1,7 @@
 ---
 // Controle › Modelo (só a chave de suporte): Catálogo, Vitrine ou Loja.
 import { env } from 'cloudflare:workers';
+import Sheet from './Sheet.astro';
 import { modeImpact, modeNames, modes, storeMode } from '../../modules/admin/mode';
 const [mode, impact] = await Promise.all([storeMode(env.DB), modeImpact(env.DB)]);
 const busy = impact.pending + impact.open > 0;
@@ -10,8 +11,16 @@ const about = {
   loja: 'Tudo da Vitrine, mais conta de comprador, SEO editável, Meta Pixel, Tag Manager, Analytics, mapa e e-mail próprio da loja.',
 };
 ---
-<form method="post" class="panel stack settings">
-  <h2>Modelo da loja</h2>
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Modelo da loja <span class="pill on">{modeNames[mode]}</span></h2>
+    <small class="muted">{about[mode]}</small>
+  </div>
+  <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-mode">Trocar</button></div>
+</section>
+
+<Sheet id="sheet-mode" title="Modelo da loja" open={!!Astro.props.form}>
+<form method="post" class="stack">
   <fieldset class="segmented">
     <legend class="sr-only">Modelo</legend>
     {modes.map(option => (
@@ -29,8 +38,9 @@ const about = {
     </div>
   )}
   <p class="muted">Nada é apagado na troca: pedidos, clientes, cupons e chaves ficam guardados. O que não faz parte do modelo some do site e do painel e fica bloqueado no servidor.</p>
-  <div class="row"><button>Salvar modelo</button></div>
+  <div class="sheet-foot"><button>Salvar</button></div>
 </form>
+</Sheet>
 <style>
   .plans { display: grid; gap: 8px; margin: 0; }
   .plans div { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }

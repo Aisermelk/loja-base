@@ -60,6 +60,18 @@ O que o plano não tem some do menu e do site e responde 404 no servidor. Os dad
 
 O painel segue um padrão: botões pequenos do tamanho do texto (primário escuro, secundário com contorno, perigo em vermelho e link), seleção segmentada no lugar de botões de opção, switch para ligar e desligar e aviso flutuante de "salvo".
 
+### Padrão das telas (cartões e pop-ups)
+
+- **Nada aberto na tela**: cada assunto é um cartão fechado com título, resumo de uma linha, switch (quando liga e desliga) e o botão **Configurar**. Listas usam linhas limpas, sem tabelas.
+- **Editor em pop-up**: no computador, painel lateral de 480 px; no celular, tela cheia com **Cancelar** no topo e **Salvar** fixo embaixo. Fecha com Cancelar, Esc, o voltar do celular ou um clique fora, e pergunta antes de descartar alterações. Ao descartar, os campos voltam ao que está salvo. Um pop-up nunca abre outro.
+- **Erro ao salvar**: o pop-up reabre sozinho com a mensagem dentro dele e o que foi digitado.
+- **Criar**: um botão só (**+ Novo acesso**, **+ Novo cupom**, **+ Nova categoria**, **+ Nova tag**, **+ Novo destaque**, **+ Enviar imagens**, **Adicionar lead**). Novo produto continua em página própria.
+- **Ações de um item**: menu **⋯** na linha (Editar, Renovar link, Pausar, Excluir, Revogar). Excluir e revogar pedem confirmação.
+- **Filtros**: a busca fica sempre visível; o ícone de filtro (com o número de filtros ativos) abre o pop-up com status em chips com contagem, período (Hoje, 7 dias, 30 dias ou Personalizado) e os filtros da tela, mais **Limpar** e **Ver N resultados**. Os filtros ativos aparecem como chips removíveis. Tudo fica no endereço, então o voltar e o link funcionam.
+- **Link direto para um editor**: `?abrir=<id do pop-up>`, por exemplo `/admin/?view=delivery&abrir=sheet-national`.
+
+Para criar uma tela nova: componente `Sheet.astro` para o pop-up (o `<form>` termina com `<div class="sheet-foot">`), `Filters.astro` para busca e filtros, classes `.tile`, `.rows`, `.list-head` e `details.more`. O comportamento está em `src/scripts/admin-ui.ts`.
+
 ## Planos: Catálogo, Vitrine e Loja
 
 O plano é escolhido em **Controle › Modelo** e só a chave de suporte pode mudá-lo. Se houver pedidos aguardando pagamento ou em andamento, o painel pede uma confirmação antes da troca.
@@ -82,7 +94,7 @@ No banco, `orders.channel = 'vitrine'` continua significando "pago por Pix manua
 
 ## Entregas
 
-Três cartões, cada um com seu switch ou seleção:
+Três cartões, cada um com switch e **Configurar** (os bairros, a retirada e as outras cidades são editados em pop-up):
 
 - **Retirada no local**: gratuita, com endereço, horário e instruções. Combina com tudo. Quem escolhe retirar não informa endereço.
 - **Entrega local**: a loja cadastra a cidade e os bairros atendidos. Cada bairro tem valor (0 para grátis) e, se quiser, um prazo. O comprador digita o bairro e escolhe na lista; aparecem primeiro os nomes que começam com o texto e depois os que o contêm, sem diferenciar acentos nem maiúsculas. Também combina com tudo.
@@ -222,10 +234,10 @@ O projeto não provisiona recursos remotos durante os testes. Os nomes do Worker
 ### Acessos ao painel
 
 - **Chave geral** (`ADMIN_VERIFIER`): só sua. Entre com o e-mail e a chave no campo Senha. É a única que vê **Configurações › Acessos**. Sem ela configurada, `/admin` responde 404.
-- **Convite para a cliente**: em Acessos, informe nome, e-mail e, se quiser, a validade do acesso (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O painel mostra **uma vez** um link de convite que vale **24 horas e funciona uma única vez**. Copie a mensagem pronta e envie pelo WhatsApp. A cliente abre o link, cria a própria senha (12 a 128 caracteres) e já entra. Ninguém vê a senha.
+- **Convite para a cliente**: em Acessos, toque em **+ Novo acesso** e informe nome, e-mail e, se quiser, a validade do acesso (sem prazo, 7, 30, 90 dias, 1 ano ou até uma data). O pop-up mostra **uma vez** um link de convite que vale **24 horas e funciona uma única vez**, com **Copiar** e **WhatsApp**. A cliente abre o link, cria a própria senha (12 a 128 caracteres) e já entra. Ninguém vê a senha.
 - Quem entra por convite usa o painel normalmente, inclusive Recursos › Integrações, mas não vê nem abre a área Controle.
 - **Esqueci minha senha** (no login): com o Resend conectado, a cliente recebe um link de 15 minutos por e-mail.
-- **Renovar** (restaurar o acesso): gera um novo link de 24 horas para o mesmo e-mail. A senha antiga deixa de valer e as sessões abertas caem na hora. Use quando a cliente perder a senha sem e-mail configurado ou quando o convite vencer. Dá para manter ou mudar a validade.
+- **Renovar link** (no menu ⋯, restaura o acesso): gera um novo link de 24 horas para o mesmo e-mail. A senha antiga deixa de valer e as sessões abertas caem na hora. Use quando a cliente perder a senha sem e-mail configurado ou quando o convite vencer. Dá para manter ou mudar a validade.
 - **Revogar** apaga o acesso e encerra as sessões na hora. Ao vencer a validade, o login e as sessões param de valer sozinhos.
 - Até 10 acessos por loja; a lista mostra o status do convite e o último acesso.
 - Sessões duram 8 horas. Login, convite e "Esqueci minha senha" somam até 8 tentativas a cada 10 minutos por IP.

@@ -752,6 +752,8 @@ figure img {
 .pill.shipped { background: #e1f3f4; color: #1c6268; }
 .pill.delivered { background: #e4efe7; color: #26583f; }
 .pill.cancelled, .pill.refunded { background: #f0eeea; color: #6b665d; }
+.pill.on { background: #e4efe7; color: #26583f; }
+.pill.off { background: #f0eeea; color: #6b665d; }
 .pill.lead { background: #fdf1d8; color: #8a5a00; }
 .pill.client { background: #e4efe7; color: #26583f; }
 .sr-only {
@@ -787,3 +789,384 @@ figure img {
 .integration .disconnect { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .integration .status.on { background: #1a7f37; box-shadow: 0 0 0 3px #dcf2e3; }
 .integration > form, .integration > p, .integration > details { margin-top: 1rem; }
+
+/* ===== Padrão do painel: cartões fechados, listas sem tabela e editores em pop-up ===== */
+
+/* Cartão fechado: título, resumo de uma linha e ações à direita. */
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tile-text {
+  min-width: 0;
+}
+.tile-text h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tile-text small {
+  overflow-wrap: anywhere;
+}
+.tile-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.tile-actions form {
+  display: inline-flex;
+}
+.tiles {
+  display: grid;
+  gap: 10px;
+}
+
+/* Listas: linhas limpas, sem cabeçalho de tabela. */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.rows > li:last-child {
+  border-bottom: 0;
+}
+.rows > li.link {
+  cursor: pointer;
+}
+.rows > li.link:hover {
+  background: #faf9f6;
+}
+.rows .main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.rows .main > a,
+.rows .main > strong,
+.rows .main > span:first-child {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rows .main small {
+  overflow-wrap: anywhere;
+}
+.rows .side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  text-align: right;
+}
+.rows .side .value {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rows.inner {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.rows.inner > li {
+  padding: 8px 0;
+}
+
+/* Barra da lista: busca sempre visível e o ícone que abre os filtros. */
+.listbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.listbar form {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.listbar input[type='search'] {
+  margin: 0;
+  padding-left: 32px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b665d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-5-5'/%3E%3C/svg%3E") no-repeat 10px center;
+}
+.icon-button {
+  position: relative;
+  padding: 5px 9px;
+}
+.icon-button .count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.active-filters a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 10px;
+  border-radius: 20px;
+  background: #efece6;
+  color: var(--ink);
+  font-size: 12px;
+}
+.active-filters a::after {
+  content: '×';
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Menu "⋯" com as ações de um item. */
+details.more {
+  position: relative;
+}
+details.more > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--muted);
+}
+details.more > summary::-webkit-details-marker {
+  display: none;
+}
+details.more > summary:hover,
+details.more[open] > summary {
+  background: #efece6;
+  color: var(--ink);
+}
+details.more > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 4;
+  min-width: 180px;
+  display: grid;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #0002;
+}
+details.more > div :is(button, a) {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+details.more > div :is(button, a):hover {
+  background: #f5f2ea;
+}
+details.more > div .danger {
+  color: #b42318;
+}
+details.more form {
+  display: block;
+}
+
+/* Pop-up: painel lateral no computador, tela cheia no telefone. */
+dialog.sheet {
+  width: min(480px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  overflow: hidden;
+}
+dialog.sheet.small {
+  width: min(400px, 100vw);
+}
+dialog.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-in 0.2s ease;
+}
+dialog.sheet::backdrop {
+  background: #16110a66;
+}
+@keyframes sheet-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.sheet-head h2 {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sheet-head .link {
+  order: 2;
+}
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* O último formulário ocupa a altura toda, e o rodapé com Salvar fica sempre embaixo. */
+.sheet-body > :is(form, .stack) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sheet-body > :is(form, .stack):last-child {
+  flex: 1 0 auto;
+}
+.sheet-body h3 {
+  margin-top: 4px;
+}
+.sheet-foot {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: auto -16px -16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+.sheet-foot > :only-child {
+  margin-left: auto;
+}
+.sheet .error {
+  margin: 0;
+}
+.sheet .hint {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  dialog.sheet,
+  dialog.sheet.small {
+    width: 100vw;
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(32px); opacity: 0; }
+  }
+  .sheet-head .link {
+    order: 0;
+  }
+  .sheet-foot {
+    flex-wrap: wrap;
+  }
+  .sheet-foot button[type='submit'],
+  .sheet-foot button:not([type]) {
+    flex: 1 1 100%;
+  }
+  .sheet-foot button:not(.secondary, .link) {
+    order: -2;
+  }
+  /* No telefone, área de toque maior com o texto pequeno. */
+  button,
+  .button {
+    min-height: 40px;
+  }
+  .chip {
+    min-height: 32px;
+  }
+  .section-nav a,
+  .segmented span {
+    min-height: 34px;
+  }
+  .rows > li {
+    padding: 12px;
+  }
+  /* Cartões no telefone: texto em cima; "Configurar" à esquerda e o switch à direita. */
+  .tile {
+    flex-wrap: wrap;
+  }
+  .tile-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .tile-actions:has(> :only-child) {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet[open] {
+    animation: none;
+  }
+}
+
+/* Passo a passo recolhido dentro de um pop-up. */
+details.howto > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details.howto ol { margin: 8px 0; padding-left: 20px; font-size: 13px; }
+/* Título curto que separa grupos de cartões. */
+.group-title { margin: 18px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; }
+/* Linha acima de uma lista: resumo à esquerda, ação principal à direita. */
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.list-head > p { margin: 0; font-size: 13px; }
+.empty { padding: 24px 0; text-align: center; }
+/* Biblioteca de imagens: foto, nome e o menu ⋯ no canto. */
+.gallery figure { position: relative; }
+.gallery figcaption { display: grid; gap: 2px; margin-top: 6px; font-size: 13px; }
+.gallery figcaption .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery figure > details.more { position: absolute; top: 6px; right: 6px; }
+.gallery figure > details.more > summary { background: #fffe; box-shadow: 0 1px 3px #0002; color: var(--ink); }
+/* Miniatura à esquerda de uma linha. */
+.row-thumb { width: 56px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: #f0eeea; }
+/* Rótulo acima de um grupo que não é um campo (seleção segmentada). */
+.field { display: grid; gap: 6px; justify-items: start; }
+.field-label { font-size: 13px; font-weight: 500; }
+/* Chips de escolha dentro do pop-up de filtros. */
+label.chip { cursor: pointer; font-size: 13px; font-weight: 400; }
+label.chip:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
+label.chip:has(input:checked) b { color: #ffffffb0; }
+label.chip:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.active-filters { margin: 8px 0 0; }
+.active-filters a.clear { background: none; color: var(--muted); text-decoration: underline; }
+.active-filters a.clear::after { content: none; }
+.listbar { margin-bottom: 10px; }
+.listbar + .active-filters { margin: -2px 0 10px; }
+.filters-form .field { gap: 8px; }

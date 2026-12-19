@@ -7,6 +7,8 @@ import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import MailSettings from './MailSettings.astro';
 import { payment, paymentNames, pixReady } from '../../modules/checkout/pix';
 import PixSettings from './PixSettings.astro';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
 interface Props { form?: FormData; storeName: string; storeMail?: boolean }
 const { form, storeName, storeMail = false } = Astro.props;
 const { method, pix } = await payment(env.DB);
@@ -21,27 +23,83 @@ const carrierToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const contact = String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '');
 const mercadoPago = !!config.PAYMENT_TOKEN;
 ---
-<form method="post" class="panel payment-method" data-autosubmit>
+<form method="post" class="panel tile" data-autosubmit>
   <input type="hidden" name="action" value="payment_method" />
-  <div>
+  <div class="tile-text">
     <h2>Forma de pagamento</h2>
     <small class="muted">{method === 'pix' ? 'O comprador paga por Pix e você confirma o pedido no painel.' : 'O comprador paga no checkout (InfinitePay ou Mercado Pago), com confirmação automática.'}</small>
+    {!pixReady(pix) && method !== 'pix' && <small class="muted">Para usar o Pix manual, configure o Pix abaixo.</small>}
   </div>
-  <fieldset class="segmented">
-    <legend class="sr-only">Forma de pagamento</legend>
-    {(['pix', 'checkout'] as const).map(option => (
-      <label><input type="radio" name="method" value={option} checked={method === option} disabled={option === 'pix' && !pixReady(pix) && method !== 'pix'} /><span>{paymentNames[option]}</span></label>
-    ))}
-  </fieldset>
-  <noscript><button class="secondary">Salvar</button></noscript>
+  <div class="tile-actions">
+    <fieldset class="segmented">
+      <legend class="sr-only">Forma de pagamento</legend>
+      {(['pix', 'checkout'] as const).map(option => (
+        <label><input type="radio" name="method" value={option} checked={method === option} disabled={option === 'pix' && !pixReady(pix) && method !== 'pix'} /><span>{paymentNames[option]}</span></label>
+      ))}
+    </fieldset>
+    <noscript><button class="secondary">Salvar</button></noscript>
+  </div>
 </form>
-{!pixReady(pix) && method !== 'pix' && <p class="muted">Para usar o Pix manual, preencha o cartão Pix abaixo.</p>}
 
-<PixSettings {form} active={method === 'pix'} />
+<h2 class="group-title">Contas conectadas</h2>
+<div class="tiles">
+  <PixSettings {form} active={method === 'pix'} />
 
-<details class="panel integration" open={!!payForm || !payKey}>
-  <summary><strong>InfinitePay</strong> <small>Pagamentos</small><span class:list={['status', { on: payKey }]} role="img" aria-label={payKey ? 'Conectado' : 'Não conectado'} title={payKey ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-  <form method="post" class="stack settings">
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>InfinitePay <span class:list={['pill', payKey ? 'on' : 'off']}>{payKey ? 'Conectada' : 'Não conectada'}</span></h2>
+      <small class="muted">{payKey && handle ? `Pagamentos · ${handle}` : 'Pagamentos por link, com confirmação automática.'}</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-infinitepay">Configurar</button>
+      {settings.has('infinitepay_key') && (
+        <details class="more">
+          <summary aria-label="Mais ações"><Icon name="more" /></summary>
+          <div>
+            <form method="post" data-confirm="Desconectar a InfinitePay? A loja deixa de gerar links de pagamento por ela até cadastrar outra chave.">
+              <input type="hidden" name="action" value="infinitepay_remove" />
+              <button class="danger">Desconectar</button>
+            </form>
+          </div>
+        </details>
+      )}
+    </div>
+  </section>
+
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Mercado Pago <span class:list={['pill', mercadoPago ? 'on' : 'off']}>{mercadoPago ? 'Conectado' : 'Não conectado'}</span></h2>
+      <small class="muted">Configurado pelo suporte. Fale com o suporte para conectar ou trocar a conta.</small>
+    </div>
+  </section>
+
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Melhor Envio <span class:list={['pill', carrierToken ? 'on' : 'off']}>{carrierToken ? 'Conectado' : 'Não conectado'}</span></h2>
+      <small class="muted">Frete dos Correios. Serviços e embalagem ficam em <a class="link" href="/admin/?view=delivery&abrir=sheet-national">Entregas</a>.</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-carrier">Configurar</button>
+      {settings.has('shipping_token') && (
+        <details class="more">
+          <summary aria-label="Mais ações"><Icon name="more" /></summary>
+          <div>
+            <form method="post" data-confirm="Desconectar o Melhor Envio? A loja deixa de cotar fretes dos Correios até cadastrar outro token.">
+              <input type="hidden" name="action" value="carrier_remove" />
+              <button class="danger">Desconectar</button>
+            </form>
+          </div>
+        </details>
+      )}
+    </div>
+  </section>
+
+  {storeMail && <MailSettings {form} {storeName} />}
+</div>
+<p class="muted">As chaves ficam criptografadas e nunca aparecem de novo; para trocar, cole a nova e salve.</p>
+
+<Sheet id="sheet-infinitepay" title="InfinitePay" open={!!sent('infinitepay')}>
+  <form method="post" class="stack">
     <input type="hidden" name="action" value="infinitepay" />
     <label>InfiniteTag da loja
       <input name="handle" required maxlength="128" value={handle} />
@@ -50,24 +108,12 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
       <input type="password" name="api_key" autocomplete="new-password" maxlength="512" />
       <small class="muted">{payKey ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Cadastre a chave do Checkout Integrado da InfinitePay.'}</small>
     </label>
-    <button>Salvar InfinitePay</button>
+    <div class="sheet-foot"><button>Salvar</button></div>
   </form>
-  {settings.has('infinitepay_key') && (
-    <form method="post" class="disconnect" data-confirm="Desconectar a InfinitePay? A loja deixa de gerar links de pagamento por ela até cadastrar outra chave.">
-      <input type="hidden" name="action" value="infinitepay_remove" />
-      <button class="secondary">Desconectar InfinitePay</button>
-    </form>
-  )}
-</details>
+</Sheet>
 
-<details class="panel integration">
-  <summary><strong>Mercado Pago</strong> <small>Pagamentos</small> <span class:list={['status', { on: mercadoPago }]} role="img" aria-label={mercadoPago ? 'Conectado' : 'Não conectado'} title={mercadoPago ? 'Conectado' : 'Não conectado'}></span></summary>
-  <p class="muted">Configurado pelo suporte, como segredo do servidor. Fale com o suporte para conectar ou trocar a conta.</p>
-</details>
-
-<details class="panel integration" open={!!carrierForm || !carrierToken}>
-  <summary><strong>Melhor Envio</strong> <small>Frete dos Correios</small> <span class:list={['status', { on: carrierToken }]} role="img" aria-label={carrierToken ? 'Conectado' : 'Não conectado'} title={carrierToken ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-  <form method="post" class="stack settings">
+<Sheet id="sheet-carrier" title="Melhor Envio" open={!!sent('carrier_account')}>
+  <form method="post" class="stack">
     <input type="hidden" name="action" value="carrier_account" />
     <label>E-mail de contato da integração
       <input name="contact" type="email" maxlength="254" required value={contact} />
@@ -76,31 +122,7 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
       <input name="shipping_token" type="password" maxlength="4096" autocomplete="new-password" />
       <small class="muted">{carrierToken ? 'Token cadastrado. Deixe vazio para manter o atual.' : 'Cadastre o token para cotar fretes dos Correios.'}</small>
     </label>
-    <button>Salvar Melhor Envio</button>
-    <p class="muted">Serviços, CEP de origem, embalagem e teste de cotação ficam em <a class="link" href="/admin/?view=delivery&editar=carrier">Entregas</a>.</p>
+    <p class="muted">Serviços, CEP de origem, embalagem e teste de cotação ficam em Entregas › Outras cidades.</p>
+    <div class="sheet-foot"><button>Salvar</button></div>
   </form>
-  {settings.has('shipping_token') && (
-    <form method="post" class="disconnect" data-confirm="Desconectar o Melhor Envio? A loja deixa de cotar fretes dos Correios até cadastrar outro token.">
-      <input type="hidden" name="action" value="carrier_remove" />
-      <button class="secondary">Desconectar Melhor Envio</button>
-    </form>
-  )}
-</details>
-
-{storeMail && <MailSettings {form} {storeName} />}
-<p class="muted">As chaves ficam criptografadas e nunca aparecem de novo; para trocar, cole a nova e salve.</p>
-
-<script>
-  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-autosubmit]'))
-    for (const input of form.querySelectorAll<HTMLInputElement>('.segmented input'))
-      input.addEventListener('change', () => form.requestSubmit());
-  document.querySelectorAll<HTMLFormElement>('.integration form[data-confirm]').forEach(form =>
-    form.addEventListener('submit', event => {
-      if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
-    }),
-  );
-</script>
-<style>
-  .payment-method { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-  .payment-method h2 { margin: 0; font-size: 15px; }
-</style>
+</Sheet>

@@ -1,7 +1,7 @@
 import { CatalogError, priceInCents } from '../catalog/input.ts';
 import { states } from '../customer/fields.ts';
 import { value } from '../admin/settings.ts';
-import { integrationSettings } from '../admin/integrations.ts';
+import { integrationSettings, saveCarrierServices, type IntegrationEnv } from '../admin/integrations.ts';
 import { quoteShipping, type ShippingConfig, type ShippingOption } from './shipping.ts';
 
 // Entregas: a retirada no local e a entrega local (bairros) ligam e desligam sozinhas e combinam com tudo.
@@ -155,6 +155,60 @@ export async function removeDistrict(db: D1Database, form: FormData) {
   await db.prepare('DELETE FROM delivery_districts WHERE id=?').bind(value(form, 'district_id')).run();
 }
 
+/** Liga ou desliga a retirada sem mexer no endereço salvo. */
+export async function savePickupEnabled(db: D1Database, form: FormData) {
+  const current = await deliverySettings(db);
+  const pickup = { ...current.pickup, enabled: form.get('enabled') === '1' };
+  if (pickup.enabled && !pickup.address) throw new CatalogError('Configure o endereço de retirada antes de ligar.');
+  keepsOne({ ...current, pickup });
+  await save(db, 'pickup', JSON.stringify(pickup)).run();
+}
+
+/**
+ * Entrega local num envio só: cidade, observação e a lista inteira de bairros.
+ * Bairros que saíram da lista são apagados; os que ficaram mantêm o id.
+ */
+export async function saveLocal(db: D1Database, form: FormData) {
+  const current = await deliverySettings(db);
+  const state = value(form, 'state').toUpperCase();
+  const area: LocalArea = {
+    enabled: current.area.enabled,
+    city: text(form, 'city', 80, 'cidade'),
+    state: states.includes(state) ? state : '',
+    notes: text(form, 'notes', 200, 'observação'),
+  };
+  if (!area.city || !area.state) throw new CatalogError('Informe a cidade e o estado atendidos.');
+  const ids = form.getAll('district_id').map(String);
+  const names = form.getAll('name').map(String);
+  const prices = form.getAll('price').map(String);
+  const etas = form.getAll('eta').map(String);
+  const seen = new Set<string>();
+  const rows: [string, string, string, number, string][] = [];
+  names.forEach((raw, i) => {
+    const name = raw.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    const fee = (prices[i] ?? '').trim();
+    const eta = (etas[i] ?? '').replace(/[\u0000-\u001f]/g, ' ').trim();
+    if (!name && !fee) return;
+    if (!name) throw new CatalogError('Informe o nome do bairro de valor ' + fee + '.');
+    if (name.length > 80 || eta.length > 40) throw new CatalogError('Use até 80 caracteres no bairro e 40 no prazo (' + name + ').');
+    if (!fee) throw new CatalogError('Informe o valor da entrega em ' + name + ' (use 0 para grátis).');
+    const key = districtKey(name);
+    if (seen.has(key)) throw new CatalogError('O bairro ' + name + ' aparece duas vezes na lista.');
+    seen.add(key);
+    const id = /^[0-9a-f-]{36}$/.test(ids[i] ?? '') ? ids[i]! : crypto.randomUUID();
+    rows.push([id, name, key, feeInCents(fee), eta]);
+  });
+  if (area.enabled && !rows.length)
+    throw new CatalogError('A entrega local está ligada: deixe pelo menos um bairro ou desligue a entrega local.');
+  await db.batch([
+    save(db, 'local_area', JSON.stringify(area)),
+    db.prepare('DELETE FROM delivery_districts'),
+    db.prepare(`INSERT INTO delivery_districts(id,name,name_key,cents,eta)
+      SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]'),json_extract(value,'$[4]')
+      FROM json_each(?)`).bind(JSON.stringify(rows)),
+  ]);
+}
+
 /** Tabela por estado: só os estados marcados ficam na tabela; o prazo é opcional. */
 export async function saveStateTable(db: D1Database, form: FormData) {
   const chosen = new Set(form.getAll('state').map(String));
@@ -173,6 +227,14 @@ export async function saveStateTable(db: D1Database, form: FormData) {
     db.prepare(`INSERT INTO state_freight(state,cents,days)
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?)`).bind(JSON.stringify(rates)),
   ]);
+}
+
+/** Entregas para outras cidades: salva a configuração da opção escolhida e depois a escolha. */
+export async function saveNationalSettings(env: Env & IntegrationEnv, form: FormData) {
+  const mode = value(form, 'mode');
+  if (mode === 'carrier') await saveCarrierServices(env, form);
+  if (mode === 'fixed') await saveStateTable(env.DB, form);
+  await saveNational(env.DB, form);
 }
 
 export const pickupOption = (pickup: Pickup): ShippingOption =>

@@ -1,0 +1,135 @@
+---
+// Configurações › Dados: cartões fechados, cada um com o seu pop-up. Todos os campos pertencem a um
+// único formulário (atributo form=), então o servidor salva tudo junto, como antes, e nada se perde.
+import { env } from 'cloudflare:workers';
+import { settings, socialChannels, value } from '../../modules/admin/settings';
+import { defaultMessages, messageLimit, messageNames, orderMessages } from '../../modules/checkout/whatsapp-order';
+import { optimization } from '../../modules/shop/optimization';
+import Sheet from './Sheet.astro';
+interface Props { form?: FormData; maps: boolean; orders: boolean; kinds: ('cart' | 'paid' | 'help')[] }
+const { form, maps, orders, kinds } = Astro.props;
+const [config, seo, messages] = await Promise.all([settings(env.DB), optimization(env.DB), orderMessages(env.DB)]);
+const details = config.details ?? {};
+const get = (name: string, saved: unknown) => (form ? value(form, name) : String(saved ?? ''));
+const failed = form ? String(form.get('section') ?? '') : '';
+const channels = [
+  details.email && 'e-mail', details.whatsapp && 'WhatsApp', config.instagram && 'Instagram',
+  ...Object.entries(socialChannels).map(([key, channel]) => details[key as keyof typeof socialChannels] && channel.label),
+  maps && details.maps && 'Maps',
+].filter(Boolean) as string[];
+const indexing = form ? form.get('indexing') === '1' : !!seo.indexing;
+---
+<form method="post" id="settings-form" hidden></form>
+
+<div class="tiles">
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Dados da loja</h2>
+      <small class="muted">{[config.name, details.tax_id && 'CNPJ ' + details.tax_id, 'alerta de estoque em ' + config.low_stock].filter(Boolean).join(' · ')}</small>
+    </div>
+    <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-store">Configurar</button></div>
+  </section>
+
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Contatos e redes</h2>
+      <small class="muted">{channels.length ? 'No rodapé: ' + channels.join(', ') : 'Nenhum canal no rodapé da vitrine.'}</small>
+    </div>
+    <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-contacts">Configurar</button></div>
+  </section>
+
+  <section class="panel tile" data-autosubmit>
+    <div class="tile-text">
+      <h2>Endereço e Google {!seo.origin && <span class="pill pending">Falta configurar</span>}</h2>
+      <small class="muted">{seo.origin || 'Domínio HTTPS da loja'} · {indexing ? 'aparece no Google' : 'oculta do Google'}</small>
+    </div>
+    <div class="tile-actions">
+      <button type="button" class="secondary" data-open="sheet-origin">Configurar</button>
+      <label class="switch" title="Aparecer no Google"><input type="checkbox" form="settings-form" name="indexing" value="1" checked={indexing} /><span class="sr-only">Aparecer no Google</span></label>
+    </div>
+  </section>
+
+  {kinds.length > 0 && (
+    <section class="panel tile">
+      <div class="tile-text">
+        <h2>Mensagens do WhatsApp</h2>
+        <small class="muted">{kinds.map(kind => messageNames[kind]).join(' · ')}</small>
+      </div>
+      <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-messages">Configurar</button></div>
+    </section>
+  )}
+</div>
+
+<Sheet id="sheet-store" title="Dados da loja" open={failed === 'store'}>
+  <div class="stack">
+    <label>Nome da loja <input form="settings-form" name="name" maxlength="80" required value={get('name', config.name)} /></label>
+    <label>Frase de abertura <input form="settings-form" name="slogan" maxlength="120" required value={get('slogan', config.slogan)} /></label>
+    <label>Razão social <input form="settings-form" name="business_name" maxlength="150" value={get('business_name', details.business_name)} /></label>
+    <label>CNPJ <input form="settings-form" name="tax_id" maxlength="18" inputmode="numeric" value={get('tax_id', details.tax_id)} /></label>
+    <label>Alerta de estoque baixo (unidades por variação)
+      <input form="settings-form" type="number" name="low_stock" min="0" max="9999" required value={get('low_stock', config.low_stock)} />
+    </label>
+    <div class="sheet-foot"><button form="settings-form" name="section" value="store">Salvar</button></div>
+  </div>
+</Sheet>
+
+<Sheet id="sheet-contacts" title="Contatos e redes" open={failed === 'contacts'}>
+  <div class="stack">
+    <p class="muted">Os canais preenchidos aparecem no rodapé da vitrine.</p>
+    <label>E-mail de atendimento <input form="settings-form" name="email" type="email" maxlength="254" value={get('email', details.email)} /></label>
+    <label>WhatsApp com DDD <input form="settings-form" name="whatsapp" type="tel" maxlength="24" value={get('whatsapp', details.whatsapp)} /></label>
+    <label>Usuário do Instagram <input form="settings-form" name="instagram" maxlength="31" value={get('instagram', config.instagram)} /></label>
+    {Object.entries(socialChannels).map(([key, channel]) => (
+      <label>Link do {channel.label}
+        <input form="settings-form" name={key} type="url" maxlength="500" placeholder="https://" value={get(key, details[key as keyof typeof socialChannels])} />
+      </label>
+    ))}
+    {maps && (
+      <label>Link do Google Maps
+        <input form="settings-form" name="maps" type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" value={get('maps', details.maps)} />
+        <small class="muted">No Google Maps, toque em Compartilhar e cole o link. Aparece como "Como chegar" no rodapé.</small>
+      </label>
+    )}
+    <div class="sheet-foot"><button form="settings-form" name="section" value="contacts">Salvar</button></div>
+  </div>
+</Sheet>
+
+<Sheet id="sheet-origin" title="Endereço e Google" open={failed === 'origin'} size="small">
+  <div class="stack">
+    <label>Domínio HTTPS
+      <input form="settings-form" name="origin" type="url" maxlength="200" placeholder="https://minhaloja.com.br" value={get('origin', seo.origin)} />
+      <small class="muted">Usado nos links enviados aos compradores, no Google e nas integrações.</small>
+    </label>
+    <p class="muted">Ligue "Aparecer no Google" no cartão quando a loja estiver pronta para abrir.</p>
+    <div class="sheet-foot"><button form="settings-form" name="section" value="origin">Salvar</button></div>
+  </div>
+</Sheet>
+
+{kinds.length > 0 && (
+  <Sheet id="sheet-messages" title="Mensagens do WhatsApp" open={failed === 'messages'}>
+    <div class="stack">
+      <p class="muted">{orders ? 'Frase que abre a mensagem quando o comprador toca em cada botão da página do pedido.' : 'Frase que abre a mensagem quando o comprador envia a sacola.'} O resumo e o link vêm logo abaixo.</p>
+      {kinds.map(kind => (
+        <div class="stack wa-message">
+          <label>{messageNames[kind]}
+            <textarea form="settings-form" name={'message_' + kind} maxlength={messageLimit} rows="2" required data-default={defaultMessages[kind]}>{get('message_' + kind, messages[kind])}</textarea>
+          </label>
+          <div class="row">
+            <small class="muted" data-count>0/{messageLimit}</small>
+            <button type="button" class="link" data-reset>Voltar ao padrão</button>
+          </div>
+          <p class="preview"><small class="muted">Prévia:</small><br /><span data-preview></span><br /><small class="muted">{kind === 'cart' ? 'itens · subtotal · link da loja' : 'Pedido #… · itens · total · link do pedido'}</small></p>
+        </div>
+      ))}
+      <div class="sheet-foot"><button form="settings-form" name="section" value="messages">Salvar</button></div>
+    </div>
+  </Sheet>
+)}
+
+<script>
+  // Campo obrigatório vazio num pop-up fechado: abre o pop-up dele para a pessoa ver o aviso.
+  document.querySelector('#settings-form')?.addEventListener('invalid', event => {
+    const sheet = (event.target as HTMLElement).closest('dialog.sheet');
+    if (sheet && !(sheet as HTMLDialogElement).open) document.querySelector<HTMLElement>(`[data-open="${sheet.id}"]`)?.click();
+  }, true);
+</script>

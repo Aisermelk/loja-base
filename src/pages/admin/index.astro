@@ -16,16 +16,16 @@ import SeoSettings from '../../components/admin/SeoSettings.astro';
 import TagSettings from '../../components/admin/TagSettings.astro';
 import Coupons from '../../components/admin/Coupons.astro';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
-import { indexingUpdate, optimization, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
+import { indexingUpdate, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
 import { features, modeNames, saveMode, storeMode } from '../../modules/admin/mode';
 import { payment, savePaymentMethod, savePix } from '../../modules/checkout/pix';
-import { defaultMessages, messageLimit, messageNames, orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
-import { removeDistrict, saveDistrict, saveLocalArea, saveLocalEnabled, saveNational, savePickup, saveStateTable } from '../../modules/checkout/delivery';
+import { orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
+import { saveLocal, saveLocalEnabled, saveNationalSettings, savePickup, savePickupEnabled } from '../../modules/checkout/delivery';
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
-import { removeIntegrationKey, saveCarrierAccount, saveCarrierServices, saveCheckout } from '../../modules/admin/integrations';
+import { removeIntegrationKey, saveCarrierAccount, saveCheckout } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder } from '../../modules/catalog/order';
 import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
@@ -37,6 +37,8 @@ import { CatalogError } from '../../modules/catalog/input';
 import { catalog, inventory, history, changeStock, removeProduct } from '../../modules/catalog/repository';
 import { acceptsRequest, allowed, identify, session, supportVerifier } from '../../modules/admin/auth';
 import Access from '../../components/admin/Access.astro';
+import StoreSettings from '../../components/admin/StoreSettings.astro';
+import Sheet from '../../components/admin/Sheet.astro';
 import { accesses, createInvite, linkOwner, maxAccesses, renewAccess, requestAccessReset, revokeAccess, usePasswordLink, type Link } from '../../modules/admin/access';
 import Integrations from '../../components/admin/Integrations.astro';
 import { panelMailer, removeMailKey, saveMail, type PanelMailEnv } from '../../modules/mail';
@@ -47,7 +49,7 @@ import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
 import { launchChecklist } from '../../modules/admin/launch';
 import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import { upload, library, maxBytes, maxThumbBytes, maxLibraryUploads, deleteImage } from '../../modules/admin/media';
-import { settings, settingsUpdate, socialChannels, value } from '../../modules/admin/settings';
+import { settings, settingsUpdate, value } from '../../modules/admin/settings';
 import '../../styles/admin.css';
 
 const { request, url, cookies } = Astro;
@@ -104,7 +106,6 @@ const view = requested;
 const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
 const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
 const orderParent = orderGroup === 'categories' ? url.searchParams.get('pai') || null : null;
-const addingLead = view === 'customers' && url.searchParams.get('novo') === 'lead';
 const currentGroup = (Object.keys(groups) as Group[]).find(key =>
   (groups[key].sections as readonly string[]).includes(view === 'edit' ? 'products' : view));
 // Screens open without a session: login, the client's invite, "forgot password" and the reset link.
@@ -265,18 +266,14 @@ if (request.method === 'POST') {
         }
         else if (view === 'delivery') {
           const action = form.get('action');
-          const back = (tab: string) => Astro.redirect('/admin/?view=delivery&saved=1' + (tab ? '&editar=' + tab : ''), 303);
           if (action === 'test_carrier') {
             shippingTest = await testCarrierQuote(env.DB, env as Env & ShippingConfig, value(form, 'test_cep'));
           }
-          else if (action === 'national') await saveNational(env.DB, form);
-          else if (action === 'local_enabled') await saveLocalEnabled(env.DB, form);
           else if (action === 'pickup') await savePickup(env.DB, form);
-          else if (action === 'carrier') { await saveCarrierServices(env, form); return back('carrier'); }
-          else if (action === 'fixed') { await saveStateTable(env.DB, form); return back('fixed'); }
-          else if (action === 'local_area') { await saveLocalArea(env.DB, form); return back('local'); }
-          else if (action === 'district') { await saveDistrict(env.DB, form); return back('local'); }
-          else if (action === 'district_remove') { await removeDistrict(env.DB, form); return back('local'); }
+          else if (action === 'pickup_enabled') await savePickupEnabled(env.DB, form);
+          else if (action === 'local') await saveLocal(env.DB, form);
+          else if (action === 'local_enabled') await saveLocalEnabled(env.DB, form);
+          else if (action === 'national_settings') await saveNationalSettings(env, form);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'stock') await changeStock(env.DB, form);
@@ -335,10 +332,8 @@ if (request.method === 'POST') {
 }
 const config = await settings(env.DB);
 const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
-const storeForm = view === 'settings' ? form : undefined;
 // Mensagens do WhatsApp: no Catálogo, a da sacola; com Pix manual, as da página do pedido.
 const waKinds = (!plan.orders ? ['cart'] : manualPix ? ['paid', 'help'] : []) as ('cart' | 'paid' | 'help')[];
-const [seo, messages] = view === 'settings' ? await Promise.all([optimization(env.DB), orderMessages(env.DB)]) : [null, null];
 const title =
   view === 'login'
     ? 'Acesso administrativo'
@@ -352,7 +347,7 @@ const title =
       ? id
         ? 'Editar produto'
         : duplicateId ? 'Duplicar produto' : 'Novo produto'
-      : addingLead ? 'Adicionar lead' : currentGroup ? groups[currentGroup].label : sections[view as Section];
+      : currentGroup ? groups[currentGroup].label : sections[view as Section];
 const [products, variants, media, movements, gallery, terms, productTags, sortableItems] = await Promise.all([
   !ordering && ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
   (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
@@ -392,7 +387,6 @@ const metrics = [
   { label: 'Unidades em estoque', number: variants.reduce((t, v) => t + v.stock, 0), icon: 'stock' },
   { label: 'Variações em alerta', number: alerts.length, icon: 'warning' },
 ] as const;
-const selectedForDeletion = view === 'media' ? media.find(item => item.id === url.searchParams.get('excluir')) : undefined;
 const notices: Record<string, string> = {
   products: url.searchParams.get('saved') === 'deleted' ? 'Produto excluído do catálogo.' : url.searchParams.get('saved') === 'order' ? 'Ordem dos produtos salva.' : 'Produto salvo.',
   taxonomy: url.searchParams.get('saved') === 'order' ? 'Ordem das categorias salva.' : 'Categoria ou tag salva.',
@@ -545,8 +539,8 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                 <Icon name="plus" size={17} /> Novo produto
               </a>
             )}
-            {view === 'customers' && !addingLead && (
-              <a class="button" href="/admin/?view=customers&novo=lead">
+            {view === 'customers' && !url.searchParams.get('cliente') && (
+              <a class="button" href="/admin/?view=customers&abrir=sheet-lead" data-open="sheet-lead">
                 <Icon name="plus" size={17} /> Adicionar lead
               </a>
             )}
@@ -603,17 +597,17 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'products' && !ordering && (
             <Products products={products} variants={variants} categories={terms.categories} />
           )}
-          {view === 'orders' && <Orders />}
+          {view === 'orders' && <Orders {form} />}
           {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
           {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
           {view === 'finance' && <Finance manual={manualPix} />}
           {view === 'coupons' && <Coupons {form} />}
-          {view === 'mode' && <ModeSettings />}
+          {view === 'mode' && <ModeSettings {form} />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
           {view === 'integrations' && <Integrations {form} storeName={config.name} storeMail={plan.storeMail} />}
           {view === 'optimization' && <><SeoSettings {form} /><TagSettings {form} /></>}
           {view === 'delivery' && <DeliverySettings form={form} shippingTest={shippingTest} />}
-          {view === 'customers' && <Customers addingLead={addingLead} form={form} resetLink={flashLink} accounts={plan.accounts} />}
+          {view === 'customers' && <Customers form={form} resetLink={flashLink} accounts={plan.accounts} />}
           {view === 'edit' && (
             <>
               <Editor gallery={gallery} product={product} variants={product ? variants : []} media={media} form={editorForm}
@@ -627,164 +621,75 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                 </a>
               )}
               {product && (
-                <details class="panel">
-                  <summary>Excluir produto</summary>
-                  <form method="post" class="stack">
-                    <input type="hidden" name="action" value="delete" />
-                    <p>O produto sairá da vitrine e do catálogo. Pedidos anteriores ficam disponíveis no histórico.</p>
-                    <button type="submit">Confirmar exclusão de {product.name}</button>
-                  </form>
-                </details>
+                <form method="post" class="delete-product" data-confirm={'Excluir ' + product.name + '? O produto sai da vitrine e do catálogo. Pedidos anteriores ficam no histórico.'}>
+                  <input type="hidden" name="action" value="delete" />
+                  <button class="link danger">Excluir produto</button>
+                </form>
               )}
             </>
           )}
           {view === 'stock' && (
-            <Stock variants={variants} limit={config.low_stock} movements={movements} />
+            <Stock variants={variants} limit={config.low_stock} movements={movements} {form} />
           )}
           {view === 'media' && (
             <>
-              <form class="panel stack dropzone" method="post" enctype="multipart/form-data" data-dropzone="library-upload">
-                <label>
-                  Novas imagens
-                  <input type="file" id="library-upload" name="image" required multiple accept="image/png,image/jpeg,image/webp" />
-                </label>
-                <p class="muted">Escolha ou arraste até {maxLibraryUploads} fotos de uma vez. Elas são reduzidas e convertidas automaticamente antes do envio, então pode usar a foto direto do celular.</p>
-                <div class="row">
-                  <span class="muted">JPG, PNG ou WebP</span>
-                  <button>Enviar imagens</button>
-                </div>
-              </form>
-              <section class="panel stack">
-                <h2>Imagens da loja</h2>
-                {selectedForDeletion && (
-                  <section class="stack" aria-labelledby="confirm-image-delete">
-                    <h3 id="confirm-image-delete">Excluir {selectedForDeletion.name}?</h3>
-                    <form method="post" action="/admin/?view=media" class="stack">
-                      <input type="hidden" name="action" value="delete" />
-                      <input type="hidden" name="media_id" value={selectedForDeletion.id} />
-                      <p>A exclusão é permanente.</p>
-                      {selectedForDeletion.in_use === 1 && (
-                        <p>A foto será retirada dos produtos em que está em uso. Se for a última foto de algum deles, a exclusão será bloqueada.</p>
-                      )}
-                      {selectedForDeletion.is_feature_banner === 1 && <p>A foto também sairá do carrossel de Destaques.</p>}
-                      {selectedForDeletion.is_logo === 1 && <p>A loja e o painel voltarão a usar a logo padrão.</p>}
-                      {(selectedForDeletion.is_banner === 1 || selectedForDeletion.is_mobile_banner === 1) && <p>A tela que usa essa imagem passará a mostrar o outro banner disponível ou o padrão da loja.</p>}
-                      <div class="row">
-                        <button type="submit">Excluir definitivamente</button>
-                        <a class="link" href="/admin/?view=media">Cancelar</a>
-                      </div>
-                    </form>
-                  </section>
-                )}
-                {media.length === 0 && (
-                  <p class="empty">As fotos enviadas aqui poderão ser usadas como capa dos produtos.</p>
-                )}
-                <div class="gallery">
-                  {media.map((m) => (
+              <div class="list-head">
+                <p class="muted">{media.length} {media.length === 1 ? 'imagem' : 'imagens'} na biblioteca</p>
+                <button type="button" data-open="sheet-upload">+ Enviar imagens</button>
+              </div>
+              {media.length === 0 && (
+                <p class="empty muted">As fotos enviadas aqui poderão ser usadas como capa dos produtos.</p>
+              )}
+              <div class="gallery">
+                {media.map((m) => {
+                  const uses = [m.in_use === 1 && 'Em uso', m.is_feature_banner === 1 && 'Destaques', m.is_logo === 1 && 'Logo', m.is_banner === 1 && 'Banner computador', m.is_mobile_banner === 1 && 'Banner celular'].filter(Boolean);
+                  const warning = [
+                    'Excluir ' + m.name + '? A exclusão é permanente.',
+                    m.in_use === 1 && 'A foto será retirada dos produtos em que está em uso; se for a última foto de algum deles, a exclusão será bloqueada.',
+                    m.is_feature_banner === 1 && 'Ela também sai do carrossel de Destaques.',
+                    m.is_logo === 1 && 'A loja volta a usar a logo padrão.',
+                    (m.is_banner === 1 || m.is_mobile_banner === 1) && 'A tela que usa essa imagem passa a mostrar o outro banner ou o padrão.',
+                  ].filter(Boolean).join(' ');
+                  return (
                     <figure>
                       <img src={'/admin/media/' + m.id + '?t=sm'} loading="lazy" alt={m.name} />
                       <figcaption>
-                        {m.name}
-                        <small>{Math.ceil(m.bytes / 1024)} KB</small>
-                        {m.in_use === 1 && <small>Em uso</small>}
-                        {m.is_feature_banner === 1 && <small>Banner de Destaques</small>}
-                        {m.is_logo === 1 && <small>Logo da loja</small>}
-                        {m.is_banner === 1 && <small>Banner computador</small>}
-                        {m.is_mobile_banner === 1 && <small>Banner celular</small>}
-                        <a class="link" href={'/admin/?view=media&excluir=' + m.id} aria-label={'Excluir foto ' + m.name}>
-                          Excluir foto
-                        </a>
+                        <span class="name">{m.name}</span>
+                        <small class="muted">{Math.ceil(m.bytes / 1024)} KB{uses.length > 0 && ' · ' + uses.join(' · ')}</small>
                       </figcaption>
+                      <details class="more">
+                        <summary aria-label={'Ações da foto ' + m.name}><Icon name="more" /></summary>
+                        <div>
+                          <form method="post" action="/admin/?view=media" data-confirm={warning}>
+                            <input type="hidden" name="action" value="delete" />
+                            <input type="hidden" name="media_id" value={m.id} />
+                            <button class="danger">Excluir foto</button>
+                          </form>
+                        </div>
+                      </details>
                     </figure>
-                  ))}
-                </div>
-              </section>
+                  );
+                })}
+              </div>
+              <Sheet id="sheet-upload" title="Enviar imagens" open={!!form && form.get('action') !== 'delete'}>
+                <form class="stack dropzone" method="post" enctype="multipart/form-data" data-dropzone="library-upload">
+                  <label>
+                    Novas imagens
+                    <input type="file" id="library-upload" name="image" required multiple accept="image/png,image/jpeg,image/webp" />
+                  </label>
+                  <p class="muted">Escolha ou arraste até {maxLibraryUploads} fotos de uma vez. Elas são reduzidas e convertidas automaticamente antes do envio, então pode usar a foto direto do celular. JPG, PNG ou WebP.</p>
+                  <div class="sheet-foot"><button>Enviar</button></div>
+                </form>
+              </Sheet>
             </>
           )}
-          {view === 'settings' && (
-            <form method="post" class="panel stack settings">
-              <h2>Dados da loja</h2>
-              <label>
-                Nome da loja
-                <input name="name" maxlength="80" value={storeForm ? value(storeForm, 'name') : config.name} required />
-              </label>
-              <label>
-                Frase de abertura
-                <input name="slogan" maxlength="120" value={storeForm ? value(storeForm, 'slogan') : config.slogan} required />
-              </label>
-              <label>
-                Razão social
-                <input name="business_name" maxlength="150" value={storeForm ? value(storeForm, 'business_name') : config.details?.business_name} />
-              </label>
-              <label>
-                CNPJ
-                <input name="tax_id" maxlength="18" inputmode="numeric" value={storeForm ? value(storeForm, 'tax_id') : config.details?.tax_id} />
-              </label>
-              <label>
-                Alerta de estoque baixo (unidades por variação)
-                <input
-                  type="number"
-                  name="low_stock"
-                  min="0"
-                  max="9999"
-                  value={storeForm ? value(storeForm, 'low_stock') : config.low_stock}
-                  required
-                />
-              </label>
-              <h2>Contatos</h2>
-              <p class="muted">Os canais preenchidos aparecem no rodapé da vitrine.</p>
-              <label>E-mail de atendimento
-                <input name="email" type="email" maxlength="254" value={storeForm ? value(storeForm, 'email') : config.details?.email} />
-              </label>
-              <label>WhatsApp com DDD
-                <input name="whatsapp" type="tel" maxlength="24" value={storeForm ? value(storeForm, 'whatsapp') : config.details?.whatsapp} />
-              </label>
-              <label>Usuário do Instagram
-                <input name="instagram" maxlength="31" value={storeForm ? value(storeForm, 'instagram') : config.instagram} />
-              </label>
-              {Object.entries(socialChannels).map(([key, channel]) => (
-                <label>Link do {channel.label}
-                  <input name={key} type="url" maxlength="500" placeholder="https://" value={storeForm ? value(storeForm, key) : config.details?.[key as keyof typeof socialChannels]} />
-                </label>
-              ))}
-              {plan.maps && <label>Link do Google Maps
-                <input name="maps" type="url" maxlength="500" placeholder="https://maps.app.goo.gl/…" value={storeForm ? value(storeForm, 'maps') : config.details?.maps} />
-                <small class="muted">No Google Maps, toque em Compartilhar e cole o link. Aparece como "Como chegar" no rodapé.</small>
-              </label>}
-              <h2>Endereço oficial da loja</h2>
-              <label>Domínio HTTPS
-                <input name="origin" type="url" maxlength="200" placeholder="https://minhaloja.com.br" value={storeForm ? value(storeForm, 'origin') : seo?.origin} />
-                <small class="muted">Usado nos links enviados aos compradores, no Google e nas integrações.</small>
-              </label>
-              <div class="switch-row">
-                <span><strong>Aparecer no Google</strong><small class="muted">Ligue quando a loja estiver pronta para abrir.</small></span>
-                <label class="switch"><input type="checkbox" name="indexing" value="1" checked={storeForm ? storeForm.get('indexing') === '1' : !!seo?.indexing} /><span class="sr-only">Aparecer no Google</span></label>
-              </div>
-              {messages && waKinds.length > 0 && (
-                <>
-                  <h2>Mensagens do WhatsApp</h2>
-                  <p class="muted">{plan.orders ? 'Frase que abre a mensagem quando o comprador toca em cada botão da página do pedido.' : 'Frase que abre a mensagem quando o comprador envia a sacola.'} O resumo e o link vêm logo abaixo.</p>
-                  {waKinds.map(kind => (
-                    <div class="stack wa-message">
-                      <label>{messageNames[kind]}
-                        <textarea name={'message_' + kind} maxlength={messageLimit} rows="2" required data-default={defaultMessages[kind]}>{storeForm ? value(storeForm, 'message_' + kind) : messages[kind]}</textarea>
-                      </label>
-                      <div class="row">
-                        <small class="muted" data-count>0/{messageLimit}</small>
-                        <button type="button" class="link" data-reset>Voltar ao padrão</button>
-                      </div>
-                      <p class="preview"><small class="muted">Prévia:</small><br /><span data-preview></span><br /><small class="muted">{kind === 'cart' ? 'itens · subtotal · link da loja' : 'Pedido #… · itens · total · link do pedido'}</small></p>
-                    </div>
-                  ))}
-                </>
-              )}
-              <div class="row"><button>Salvar dados</button></div>
-            </form>
-          )}
+          {view === 'settings' && <StoreSettings {form} maps={plan.maps} orders={plan.orders} kinds={waKinds} />}
           {view === 'appearance' && <>
-            <StoreImageSettings kind="logo" imageId={config.logo_id} {media} />
-            <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} />
-            <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} />
+            <div class="tiles">
+              <StoreImageSettings kind="logo" imageId={config.logo_id} {media} {form} />
+              <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} {form} />
+              <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} {form} />
+            </div>
           </>}
           {(currentGroup === 'settings' || currentGroup === 'access') && (
             <form method="post" action="/admin/?view=logout">
@@ -798,6 +703,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
 </Base>
 <script>
   import '../../scripts/admin-uploads';
+  import '../../scripts/admin-ui';
 </script>
 <script>
   const menu = document.querySelector<HTMLButtonElement>('#menu');
@@ -816,25 +722,18 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
     if (event.key === 'Escape' && shade && !shade.hidden) toggle(false);
   });
   const search = document.querySelector<HTMLInputElement>('#search');
-  const filter = document.querySelector('#filter') as HTMLSelectElement | null;
   function update() {
-    if (!search || !filter) return;
+    if (!search) return;
     const rows = document.querySelectorAll<HTMLElement>('[data-find]');
     let count = 0;
     rows.forEach((row) => {
-      const match =
-        !filter.value ||
-        row.dataset.status === filter.value ||
-        (filter.value === 'low' && row.dataset.status === 'empty');
-      row.hidden =
-        !match ||
-        !row.dataset.find!.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
+      row.hidden = !row.dataset.find!.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
       if (!row.hidden) count++;
     });
-    document.querySelector<HTMLElement>('#no-results')!.hidden = !!count || !rows.length;
+    const empty = document.querySelector<HTMLElement>('#no-results');
+    if (empty) empty.hidden = !!count || !rows.length;
   }
   search?.addEventListener('input', update);
-  filter?.addEventListener('change', update);
   document.querySelectorAll<HTMLElement>('.wa-message').forEach(box => {
     const field = box.querySelector('textarea')!;
     const sync = () => {

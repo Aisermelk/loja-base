@@ -1,13 +1,18 @@
 ---
 import { states } from '../../modules/customer/fields';
 import { money } from '../../modules/shop/catalog';
+import Sheet from './Sheet.astro';
 
 interface Props {
   order: { id: string; label_state: string | null; label_price: number | null; label_id: string | null };
   canStage: boolean;
   packageDefaults: { postal_code: string; weight_grams: number; height_cm: number; width_cm: number; length_cm: number };
+  form?: FormData;
 }
-const { order, canStage, packageDefaults } = Astro.props;
+const { order, canStage, packageDefaults, form } = Astro.props;
+const staging = form?.get('action') === 'label_stage';
+const sent = (name: string) => (staging ? String(form!.get(name) ?? '') : undefined);
+const stateText: Record<string, string> = { adding: 'Inclusão sem confirmação', staged: 'Pronta para comprar', buying: 'Compra aguardando confirmação', paid: 'Paga, falta gerar', generated: 'Gerada' };
 const action = '/admin/?view=orders&pedido=' + encodeURIComponent(order.id);
 const fields = [
   { name: 'sender_name', label: 'Nome ou razão social', max: 100 },
@@ -27,11 +32,41 @@ const parcel = [
   { name: 'weight', label: 'Peso (kg)', value: packageDefaults.weight_grams / 1000 },
 ];
 ---
-<details class="panel stack" open={!!order.label_state}>
-  <summary>Etiqueta do Melhor Envio</summary>
-  {order.label_id && <p>Envio no Melhor Envio: {order.label_id}</p>}
-  {order.label_state === 'adding' && <p role="status">Inclusão sem confirmação. Confira o carrinho no Melhor Envio pelo número do pedido antes de criar outra etiqueta.</p>}
-  {!order.label_state && canStage && (
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Etiqueta do Melhor Envio {order.label_state && <span class="pill">{stateText[order.label_state] ?? order.label_state}</span>}</h2>
+    <small class="muted">{order.label_id ? 'Envio ' + order.label_id : 'Remetente, nota fiscal e pacote, com o preço antes de comprar.'}</small>
+    {order.label_state === 'adding' && <small role="status">Confira o carrinho no Melhor Envio pelo número do pedido antes de criar outra etiqueta.</small>}
+    {order.label_state === 'staged' && order.label_price !== null && <small class="muted">Valor: {money(order.label_price)}, pago com o saldo da carteira Melhor Envio.</small>}
+  </div>
+  <div class="tile-actions">
+  {!order.label_state && canStage && <button type="button" data-open="sheet-label">Preparar etiqueta</button>}
+  {order.label_state === 'staged' && canStage && order.label_price !== null && (
+    <form method="post" {action} data-confirm={'Comprar a etiqueta por ' + money(order.label_price) + '?'}>
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_buy" />
+      <input type="hidden" name="price_cents" value={order.label_price} />
+      <button>Comprar por {money(order.label_price)}</button>
+    </form>
+  )}
+  {order.label_state === 'buying' && (
+    <form method="post" {action}>
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_sync" />
+      <button class="secondary">Consultar compra</button>
+    </form>
+  )}
+  {['paid','generated'].includes(order.label_state ?? '') && (
+    <form method="post" {action}>
+      <input type="hidden" name="order" value={order.id} />
+      <input type="hidden" name="action" value="label_print" />
+      <button>{order.label_state === 'paid' ? 'Gerar e imprimir' : 'Imprimir'}</button>
+    </form>
+  )}
+  </div>
+</section>
+{!order.label_state && canStage && (
+  <Sheet id="sheet-label" title="Preparar etiqueta" open={staging}>
     <form method="post" {action} class="stack">
       <input type="hidden" name="order" value={order.id} />
       <input type="hidden" name="action" value="label_stage" />
@@ -40,26 +75,26 @@ const parcel = [
         <p>CEP de expedição: {packageDefaults.postal_code}</p>
         {fields.map(field => (
           <label>{field.label}
-            <input name={field.name} maxlength={field.max} pattern={field.pattern} required={!field.optional} />
+            <input name={field.name} maxlength={field.max} pattern={field.pattern} required={!field.optional} value={sent(field.name)} />
           </label>
         ))}
         <label>UF
           <select name="sender_state" required>
             <option value="">Selecione</option>
-            {states.map(state => <option value={state}>{state}</option>)}
+            {states.map(state => <option value={state} selected={sent('sender_state') === state}>{state}</option>)}
           </select>
         </label>
       </fieldset>
       <fieldset>
         <legend>Destinatário e nota fiscal</legend>
         <label>CPF do destinatário, só números
-          <input name="recipient_cpf" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" required />
+          <input name="recipient_cpf" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" required value={sent('recipient_cpf')} />
         </label>
         <label>Telefone do destinatário com DDD
-          <input name="recipient_phone" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required />
+          <input name="recipient_phone" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required value={sent('recipient_phone')} />
         </label>
         <label>Chave da NF-e, 44 números
-          <input name="invoice_key" inputmode="numeric" pattern="[0-9]{44}" maxlength="44" required />
+          <input name="invoice_key" inputmode="numeric" pattern="[0-9]{44}" maxlength="44" required value={sent('invoice_key')} />
         </label>
       </fieldset>
       <fieldset>
@@ -70,31 +105,7 @@ const parcel = [
           </label>
         ))}
       </fieldset>
-      <button>Preparar etiqueta e ver preço</button>
+      <div class="sheet-foot"><button>Ver preço</button></div>
     </form>
-  )}
-  {order.label_state === 'staged' && canStage && order.label_price !== null && (
-    <form method="post" {action} class="stack">
-      <input type="hidden" name="order" value={order.id} />
-      <input type="hidden" name="action" value="label_buy" />
-      <input type="hidden" name="price_cents" value={order.label_price} />
-      <p>Valor no Melhor Envio: {money(order.label_price)}. A compra usa o saldo da carteira Melhor Envio.</p>
-      <button>Confirmar compra por {money(order.label_price)}</button>
-    </form>
-  )}
-  {order.label_state === 'buying' && (
-    <form method="post" {action} class="stack">
-      <input type="hidden" name="order" value={order.id} />
-      <input type="hidden" name="action" value="label_sync" />
-      <p>A compra aguarda confirmação do Melhor Envio.</p>
-      <button>Consultar situação da compra</button>
-    </form>
-  )}
-  {['paid','generated'].includes(order.label_state ?? '') && (
-    <form method="post" {action} class="stack">
-      <input type="hidden" name="order" value={order.id} />
-      <input type="hidden" name="action" value="label_print" />
-      <button>{order.label_state === 'paid' ? 'Gerar e imprimir etiqueta' : 'Imprimir etiqueta'}</button>
-    </form>
-  )}
-</details>
+  </Sheet>
+)}

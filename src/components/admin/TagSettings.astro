@@ -2,43 +2,60 @@
 // Recursos › Otimização › Medição (plano Loja): Meta Pixel, Tag Manager e Analytics.
 import { env } from 'cloudflare:workers';
 import { optimization, tagFields, type TagField } from '../../modules/shop/optimization';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
 const { form } = Astro.props as { form?: FormData };
 const tags = await optimization(env.DB);
 const tagForm = form?.get('action') === 'tag' ? form : undefined;
+const names = Object.keys(tagFields) as TagField[];
 ---
-{(Object.keys(tagFields) as TagField[]).map(name => {
+<h2 class="group-title">Medição</h2>
+<div class="tiles">
+  {names.map(name => {
+    const field = tagFields[name];
+    const saved = !!tags[name];
+    return (
+      <section class="panel tile">
+        <div class="tile-text">
+          <h2>{field.label} <span class:list={['pill', saved ? 'on' : 'off']}>{saved ? 'Conectado' : 'Não conectado'}</span></h2>
+          <small class="muted">{saved ? 'ID ' + tags[name] : field.hint}</small>
+        </div>
+        <div class="tile-actions">
+          <button type="button" class="secondary" data-open={'sheet-tag-' + name}>Configurar</button>
+          {saved && (
+            <details class="more">
+              <summary aria-label="Mais ações"><Icon name="more" /></summary>
+              <div>
+                <form method="post" data-confirm={'Desconectar o ' + field.label + '?'}>
+                  <input type="hidden" name="action" value="tag" />
+                  <input type="hidden" name="tag" value={name} />
+                  <input type="hidden" name="value" value="" />
+                  <button class="danger">Desconectar</button>
+                </form>
+              </div>
+            </details>
+          )}
+        </div>
+      </section>
+    );
+  })}
+</div>
+<p class="muted">Com o Tag Manager preenchido, configure o GA4 no contêiner. Para instalar o Pixel pelo contêiner, deixe o Pixel desconectado. As tags carregam na vitrine depois do consentimento do visitante.</p>
+
+{names.map(name => {
   const field = tagFields[name];
   const sent = tagForm?.get('tag') === name ? tagForm : undefined;
-  const saved = !!tags[name];
   return (
-    <details class="panel integration" open={!!sent}>
-      <summary><strong>{field.label}</strong> <small>Medição</small><span class:list={['status', { on: saved }]} role="img" aria-label={saved ? 'Conectado' : 'Não conectado'} title={saved ? 'Conectado' : 'Não conectado'}></span><span class="toggle" aria-hidden="true"><span class="when-closed">Editar</span><span class="when-open">Fechar</span></span></summary>
-      <form method="post" class="stack settings">
+    <Sheet id={'sheet-tag-' + name} title={field.label} open={!!sent && !!sent.get('value')} size="small">
+      <form method="post" class="stack">
         <input type="hidden" name="action" value="tag" />
         <input type="hidden" name="tag" value={name} />
         <label>ID
-          <input name="value" maxlength="24" value={String(sent?.get('value') ?? tags[name] ?? '')} />
+          <input name="value" maxlength="24" required value={String(sent?.get('value') ?? tags[name] ?? '')} />
           <small class="muted">{field.hint}</small>
         </label>
-        <button>Salvar {field.label}</button>
+        <div class="sheet-foot"><button>Salvar</button></div>
       </form>
-      {saved && (
-        <form method="post" class="disconnect" data-confirm={'Desconectar o ' + field.label + '?'}>
-          <input type="hidden" name="action" value="tag" />
-          <input type="hidden" name="tag" value={name} />
-          <input type="hidden" name="value" value="" />
-          <button class="secondary">Desconectar {field.label}</button>
-        </form>
-      )}
-    </details>
+    </Sheet>
   );
 })}
-<p class="muted">Com o Tag Manager preenchido, configure o GA4 no contêiner. Para instalar o Pixel pelo contêiner, deixe o Pixel desconectado. As tags carregam na vitrine depois do consentimento do visitante.</p>
-
-<script>
-  document.querySelectorAll<HTMLFormElement>('.integration form[data-confirm]').forEach(form =>
-    form.addEventListener('submit', event => {
-      if (!confirm(form.dataset.confirm ?? '')) event.preventDefault();
-    }),
-  );
-</script>

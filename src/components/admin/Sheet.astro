@@ -1,0 +1,16 @@
+---
+// Editor em pop-up: painel lateral no computador e tela cheia no telefone.
+// Abra com um botão data-open="id". O conteúdo traz o próprio <form>; o rodapé fixo é um
+// <div class="sheet-foot"> no fim do form. `open` reabre o pop-up quando o envio voltou com erro.
+interface Props { id: string; title: string; open?: boolean; size?: 'small'; closeLabel?: string }
+const { id, title, open = false, size, closeLabel = 'Cancelar' } = Astro.props;
+---
+<dialog class:list={['sheet', size]} id={id} aria-labelledby={id + '-title'} data-open-on-load={open ? '' : undefined}>
+  <header class="sheet-head">
+    <button type="button" class="link" data-close>{closeLabel}</button>
+    <h2 id={id + '-title'}>{title}</h2>
+  </header>
+  <div class="sheet-body">
+    <slot />
+  </div>
+</dialog>
