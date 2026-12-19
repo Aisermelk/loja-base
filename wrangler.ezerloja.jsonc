@@ -1,0 +1,24 @@
+// Ezerloja: loja-base publicada para visualização e testes (worker, D1 e R2 próprios).
+// Sem "assets": CSS, JS e /brand vão dentro do Worker (INLINE_ASSETS=1), porque o proxy deste ambiente
+// bloqueia o envio de arquivos estáticos.
+// Publicar: WRANGLER_CONFIG=wrangler.ezerloja.jsonc INLINE_ASSETS=1 npm run build && npx wrangler deploy
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ezerloja",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ezerloja-db",
+      "database_id": "ec11931f-9e14-4c7c-93d5-e60a394824ed",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "ezerloja-storage" }
+  ]
+}

@@ -8,7 +8,7 @@ Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers co
 | --- | --- |
 | `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `notes`) |
 | `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
-| `public/brand/` | Logo e banner padrão, usados até a lojista enviar os seus pelo painel |
+| `src/brand/` | Logo e banner padrão, usados até a lojista enviar os seus pelo painel |
 | `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
 
 Nome, frase, logo, banners, contatos e redes sociais também podem ser trocados depois no painel, em **Configurações**.
@@ -24,7 +24,7 @@ Nome, frase, logo, banners, contatos e redes sociais também podem ser trocados 
      --email contato@joiasdaana.com.br --conta seu-usuario-workers --criar
    ```
 
-4. Ajuste o visual em `src/styles/theme.css` e, se quiser, o logo e o banner em `public/brand/`.
+4. Ajuste o visual em `src/styles/theme.css` e, se quiser, o logo e o banner em `src/brand/`.
 5. Publique com `npm run deploy` e cadastre os segredos que o assistente listar (`INTEGRATION_ENCRYPTION_KEY` e `ADMIN_VERIFIER`).
 6. Entre em `/admin/`. A **Visão geral** mostra um checklist de lançamento com o que ainda falta: marca, contato, produtos, pagamento, frete e domínio.
 
@@ -41,6 +41,10 @@ npm run deploy
 ```
 
 Como a identidade da loja fica nos arquivos da tabela acima, conflitos costumam aparecer só neles. Mantenha os dados da cliente e as novidades do template.
+
+## Ezerloja (base publicada)
+
+A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Worker, D1 (`ezerloja-db`) e R2 (`ezerloja-storage`) próprios, definidos em `wrangler.ezerloja.jsonc`. Para atualizar, rode `npm run deploy:ezerloja`. O comando roda a verificação, gera o build com CSS e JS embutidos (`INLINE_ASSETS=1`) e publica. O logo e o banner padrão (`src/brand/`) saem pelo próprio Worker, então a publicação não depende do envio de arquivos estáticos. Se houver migração nova, aplique antes com `npx wrangler d1 migrations apply DB --remote -c wrangler.ezerloja.jsonc`.
 
 ## Menu do painel
 
@@ -145,7 +149,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 
 ## Vitrine e sacola
 
-O banner em `public/brand/banner.svg` é um marcador neutro. Envie o banner da cliente em **Configurações** ou substitua o arquivo. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
+O banner em `src/brand/banner.svg` é um marcador neutro. Envie o banner da cliente em **Configurações** ou substitua o arquivo. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
 
 Para abastecer a vitrine, envie as fotos em Biblioteca, selecione a capa e as fotos adicionais no produto e confira os saldos por SKU. Salve como Ativo. Os filtros de estoque exigem que a cor e o tamanho estejam disponíveis juntos na mesma variação.
 

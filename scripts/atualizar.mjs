@@ -4,7 +4,7 @@
 //   npm run atualizar                                               (próximas vezes)
 //
 // O que é de cada loja fica em loja.config.json, wrangler.jsonc, src/styles/theme.css
-// e public/brand/. Em geral só esses arquivos podem ter conflito.
+// e src/brand/. Em geral só esses arquivos podem ter conflito.
 import { execFileSync } from 'node:child_process';
 
 const git = (...command) => execFileSync('git', command, { encoding: 'utf8' }).trim();
