@@ -1,10 +1,9 @@
 ---
 import Icon from './Icon.astro';
 import ProductCard from './ProductCard.astro';
-import { photo, photoSet } from '../../modules/shop/catalog';
 import type { showcaseHighlights } from '../../modules/shop/highlights';
 
-interface Props { items: Awaited<ReturnType<typeof showcaseHighlights>> }
+interface Props { items: Awaited<ReturnType<typeof showcaseHighlights>>['cards'] }
 const { items } = Astro.props;
 ---
 <section class="wrap highlight-section" id="destaques" aria-labelledby="highlight-title" aria-roledescription="carrossel">
@@ -18,14 +17,7 @@ const { items } = Astro.props;
   <div class="highlight-slides" aria-label="Itens em destaque" tabindex={items.length > 2 ? 0 : undefined}>
     {items.map((item, index) => (
       <div class="highlight-slide">
-        {item.product ? (
-          <ProductCard product={item.product} eager={index < 2} showFeatured={false} />
-        ) : (
-          <article>
-            <div class="product-art"><img src={photo(item.image, 'sm')} srcset={photoSet(item.image)} sizes="(max-width: 760px) 80vw, 33vw" alt="" loading={index < 2 ? 'eager' : 'lazy'} /></div>
-            <h3>{item.title}</h3>
-          </article>
-        )}
+        <ProductCard product={item.product} eager={index < 2} showFeatured={false} />
       </div>
     ))}
   </div>
@@ -75,8 +67,6 @@ const { items } = Astro.props;
     min-width: 0;
     scroll-snap-align: start;
   }
-  .highlight-slide article img { width: 100%; height: 100%; object-fit: cover; }
-  .highlight-slide article h3 { margin-top: 10px; }
   @media (min-width: 761px) {
     .highlight-slides { --gap: 20px; }
     .highlight-slide { flex-basis: calc((100% - 2 * var(--gap)) / 3); }

@@ -13,8 +13,8 @@ export function features(mode: StoreMode) {
   return {
     /** Pedido salvo, entregas, vendas e financeiro. No catálogo a sacola vai para o WhatsApp. */
     orders: mode !== 'catalogo',
-    /** Destaques e cupons. */
-    extras: mode !== 'catalogo',
+    /** Cupons (precisam de pedido salvo para contar e reservar os usos). Destaques e Avisos valem em todos os planos. */
+    coupons: mode !== 'catalogo',
     /** Pix, checkout, Melhor Envio. */
     integrations: mode !== 'catalogo',
     /** Login e conta do comprador. */

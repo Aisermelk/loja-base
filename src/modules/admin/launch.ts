@@ -47,8 +47,8 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
     { label: 'Nome e frase da loja', hint: 'Troque o nome de exemplo em Configurações.', href: '/admin/?view=settings',
       done: !!counts?.saved && config.name !== store.name },
     { label: 'Logo', hint: 'Envie a logo da cliente em Configurações › Aparência.', href: '/admin/?view=appearance', done: !!config.logo_id },
-    { label: 'Banner da página inicial', hint: 'Envie um banner para computador ou celular em Configurações › Aparência.', href: '/admin/?view=appearance',
-      done: !!(config.banner_id || config.mobile_banner_id) },
+    { label: 'Banner da página inicial', hint: 'Crie um destaque com imagem em Extras › Destaques (dois ou mais viram carrossel).', href: '/admin/?view=highlights',
+      done: !!config.hero_id, optional: true },
     !plan.orders || manual
       ? { label: 'WhatsApp da loja', hint: 'Os pedidos chegam pelo WhatsApp: informe o número em Configurações › Dados.', href: '/admin/?view=settings',
         done: !!config.details?.whatsapp }

@@ -1,0 +1,74 @@
+---
+// Extras › Avisos: frases da faixa do topo da loja. Switch liga e desliga; "+ Novo aviso" e "Editar" abrem o pop-up.
+import { env } from 'cloudflare:workers';
+import { notices } from '../../modules/shop/notices';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+interface Props { form?: FormData }
+const { form } = Astro.props;
+const rows = await notices(env.DB);
+const action = form?.get('action');
+const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.get('id') ?? '') : null;
+const editors = [undefined, ...rows];
+const active = rows.filter(row => row.active).length;
+---
+<div class="list-head">
+  <p class="muted">{rows.length ? `${active} de ${rows.length} ${rows.length === 1 ? 'aviso ligado' : 'avisos ligados'}` : 'Faixa de avisos no topo da loja'}</p>
+  <button type="button" data-open="sheet-notice-new">+ Novo aviso</button>
+</div>
+
+{rows.length === 0 ? <p class="empty muted">Nenhum aviso. Ex.: "Frete grátis acima de R$ 199". Com mais de um, eles se alternam.</p> : (
+  <ul class="rows">
+    {rows.map(row => (
+      <li>
+        <div class="main">
+          <strong>{row.text}</strong>
+          <small class="muted">{row.link ?? 'Sem link'} · posição {row.position}</small>
+        </div>
+        <div class="side">
+          <form method="post" data-autosubmit>
+            <input type="hidden" name="action" value="toggle" />
+            <input type="hidden" name="id" value={row.id} />
+            <label class="switch" title="Mostrar na loja"><input type="checkbox" name="active" value="1" checked={!!row.active} /><span class="sr-only">Mostrar {row.text} na loja</span></label>
+            <noscript><button class="secondary">Salvar</button></noscript>
+          </form>
+          <details class="more">
+            <summary aria-label={'Ações de ' + row.text}><Icon name="more" /></summary>
+            <div>
+              <button type="button" data-open={'sheet-notice-' + row.id}>Editar</button>
+              <form method="post" data-confirm={'Excluir o aviso "' + row.text + '"?'}>
+                <input type="hidden" name="action" value="delete" />
+                <input type="hidden" name="id" value={row.id} />
+                <button class="danger">Excluir</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </li>
+    ))}
+  </ul>
+)}
+
+{editors.map(editing => {
+  const id = editing?.id ?? '';
+  const sent = sentId === id ? form : undefined;
+  return (
+    <Sheet id={'sheet-notice-' + (id || 'new')} title={editing ? 'Editar aviso' : 'Novo aviso'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <label>Texto
+          <input name="text" maxlength="120" required value={String(sent?.get('text') ?? editing?.text ?? '')} placeholder="Frete grátis acima de R$ 199" />
+        </label>
+        <label>Link (opcional)
+          <input name="link" maxlength="300" value={String(sent?.get('link') ?? editing?.link ?? '')} placeholder="/?vitrine=ofertas" />
+          <small class="muted">Página da loja (começando com /) ou endereço https.</small>
+        </label>
+        <label>Posição
+          <input name="position" type="number" min="0" max="9999" value={String(sent?.get('position') ?? editing?.position ?? 0)} />
+          <small class="muted">Os números menores aparecem primeiro.</small>
+        </label>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}

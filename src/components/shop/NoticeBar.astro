@@ -1,0 +1,90 @@
+---
+// Faixa de avisos (Extras › Avisos), logo abaixo da barra superior.
+// Um aviso: fixo. Mais de um: troca a cada 4,5 s, pausa ao passar o mouse ou tocar, com setas pequenas.
+// Com "reduzir movimento" não troca sozinho (as setas continuam).
+import Icon from './Icon.astro';
+import type { Notice } from '../../modules/shop/notices';
+interface Props { items: Notice[] }
+const { items } = Astro.props;
+const many = items.length > 1;
+---
+{items.length > 0 && (
+  <aside class="notice-bar" aria-label="Avisos da loja" data-notices>
+    {many && <button type="button" class="bare" data-step="-1" aria-label="Aviso anterior"><Icon name="back" size={14} /></button>}
+    <div class="notice-track" aria-live="off">
+      {items.map((item, index) => {
+        const external = !!item.link && !item.link.startsWith('/');
+        return item.link
+          ? <a href={item.link} hidden={index > 0} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{item.text}</a>
+          : <span hidden={index > 0}>{item.text}</span>;
+      })}
+    </div>
+    {many && <button type="button" class="bare" data-step="1" aria-label="Próximo aviso"><Icon name="arrow" size={14} /></button>}
+  </aside>
+)}
+
+<script>
+  const bar = document.querySelector<HTMLElement>('[data-notices]');
+  const items = bar ? [...bar.querySelectorAll<HTMLElement>('.notice-track > *')] : [];
+  if (bar && items.length > 1) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let paused = false;
+    let timer = 0;
+    const show = (index: number) => {
+      current = (index + items.length) % items.length;
+      items.forEach((item, i) => { item.hidden = i !== current; });
+      schedule();
+    };
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!paused && !still.matches && !document.hidden) timer = window.setTimeout(() => show(current + 1), 4500);
+    };
+    const pause = (value: boolean) => { paused = value; schedule(); };
+    for (const button of bar.querySelectorAll<HTMLButtonElement>('[data-step]'))
+      button.addEventListener('click', () => show(current + Number(button.dataset.step)));
+    bar.addEventListener('mouseenter', () => pause(true));
+    bar.addEventListener('mouseleave', () => pause(false));
+    bar.addEventListener('focusin', () => pause(true));
+    bar.addEventListener('focusout', () => pause(false));
+    bar.addEventListener('touchstart', () => pause(true), { passive: true });
+    bar.addEventListener('touchend', () => setTimeout(() => pause(false), 3000), { passive: true });
+    document.addEventListener('visibilitychange', schedule);
+    still.addEventListener('change', schedule);
+    schedule();
+  }
+</script>
+
+<style>
+  .notice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 8px;
+    background: var(--color-soft-2);
+    color: var(--color-on-highlight);
+    border-bottom: 1px solid var(--color-border);
+    font-size: 13px;
+    text-align: center;
+  }
+  .notice-track { min-width: 0; flex: 0 1 auto; }
+  .notice-track > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notice-track > [hidden] { display: none; }
+  .notice-track a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .notice-bar button {
+    flex: none;
+    width: 28px;
+    height: 26px;
+    min-width: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    color: var(--color-text-muted);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .notice-track > :not([hidden]) { animation: notice-in .35s ease; }
+    @keyframes notice-in { from { opacity: 0; transform: translateY(4px); } }
+  }
+</style>

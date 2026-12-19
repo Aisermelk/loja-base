@@ -54,7 +54,7 @@ test('numerações seguem a ordem de vestuário', () => {
 function fixture(t, promotions = false, extra = '') {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0008_media_deletions', '0009_merchandising', '0010_store_operations', '0011_store_contacts', '0012_optimization', '0013_single_shipping_mode', '0014_product_video', '0015_guest_checkout', '0016_storefront_highlights', '0017_storefront_order', '0018_remove_variants', '0019_category_order', '0020_subcategories', '0023_product_shopee_link', '0026_order_notes']) {
+  for (const file of ['0001_catalog', '0002_admin', '0003_gallery', '0004_customers', '0005_checkout', '0008_media_deletions', '0009_merchandising', '0010_store_operations', '0011_store_contacts', '0012_optimization', '0013_single_shipping_mode', '0014_product_video', '0015_guest_checkout', '0016_storefront_highlights', '0017_storefront_order', '0018_remove_variants', '0019_category_order', '0020_subcategories', '0023_product_shopee_link', '0024_mobile_banner', '0026_order_notes', '0031_highlight_banners_notices']) {
     db.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url), 'utf8'));
   }
   db.exec(`INSERT INTO products(id,name,status,price_cents) VALUES
@@ -151,10 +151,11 @@ test('a ordem da loja prioriza posições e permite ordenar por data ou preço',
   assert.deepEqual(await ids('ordem=recentes'), ['recent', 'a', 'manual']);
   assert.deepEqual(await ids('ordem=menor'), ['recent', 'a', 'manual']);
   assert.deepEqual(await ids('ordem=maior'), ['manual', 'a', 'recent']);
-  const highlights = await showcaseHighlights(db);
-  assert.equal(highlights[0].product?.id, 'manual');
-  assert.equal(highlights[1].image, 'img');
-  assert.equal(highlights[2].product?.cover, 'img');
+  // Destaque com imagem vira banner (com link ao produto publicado); só com produto vira cartão.
+  const { hero, cards } = await showcaseHighlights(db);
+  assert.deepEqual(cards.map(card => card.product.id), ['manual']);
+  assert.deepEqual(hero.map(slide => [slide.title, slide.image, slide.product]),
+    [['Campanha', 'img', null], ['Anjo', 'img', 'a'], ['Privada', 'img', null]]);
 });
 
 
@@ -200,7 +201,7 @@ test('a ordem dos destaques muda a sequência do carrossel', async (t) => {
   form.set('previous_order', JSON.stringify(['a2','a1']));
   form.set('item_order', JSON.stringify(['a1','a2']));
   await saveOrder(db, 'highlights', form);
-  assert.deepEqual((await showcaseHighlights(db)).map(item => item.title), ['Campanha 1','Campanha 2']);
+  assert.deepEqual((await showcaseHighlights(db)).hero.map(item => item.title), ['Campanha 1','Campanha 2']);
 });
 
 

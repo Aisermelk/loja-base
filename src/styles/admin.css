@@ -1158,6 +1158,7 @@ details.howto ol { margin: 8px 0; padding-left: 20px; font-size: 13px; }
 .row-thumb { width: 56px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: #f0eeea; }
 /* Rótulo acima de um grupo que não é um campo (seleção segmentada). */
 .field { display: grid; gap: 6px; justify-items: start; }
+.field.wide { justify-items: stretch; }
 .field-label { font-size: 13px; font-weight: 500; }
 /* Chips de escolha dentro do pop-up de filtros. */
 label.chip { cursor: pointer; font-size: 13px; font-weight: 400; }

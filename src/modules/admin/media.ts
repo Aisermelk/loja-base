@@ -94,11 +94,10 @@ const productUsesImage = `EXISTS(SELECT 1 FROM products WHERE cover_id=media.id)
   OR EXISTS(SELECT 1 FROM product_images WHERE media_id=media.id)`;
 
 export async function library(db: D1Database) {
-  return (await db.prepare(`SELECT *, (${productUsesImage}) AS in_use, EXISTS(SELECT 1 FROM store_settings WHERE banner_id=media.id) AS is_banner,
-    EXISTS(SELECT 1 FROM store_settings WHERE mobile_banner_id=media.id) AS is_mobile_banner,
+  return (await db.prepare(`SELECT *, (${productUsesImage}) AS in_use,
     EXISTS(SELECT 1 FROM store_settings WHERE logo_id=media.id) AS is_logo,
-    EXISTS(SELECT 1 FROM storefront_highlights WHERE image_id=media.id) AS is_feature_banner
-    FROM media ORDER BY created_at DESC, rowid DESC`).all<Media & { in_use: number; is_banner: number; is_mobile_banner: number; is_logo: number; is_feature_banner: number }>()).results;
+    EXISTS(SELECT 1 FROM storefront_highlights WHERE image_id=media.id OR mobile_image_id=media.id) AS is_feature_banner
+    FROM media ORDER BY created_at DESC, rowid DESC`).all<Media & { in_use: number; is_logo: number; is_feature_banner: number }>()).results;
 }
 
 async function clearDeletedImages(env: Env, ids: string[]) {

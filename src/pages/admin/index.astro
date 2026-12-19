@@ -15,6 +15,8 @@ import Taxonomy from '../../components/admin/Taxonomy.astro';
 import SeoSettings from '../../components/admin/SeoSettings.astro';
 import TagSettings from '../../components/admin/TagSettings.astro';
 import Coupons from '../../components/admin/Coupons.astro';
+import Notices from '../../components/admin/Notices.astro';
+import { saveNotice } from '../../modules/admin/notices';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
 import { indexingUpdate, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
@@ -70,6 +72,7 @@ const sections = {
   taxonomy: 'Categorias',
   stock: 'Estoque',
   highlights: 'Destaques',
+  notices: 'Avisos',
   coupons: 'Cupons',
   orders: 'Pedidos',
   customers: 'Clientes',
@@ -88,16 +91,14 @@ type Section = keyof typeof sections;
 const groups = {
   home: { label: 'Painel', icon: 'home', sections: ['home'] },
   products: { label: 'Vitrine', icon: 'products', sections: ['products', 'taxonomy', 'stock'] },
-  highlights: { label: 'Extras', icon: 'extras', sections: ['highlights', 'coupons'] },
-  orders: { label: 'Vendas', icon: 'orders', sections: ['orders', 'customers'] },
-  delivery: { label: 'Entregas', icon: 'delivery', sections: ['delivery'] },
-  finance: { label: 'Financeiro', icon: 'checkout', sections: ['finance'] },
-  integrations: { label: 'Recursos', icon: 'admin', sections: ['integrations', 'optimization'] },
+  highlights: { label: 'Extras', icon: 'extras', sections: ['highlights', 'notices', 'coupons'] },
+  orders: { label: 'Vendas', icon: 'orders', sections: ['orders', 'customers', 'finance'] },
+  integrations: { label: 'Recursos', icon: 'admin', sections: ['integrations', 'delivery', 'optimization'] },
   access: { label: 'Controle', icon: 'lock', sections: ['access', 'mode'] },
   settings: { label: 'Configurações', icon: 'settings', sections: ['settings', 'appearance', 'media'] },
 } as const;
 type Group = keyof typeof groups;
-const mainGroups = ['home', 'products', 'highlights', 'orders', 'delivery', 'finance', 'integrations'] as const;
+const mainGroups = ['home', 'products', 'highlights', 'orders', 'integrations'] as const;
 const supportSections = ['access', 'mode'];
 const requested = url.searchParams.get('view') ?? 'home';
 // Endereços antigos: Financeiro › Checkout e E-mail abrem Integrações.
@@ -129,7 +130,7 @@ const mode = logged ? await storeMode(env.DB) : 'loja';
 const plan = features(mode);
 // O que o plano não tem não aparece no menu e responde 404 (os dados ficam guardados).
 const inPlan = (section: string) => ({
-  highlights: plan.extras, coupons: plan.extras,
+  coupons: plan.coupons,
   orders: plan.orders, customers: plan.orders, delivery: plan.orders, finance: plan.orders,
   integrations: plan.integrations, optimization: plan.optimization,
 } as Record<string, boolean>)[section] ?? true;
@@ -168,7 +169,7 @@ if ((view === 'access' || view === 'customers') && logged && request.method === 
   }
 }
 if (request.method === 'POST') {
-  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : (['appearance', 'highlights'].includes(view)) ? maxBytes + maxThumbBytes + 16384 : 131072;
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : view === 'highlights' ? 2 * (maxBytes + maxThumbBytes) + 16384 : view === 'appearance' ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)
@@ -214,6 +215,7 @@ if (request.method === 'POST') {
           return Astro.redirect('/admin/?view=taxonomy&saved=1' + (parent ? '&pai=' + encodeURIComponent(parent) : ''), 303);
         }
         else if (view === 'highlights') await saveHighlight(env, form);
+        else if (view === 'notices') await saveNotice(env.DB, form);
         else if (view === 'coupons') {
           const action = form.get('action');
           if (action === 'toggle') await toggleCoupon(env.DB, form);
@@ -226,7 +228,7 @@ if (request.method === 'POST') {
         }
         else if (view === 'appearance') {
           const action = form.get('action');
-          if (action === 'banner' || action === 'banner_mobile' || action === 'logo') await saveStoreImage(env, form, action);
+          if (action === 'logo') await saveStoreImage(env, form, action);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'optimization') {
@@ -399,6 +401,7 @@ const notices: Record<string, string> = {
   settings: 'Dados atualizados.',
   appearance: 'Aparência atualizada.',
   coupons: 'Cupons atualizados.',
+  notices: 'Avisos atualizados.',
   optimization: 'Otimização atualizada.',
   mode: 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
@@ -602,6 +605,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
           {view === 'finance' && <Finance manual={manualPix} />}
           {view === 'coupons' && <Coupons {form} />}
+          {view === 'notices' && <Notices {form} />}
           {view === 'mode' && <ModeSettings {form} />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
           {view === 'integrations' && <Integrations {form} storeName={config.name} storeMail={plan.storeMail} />}
@@ -642,13 +646,12 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               )}
               <div class="gallery">
                 {media.map((m) => {
-                  const uses = [m.in_use === 1 && 'Em uso', m.is_feature_banner === 1 && 'Destaques', m.is_logo === 1 && 'Logo', m.is_banner === 1 && 'Banner computador', m.is_mobile_banner === 1 && 'Banner celular'].filter(Boolean);
+                  const uses = [m.in_use === 1 && 'Em uso', m.is_feature_banner === 1 && 'Destaques', m.is_logo === 1 && 'Logo'].filter(Boolean);
                   const warning = [
                     'Excluir ' + m.name + '? A exclusão é permanente.',
                     m.in_use === 1 && 'A foto será retirada dos produtos em que está em uso; se for a última foto de algum deles, a exclusão será bloqueada.',
-                    m.is_feature_banner === 1 && 'Ela também sai do carrossel de Destaques.',
+                    m.is_feature_banner === 1 && 'Ela também sai dos Destaques (banner).',
                     m.is_logo === 1 && 'A loja volta a usar a logo padrão.',
-                    (m.is_banner === 1 || m.is_mobile_banner === 1) && 'A tela que usa essa imagem passa a mostrar o outro banner ou o padrão.',
                   ].filter(Boolean).join(' ');
                   return (
                     <figure>
@@ -687,8 +690,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'appearance' && <>
             <div class="tiles">
               <StoreImageSettings kind="logo" imageId={config.logo_id} {media} {form} />
-              <StoreImageSettings kind="banner" imageId={config.banner_id} fallbackId={config.mobile_banner_id} {media} {form} />
-              <StoreImageSettings kind="banner_mobile" imageId={config.mobile_banner_id} fallbackId={config.banner_id} {media} {form} />
+              <p class="muted">O banner da página inicial é feito em Extras › <a href="?view=highlights">Destaques</a>.</p>
             </div>
           </>}
           {(currentGroup === 'settings' || currentGroup === 'access') && (

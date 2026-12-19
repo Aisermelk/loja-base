@@ -6,8 +6,8 @@ import { modeImpact, modeNames, modes, storeMode } from '../../modules/admin/mod
 const [mode, impact] = await Promise.all([storeMode(env.DB), modeImpact(env.DB)]);
 const busy = impact.pending + impact.open > 0;
 const about = {
-  catalogo: 'Produtos e sacola. O comprador envia a sacola pelo WhatsApp; nenhum pedido fica salvo. Sem entregas, pagamento, extras e integrações.',
-  vitrine: 'Pedido salvo, entregas, destaques e cupons. Pagamento por Pix manual ou checkout. O comprador não cria conta.',
+  catalogo: 'Produtos e sacola. O comprador envia a sacola pelo WhatsApp; nenhum pedido fica salvo. Destaques e Avisos. Sem entregas, pagamento, cupons e integrações.',
+  vitrine: 'Pedido salvo, entregas, destaques, avisos e cupons. Pagamento por Pix manual ou checkout. O comprador não cria conta.',
   loja: 'Tudo da Vitrine, mais conta de comprador, SEO editável, Meta Pixel, Tag Manager, Analytics, mapa e e-mail próprio da loja.',
 };
 ---

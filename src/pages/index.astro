@@ -1,7 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import Shop from '../layouts/Shop.astro';
-import StoreBanner from '../components/shop/StoreBanner.astro';
+import HeroBanner from '../components/shop/HeroBanner.astro';
 import HighlightCarousel from '../components/shop/HighlightCarousel.astro';
 import QuickBuy from '../components/shop/QuickBuy.astro';
 import ProductCard from '../components/shop/ProductCard.astro';
@@ -13,18 +13,16 @@ import { showcaseHighlights } from '../modules/shop/highlights';
 import { collection, showcaseOffers } from '../modules/shop/catalog';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina'].some(key => params.has(key));
-// Destaques fazem parte dos Extras, que o Catálogo não tem.
-const extras = Astro.locals.mode !== 'catalogo';
 const [config, data, categoriesList, highlights, offers] = await Promise.all([
   settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
-  isHome && extras ? showcaseHighlights(env.DB) : [],
+  isHome ? showcaseHighlights(env.DB) : { hero: [], cards: [] },
   isHome ? showcaseOffers(env.DB) : [],
 ]);
 const { q, color, size, sort, category, categorySlug, tag, colors, sizes, items, page, pages, total } = data;
 const filtered = !!(q || size || color || categorySlug || tag || sort);
 const categories = [
   { key: '', label: 'Toda a coleção' },
-  ...(extras ? [{ key: 'destaques', label: 'Destaques' }] : []),
+  { key: 'destaques', label: 'Destaques' },
   { key: 'ofertas', label: 'Ofertas' },
 ] as const;
 const categoryLink = (key: string) => {
@@ -49,18 +47,15 @@ const link = (n: number) => {
 ---
 
 <Shop title={currentCategory?.name ?? config.slogan} config={config}
-  menuCategories={categoriesList} showcaseLinks={isHome ? { highlights: !!highlights.length, offers: !!offers.length } : undefined} publicPage={{
+  menuCategories={categoriesList} showcaseLinks={isHome ? { highlights: !!highlights.cards.length, offers: !!offers.length } : undefined} publicPage={{
   path: '/' + (canonicalParams.size ? '?' + canonicalParams : ''),
   index: canIndex, home: !currentCategory,
   title: currentCategory?.seo_title,
   description: currentCategory?.seo_description || (currentCategory ? 'Conheça a coleção ' + currentCategory.name + ' da ' + config.name + '.' : undefined),
 }}>
-  {isHome ? (
-    <StoreBanner banner={config.banner_id} mobileBanner={config.mobile_banner_id} slogan={config.slogan} name={config.name} />
-  ) : (
-    <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
-  )}
-  {highlights.length > 0 && <HighlightCarousel items={highlights} />}
+  <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
+  <HeroBanner slides={highlights.hero} />
+  {highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} />}
   <Showcase items={offers} />
   <section class="wrap collection" id="colecao" aria-labelledby="title">
     <div class="between">

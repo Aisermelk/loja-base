@@ -131,7 +131,7 @@ export async function showcaseOffers(db: D1Database) {
 export async function showcaseAvailability(db: D1Database) {
   const row = await db.prepare(`SELECT
     EXISTS(SELECT 1 FROM storefront_highlights h LEFT JOIN products p ON p.id=h.product_id
-      WHERE h.image_id IS NOT NULL OR (p.status='published' AND p.deleted_at IS NULL)) AS highlights,
+      WHERE h.image_id IS NULL AND p.status='published' AND p.deleted_at IS NULL) AS highlights,
     EXISTS(SELECT 1 FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}) AS offers`)
     .first<{ highlights: number; offers: number }>();
   return { highlights: !!row?.highlights, offers: !!row?.offers };

@@ -8,6 +8,8 @@ import { features, store } from '../config/store';
 import { settings, socialChannels, type Settings } from '../modules/admin/settings';
 import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseAvailability } from '../modules/shop/catalog';
+import { notices } from '../modules/shop/notices';
+import NoticeBar from '../components/shop/NoticeBar.astro';
 import { readCart, type Cart } from '../modules/shop/cart';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
@@ -24,12 +26,13 @@ interface Props {
   };
 }
 const { publicPage } = Astro.props;
-const [config, cart, optimize, showcase, categories] = await Promise.all([
+const [config, cart, optimize, showcase, categories, activeNotices] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
   Astro.props.showcaseLinks ?? showcaseAvailability(env.DB),
   Astro.props.menuCategories ?? usedCategories(env.DB, true),
+  notices(env.DB, true),
 ]);
 const menuLinks = [
   ...(showcase.highlights ? [{ href: '/#destaques', label: 'Destaques', icon: 'star' as const }] : []),
@@ -42,7 +45,7 @@ const accounts = plan.accounts;
 const custom = plan.optimization;
 const origin = optimize && canonicalOrigin(optimize, Astro.url, (env as Env & { STORE_ORIGIN?: string }).STORE_ORIGIN);
 const canonical = publicPage && origin ? new URL(publicPage.path, origin).href : '';
-const shareImage = (custom ? optimize?.image_id : null) ?? config.banner_id ?? config.mobile_banner_id;
+const shareImage = (custom ? optimize?.image_id : null) ?? config.hero_id;
 const image = origin ? new URL(publicPage?.image ?? (shareImage ? '/fotos/' + shareImage : store.banner), origin).href : '';
 const title = (custom && publicPage?.title) || (custom && publicPage?.home && optimize?.title) || Astro.props.title + ' · ' + config.name;
 const description = (custom && publicPage?.home && optimize?.description) || publicPage?.description || config.slogan;
@@ -94,6 +97,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       </div>
     </div>
   </header>
+  <NoticeBar items={activeNotices} />
   <dialog class="drawer" id="nav-dialog" aria-label="Menu principal">
     <div class="drawer-header">
       <button class="bare" data-close aria-label="Fechar menu">

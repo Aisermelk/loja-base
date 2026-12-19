@@ -2,7 +2,8 @@ import { CatalogError } from '../catalog/input.ts';
 import { discardStagedImages, insertImage, stageImage, thumbSuffix } from './media.ts';
 import { defaults, value } from './settings.ts';
 
-const imageColumns = { logo: 'logo_id', banner: 'banner_id', banner_mobile: 'mobile_banner_id' } as const;
+// O banner agora vem dos Destaques; Aparência guarda só a logo.
+const imageColumns = { logo: 'logo_id' } as const;
 export type StoreImageKind = keyof typeof imageColumns;
 
 export async function saveStoreImage(env: Env, form: FormData, kind: StoreImageKind) {

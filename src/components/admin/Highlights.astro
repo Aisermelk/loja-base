@@ -14,14 +14,14 @@ const editors = [undefined, ...rows];
 const productName = (id?: string | null) => products.find(item => item.id === id)?.name;
 ---
 <div class="list-head">
-  <p class="muted">{rows.length} {rows.length === 1 ? 'destaque' : 'destaques'} no carrossel</p>
+  <p class="muted">{rows.length} {rows.length === 1 ? 'destaque' : 'destaques'}</p>
   <div class="row">
     {rows.length > 1 && <a class="button secondary" href="?view=highlights&ordenar=1">Ordenar</a>}
     <button type="button" data-open="sheet-highlight-new">+ Novo destaque</button>
   </div>
 </div>
 
-{rows.length === 0 ? <p class="empty muted">Nenhum destaque cadastrado.</p> : (
+{rows.length === 0 ? <p class="empty muted">Nenhum destaque. Destaque com imagem vira o banner da página inicial; dois ou mais giram em carrossel.</p> : (
   <ul class="rows">
     {rows.map(row => {
       const image = row.image_id ?? products.find(item => item.id === row.product_id)?.cover_id;
@@ -30,14 +30,14 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           {image ? <img class="row-thumb" src={'/admin/media/' + image + '?t=sm'} alt="" loading="lazy" /> : <span class="row-thumb" />}
           <div class="main">
             <strong>{row.title}</strong>
-            <small class="muted">{productName(row.product_id) ?? 'Sem produto'} · posição {row.position}</small>
+            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'} · posição {row.position}</small>
           </div>
           <div class="side">
             <details class="more">
               <summary aria-label={'Ações de ' + row.title}><Icon name="more" /></summary>
               <div>
                 <button type="button" data-open={'sheet-highlight-' + row.id}>Editar</button>
-                <form method="post" data-confirm={'Retirar ' + row.title + ' do carrossel?'}>
+                <form method="post" data-confirm={'Excluir o destaque ' + row.title + '?'}>
                   <input type="hidden" name="action" value="delete" />
                   <input type="hidden" name="id" value={row.id} />
                   <button class="danger">Excluir</button>
@@ -61,6 +61,29 @@ const productName = (id?: string | null) => products.find(item => item.id === id
         <label>Título
           <input name="title" maxlength="120" required value={String(sent?.get('title') ?? editing?.title ?? '')} />
         </label>
+        <p class="muted">Com imagem, o destaque vira banner da página inicial. Só com produto, aparece como cartão na faixa Destaques.</p>
+        <div class="field wide">
+          <span class="field-label">Imagem para computador</span>
+          <select name="image_id" aria-label="Imagem para computador da biblioteca">
+            <option value="">Sem imagem</option>
+            {media.map(image => (
+              <option value={image.id} selected={image.id === (sent?.get('image_id') ?? editing?.image_id)}>{image.name}</option>
+            ))}
+          </select>
+          <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para computador" />
+          <small class="muted">Arte panorâmica, como 1920 × 800 px.</small>
+        </div>
+        <div class="field wide">
+          <span class="field-label">Imagem para celular (opcional)</span>
+          <select name="mobile_image_id" aria-label="Imagem para celular da biblioteca">
+            <option value="">Usar a de computador</option>
+            {media.map(image => (
+              <option value={image.id} selected={image.id === (sent?.get('mobile_image_id') ?? editing?.mobile_image_id)}>{image.name}</option>
+            ))}
+          </select>
+          <input name="mobile_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para celular" />
+          <small class="muted">Formato 3:2, como 1536 × 1024 px.</small>
+        </div>
         <label>Produto vinculado
           <select name="product_id">
             <option value="">Sem produto</option>
@@ -68,20 +91,9 @@ const productName = (id?: string | null) => products.find(item => item.id === id
               <option value={product.id} selected={product.id === (sent?.get('product_id') ?? editing?.product_id)}>{product.name}</option>
             ))}
           </select>
-          <small class="muted">O destaque vinculado usa a foto e o preço do produto. Sem produto, escolha uma imagem.</small>
+          <small class="muted">No banner, o clique leva ao produto.</small>
         </label>
-        <label>Imagem da biblioteca
-          <select name="image_id">
-            <option value="">Selecionar imagem</option>
-            {media.map(image => (
-              <option value={image.id} selected={image.id === (sent?.get('image_id') ?? editing?.image_id)}>{image.name}</option>
-            ))}
-          </select>
-        </label>
-        <label>Ou carregar uma imagem
-          <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" />
-        </label>
-        <label>Posição no carrossel
+        <label>Posição
           <input name="position" type="number" min="0" max="9999" value={String(sent?.get('position') ?? editing?.position ?? 0)} />
           <small class="muted">Os números menores aparecem primeiro.</small>
         </label>

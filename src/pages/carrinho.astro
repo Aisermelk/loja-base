@@ -13,8 +13,8 @@ const cart = await readCart(env.DB, Astro.cookies, Astro.locals.customer);
 const plan = features(Astro.locals.mode ?? 'loja');
 // Catálogo: sem pedido salvo; a sacola vira uma mensagem para o WhatsApp da loja.
 const catalog = !plan.orders;
-const couponCode = plan.extras ? readCouponCode(Astro.cookies) : '';
-const { coupon, message: couponMessage, nudge, accepted } = plan.extras
+const couponCode = plan.coupons ? readCouponCode(Astro.cookies) : '';
+const { coupon, message: couponMessage, nudge, accepted } = plan.coupons
   ? await cartCoupon(env.DB, couponCode, cart.subtotal)
   : { coupon: null, message: '', nudge: '', accepted: false };
 let sendLink = '';
@@ -124,7 +124,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
             <div class="between"><p>Total sem frete</p><strong>{money(cart.subtotal - coupon.discount_cents)}</strong></div>
           )}
           {nudge && <p class="notice">{nudge}</p>}
-          {plan.extras && <form id="cupom" class="coupon" method="post" action="/api/cupom">
+          {plan.coupons && <form id="cupom" class="coupon" method="post" action="/api/cupom">
             <label for="coupon-code">Cupom de desconto</label>
             {couponCode && accepted ? (
               <div class="between">

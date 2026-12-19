@@ -11,7 +11,7 @@ type SocialChannel = keyof typeof socialChannels;
 type PublicDetails = Partial<Record<SocialChannel | 'email' | 'whatsapp' | 'business_name' | 'tax_id' | 'maps', string>>;
 /** Link de compartilhamento do Google Maps (plano Loja). */
 export const mapsDomains = ['google.com', 'google.com.br', 'goo.gl'] as const;
-export type Settings = { name: string; slogan: string; instagram: string; low_stock: number; logo_id?: string | null; banner_id?: string | null; mobile_banner_id?: string | null; details?: PublicDetails };
+export type Settings = { name: string; slogan: string; instagram: string; low_stock: number; logo_id?: string | null; hero_id?: string | null; details?: PublicDetails };
 export const defaults: Settings = {
   name: store.name,
   slogan: store.slogan,
@@ -21,9 +21,12 @@ export const defaults: Settings = {
 
 export async function settings(db: D1Database) {
   const saved = await db
-    .prepare('SELECT name, slogan, instagram, low_stock, banner_id, mobile_banner_id, logo_id, public_details FROM store_settings WHERE id=1')
-    .first<Settings & { banner_id: string | null; mobile_banner_id: string | null; public_details: string }>();
-  if (!saved) return { ...defaults, banner_id: null, mobile_banner_id: null, logo_id: null };
+    // hero_id: imagem do primeiro destaque, usada como banner e imagem de compartilhamento.
+    .prepare(`SELECT name, slogan, instagram, low_stock, logo_id, public_details,
+      (SELECT image_id FROM storefront_highlights WHERE image_id IS NOT NULL ORDER BY position, rowid DESC LIMIT 1) AS hero_id
+      FROM store_settings WHERE id=1`)
+    .first<Settings & { hero_id: string | null; logo_id: string | null; public_details: string }>();
+  if (!saved) return { ...defaults, hero_id: null, logo_id: null };
   const { public_details, ...config } = saved;
   return { ...config, details: JSON.parse(public_details) as PublicDetails };
 }

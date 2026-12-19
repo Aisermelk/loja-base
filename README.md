@@ -8,10 +8,10 @@ Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers co
 | --- | --- |
 | `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `notes`) |
 | `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
-| `src/brand/` | Logo e banner padrão, usados até a lojista enviar os seus pelo painel |
+| `src/brand/` | Logo padrão (usada até a lojista enviar a sua) e imagem de compartilhamento padrão |
 | `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
 
-Nome, frase, logo, banners, contatos e redes sociais também podem ser trocados depois no painel, em **Configurações**.
+Nome, frase, logo, contatos e redes sociais também podem ser trocados depois no painel, em **Configurações**.
 
 ## Criar uma loja nova
 
@@ -50,11 +50,12 @@ A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Work
 
 - **Painel** (visão geral e checklist de lançamento)
 - **Vitrine**: Produtos | Categorias | Estoque
-- **Extras**: Destaques | Cupons
-- **Vendas**: Pedidos | Clientes, em lista com busca, período e status em chips. O clique abre o detalhe com as ações no topo.
-- **Entregas**, **Financeiro** (só o resumo dos pagamentos)
-- **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
-- No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo e banners) | Mídia
+- **Extras**: Destaques | Avisos | Cupons
+- **Vendas**: Pedidos | Clientes | Financeiro (só o resumo dos pagamentos). Pedidos e Clientes ficam em lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
+- **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Entregas | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
+- No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo) | Mídia
+
+No Catálogo o menu fica só com Painel, Vitrine e Extras (Destaques e Avisos); Vendas e Recursos somem.
 
 O que o plano não tem some do menu e do site e responde 404 no servidor. Os dados ficam guardados para quando o plano mudar. `?view=checkout` e `?view=mail` abrem Integrações.
 
@@ -80,7 +81,8 @@ O plano é escolhido em **Controle › Modelo** e só a chave de suporte pode mu
 |---|---|---|---|
 | Produtos, sacola, estoque ("Esgotado") | sim | sim | sim |
 | Pedido salvo, Vendas, Entregas, Financeiro | — (a sacola vai para o WhatsApp) | sim | sim |
-| Extras (destaques e cupons) | — | sim | sim |
+| Destaques (banner) e Avisos | sim | sim | sim |
+| Cupons | — | sim | sim |
 | Pagamento: Pix manual **ou** checkout | — | sim | sim |
 | Conta e login do comprador | — | — | sim |
 | SEO editável, Meta Pixel, GTM, GA4 | — (SEO automático) | — (SEO automático) | sim |
@@ -112,6 +114,22 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 - Retirada: **Pronto para retirar** → **Retirado**.
 
 Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
+
+## Destaques e banner
+
+O banner da página inicial é feito em **Extras › Destaques** (Aparência guarda só a logo):
+
+- Destaque **com imagem** vira banner. Cada um tem imagem para computador (panorâmica, como 1920 × 800 px) e, opcional, para celular (3:2, como 1536 × 1024 px); sem a de celular, usa a de computador. Com produto vinculado, o clique leva ao produto.
+- Nenhum destaque com imagem: sem banner. Um: banner fixo. Dois ou mais: carrossel que troca a cada 6,5 s, com bolinhas, arrastar no celular e pausa ao passar o mouse, focar ou tocar. Só a primeira imagem carrega na hora.
+- Destaque **só com produto** aparece como cartão na faixa **Destaques**, abaixo do banner.
+- A imagem do primeiro destaque também é a imagem de compartilhamento (quando a Otimização não define outra).
+- A migração `0031` transforma o banner antigo no destaque **Banner principal**.
+
+## Avisos
+
+Em **Extras › Avisos** ficam as frases da faixa logo abaixo da barra superior (ex.: "Frete grátis acima de R$ 199"), em todos os planos. Cada aviso tem texto (até 120 caracteres), link opcional (página da loja começando com `/` ou endereço `https`), posição e switch para ligar e desligar. Um aviso fica fixo; mais de um se alternam a cada 4,5 s, com setas pequenas e pausa ao passar o mouse ou tocar.
+
+Com "reduzir movimento" ativo no aparelho, nem o carrossel nem os avisos trocam sozinhos.
 
 ## Cupons
 
@@ -174,7 +192,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 
 ## Vitrine e sacola
 
-O banner em `src/brand/banner.svg` é um marcador neutro. Envie o banner da cliente em **Configurações** ou substitua o arquivo. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
+O banner da cliente é cadastrado em **Extras › Destaques**; `src/brand/banner.svg` só é usado como imagem de compartilhamento quando não há destaque com imagem. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
 
 Para abastecer a vitrine, envie as fotos em Biblioteca, selecione a capa e as fotos adicionais no produto e confira os saldos por SKU. Salve como Ativo. Os filtros de estoque exigem que a cor e o tamanho estejam disponíveis juntos na mesma variação.
 

@@ -32,7 +32,7 @@ const sitemap = new URL('/sitemap.xml', canonicalOrigin(saved, Astro.url, (env a
     </label>
     <label>Imagem de compartilhamento
       <select name="image_id">
-        <option value="">Usar o banner principal</option>
+        <option value="">Usar a imagem do primeiro destaque</option>
         {images.map(image => <option value={image.id} selected={image.id === current('image_id')}>{image.name}</option>)}
       </select>
     </label>

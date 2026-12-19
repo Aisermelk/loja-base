@@ -1,0 +1,124 @@
+---
+// Banner da página inicial, feito a partir dos Destaques com imagem.
+// Um destaque: banner fixo. Dois ou mais: carrossel (6,5 s, bolinhas, arrastar, pausa ao interagir).
+// Só a primeira imagem carrega na hora; com "reduzir movimento" não há troca automática.
+import { detail, photo } from '../../modules/shop/catalog';
+import type { HeroSlide } from '../../modules/shop/highlights';
+
+interface Props { slides: HeroSlide[] }
+const { slides } = Astro.props;
+const many = slides.length > 1;
+---
+{slides.length > 0 && (
+  <section class="hero" aria-label="Destaques da loja" aria-roledescription={many ? 'carrossel' : undefined} data-hero>
+    <div class="hero-track" data-track>
+      {slides.map((slide, index) => (
+        <a class="hero-slide" href={slide.product ? detail(slide.product) : '#colecao'}
+          aria-label={slide.title} aria-roledescription={many ? 'slide' : undefined}>
+          <picture>
+            {slide.mobile && <source media="(max-width: 760px)" srcset={photo(slide.mobile)} />}
+            <img src={photo(slide.image)} alt="" loading={index ? 'lazy' : 'eager'}
+              fetchpriority={index ? undefined : 'high'} decoding={index ? 'async' : undefined} />
+          </picture>
+        </a>
+      ))}
+    </div>
+    {many && (
+      <div class="hero-dots" data-dots>
+        {slides.map((slide, index) => (
+          <button type="button" class="bare" aria-label={'Ver ' + slide.title} aria-current={index ? undefined : 'true'} />
+        ))}
+      </div>
+    )}
+  </section>
+)}
+
+<script>
+  for (const hero of document.querySelectorAll<HTMLElement>('[data-hero]')) {
+    const track = hero.querySelector<HTMLElement>('[data-track]')!;
+    const dots = [...hero.querySelectorAll<HTMLButtonElement>('[data-dots] button')];
+    if (dots.length < 2) continue;
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let paused = false;
+    let timer = 0;
+    const go = (index: number) => track.scrollTo({
+      left: index * track.clientWidth, behavior: still.matches ? 'instant' : 'smooth',
+    });
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!paused && !still.matches && !document.hidden) timer = window.setTimeout(() => go((current + 1) % dots.length), 6500);
+    };
+    const pause = (value: boolean) => { paused = value; schedule(); };
+    track.addEventListener('scroll', () => {
+      const index = Math.round(track.scrollLeft / track.clientWidth);
+      if (index === current) return;
+      current = index;
+      dots.forEach((dot, i) => i === index ? dot.setAttribute('aria-current', 'true') : dot.removeAttribute('aria-current'));
+      schedule();
+    }, { passive: true });
+    dots.forEach((dot, index) => dot.addEventListener('click', () => go(index)));
+    hero.addEventListener('mouseenter', () => pause(true));
+    hero.addEventListener('mouseleave', () => pause(false));
+    hero.addEventListener('focusin', () => pause(true));
+    hero.addEventListener('focusout', () => pause(false));
+    hero.addEventListener('touchstart', () => pause(true), { passive: true });
+    hero.addEventListener('touchend', () => setTimeout(() => pause(false), 4000), { passive: true });
+    document.addEventListener('visibilitychange', schedule);
+    still.addEventListener('change', schedule);
+    schedule();
+  }
+</script>
+
+<style>
+  .hero { position: relative; background: var(--color-dark); }
+  .hero-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .hero-track::-webkit-scrollbar { display: none; }
+  .hero-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; }
+  .hero-slide:focus-visible { outline-offset: -4px; }
+  .hero-slide picture, .hero-slide img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 12 / 5;
+    object-fit: cover;
+  }
+  .hero-dots {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 2px;
+    padding: 2px 6px;
+    border-radius: 99px;
+    background: rgb(0 0 0 / .28);
+  }
+  .hero-dots button {
+    width: 22px;
+    height: 22px;
+    min-width: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+  .hero-dots button::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / .55);
+    transition: width .2s, background .2s;
+  }
+  .hero-dots button[aria-current]::before { width: 16px; border-radius: 99px; background: #fff; }
+  @media (max-width: 760px) {
+    .hero-slide picture, .hero-slide img { aspect-ratio: 3 / 2; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-dots button::before { transition: none; }
+  }
+</style>

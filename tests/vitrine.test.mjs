@@ -229,7 +229,7 @@ test('modelo exige confirmação com pedidos em andamento e mensagens do WhatsAp
 
 test('planos liberam recursos e o pagamento é Pix manual ou checkout, nunca os dois', async t => {
   const { db } = fixture(t);
-  assert.deepEqual(features('catalogo'), { orders: false, extras: false, integrations: false, accounts: false, optimization: false, maps: false, storeMail: false });
+  assert.deepEqual(features('catalogo'), { orders: false, coupons: false, integrations: false, accounts: false, optimization: false, maps: false, storeMail: false });
   assert.equal(features('vitrine').orders, true);
   assert.equal(features('vitrine').accounts, false);
   assert.equal(features('vitrine').optimization, false);

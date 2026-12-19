@@ -19,24 +19,35 @@ export async function saveHighlight(env: Env, form: FormData) {
   const product = value(form, 'product_id') || null;
   if (product && !await env.DB.prepare('SELECT 1 FROM products WHERE id=? AND deleted_at IS NULL').bind(product).first())
     throw new CatalogError('Selecione um produto disponível.');
-  const upload = form.get('image_upload');
-  const staged = upload && (typeof upload === 'string' || upload.size) ? await stageImage(env.MEDIA, upload, form.get('image_upload' + thumbSuffix)) : null;
+  const stage = (name: string) => {
+    const upload = form.get(name);
+    return upload && (typeof upload === 'string' || upload.size) ? stageImage(env.MEDIA, upload, form.get(name + thumbSuffix)) : null;
+  };
+  const staged = await stage('image_upload');
+  let stagedMobile = null;
+  try { stagedMobile = await stage('mobile_upload'); }
+  catch (error) { if (staged) await discardStagedImages(env, [staged]); throw error; }
+  const fresh = [staged, stagedMobile].filter(item => item !== null);
   try {
     const image = staged?.id ?? (value(form, 'image_id') || null);
+    // Imagem de celular é opcional: sem ela, o banner usa a imagem de computador.
+    const mobile = image ? stagedMobile?.id ?? (value(form, 'mobile_image_id') || null) : null;
+    if (!image && stagedMobile) throw new CatalogError('Adicione primeiro a imagem para computador.');
     if (!image && !product) throw new CatalogError('Vincule um produto ou adicione uma imagem.');
-    if (image && !staged && !await env.DB.prepare('SELECT 1 FROM media WHERE id=?').bind(image).first())
-      throw new CatalogError('Selecione uma imagem válida da Biblioteca.');
+    for (const [chosen, uploaded] of [[image, staged], [mobile, stagedMobile]] as const)
+      if (chosen && !uploaded && !await env.DB.prepare('SELECT 1 FROM media WHERE id=?').bind(chosen).first())
+        throw new CatalogError('Selecione uma imagem válida da Biblioteca.');
     const statement = id
-      ? env.DB.prepare('UPDATE storefront_highlights SET title=?,image_id=?,product_id=?,position=? WHERE id=?')
-      : env.DB.prepare('INSERT INTO storefront_highlights(title,image_id,product_id,position,id) VALUES(?,?,?,?,?)');
-    const update = statement.bind(title, image, product, Number(position), id || crypto.randomUUID());
-    const result = (await env.DB.batch([...(staged ? [insertImage(env.DB, staged)] : []), update])).at(-1);
+      ? env.DB.prepare('UPDATE storefront_highlights SET title=?,image_id=?,mobile_image_id=?,product_id=?,position=? WHERE id=?')
+      : env.DB.prepare('INSERT INTO storefront_highlights(title,image_id,mobile_image_id,product_id,position,id) VALUES(?,?,?,?,?,?)');
+    const update = statement.bind(title, image, mobile === image ? null : mobile, product, Number(position), id || crypto.randomUUID());
+    const result = (await env.DB.batch([...fresh.map(item => insertImage(env.DB, item)), update])).at(-1);
     if (!result?.meta.changes) {
-      if (staged) await deleteImage(env, staged.id);
+      for (const item of fresh) await deleteImage(env, item.id);
       throw new CatalogError('Destaque indisponível.');
     }
   } catch (error) {
-    if (staged) await discardStagedImages(env, [staged]);
+    if (fresh.length) await discardStagedImages(env, fresh);
     throw error;
   }
 }
