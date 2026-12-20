@@ -50,12 +50,12 @@ A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Work
 
 - **Painel** (visão geral e checklist de lançamento)
 - **Vitrine**: Produtos | Categorias | Estoque
-- **Extras**: Destaques | Avisos | Cupons
+- **Extras**: Destaques | Avisos | Blocos | Cupons
 - **Vendas**: Pedidos | Clientes | Financeiro (só o resumo dos pagamentos). Pedidos e Clientes ficam em lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
 - **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Entregas | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
-- No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo) | Mídia
+- No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo, parcelas no cartão e favoritos) | Mídia | Páginas
 
-No Catálogo o menu fica só com Painel, Vitrine e Extras (Destaques e Avisos); Vendas e Recursos somem.
+No Catálogo o menu fica só com Painel, Vitrine e Extras (Destaques, Avisos e Blocos, sem o cadastro de novidades); Vendas e Recursos somem.
 
 O que o plano não tem some do menu e do site e responde 404 no servidor. Os dados ficam guardados para quando o plano mudar. `?view=checkout` e `?view=mail` abrem Integrações.
 
@@ -69,6 +69,7 @@ O painel segue um padrão: botões pequenos do tamanho do texto (primário escur
 - **Criar**: um botão só (**+ Novo acesso**, **+ Novo cupom**, **+ Nova categoria**, **+ Nova tag**, **+ Novo destaque**, **+ Enviar imagens**, **Adicionar lead**). Novo produto continua em página própria.
 - **Ações de um item**: menu **⋯** na linha (Editar, Renovar link, Pausar, Excluir, Revogar). Excluir e revogar pedem confirmação.
 - **Filtros**: a busca fica sempre visível; o ícone de filtro (com o número de filtros ativos) abre o pop-up com status em chips com contagem, período (Hoje, 7 dias, 30 dias ou Personalizado) e os filtros da tela, mais **Limpar** e **Ver N resultados**. Os filtros ativos aparecem como chips removíveis. Tudo fica no endereço, então o voltar e o link funcionam.
+- **Ordenar**: o botão **Ordenar** abre um pop-up com a lista para arrastar pela alça ⠿ (ou usar ↑ ↓). Vale para produtos, categorias, subcategorias, tags, destaques, avisos, vantagens, faixas de preço e páginas. Item novo entra no fim.
 - **Link direto para um editor**: `?abrir=<id do pop-up>`, por exemplo `/admin/?view=delivery&abrir=sheet-national`.
 
 Para criar uma tela nova: componente `Sheet.astro` para o pop-up (o `<form>` termina com `<div class="sheet-foot">`), `Filters.astro` para busca e filtros, classes `.tile`, `.rows`, `.list-head` e `details.more`. O comportamento está em `src/scripts/admin-ui.ts`.
@@ -119,12 +120,15 @@ Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ain
 
 Modelos para mostrar a clientes ficam em `/modelos/...`, fora do menu, sem indexação (`noindex`) e sem usar o tema nem os dados da loja:
 
-- **`/modelos/joias`**: Tierra Atelier, joalheria fina em dourado. Faixa de avisos, topo com logo centralizada e categorias, banner em carrossel, categorias em círculos, Lançamentos, bloco do ateliê, Mais desejados, presentes por valor, vantagens, newsletter e rodapé. Os dados de exemplo estão em `src/templates/joias/data.ts` e as ilustrações (SVG, sem fotos) em `src/templates/joias/art.ts`. A estrutura segue o painel (Avisos, Destaques, Categorias, Produtos) para ser ligada a ele depois.
+- **`/modelos/joias`**: Tierra Atelier, joalheria fina em dourado. Faixa de avisos, topo com logo centralizada e categorias, banner em carrossel, categorias em círculos, Lançamentos, bloco Sobre, Mais desejados, presentes por valor, vantagens, novidades e rodapé.
+  - Ligado ao painel (`src/templates/joias/live.ts`): Avisos, Destaques, categorias em destaque com foto, produtos (material, etiqueta, parcelas), Blocos e Páginas. Cada seção que a loja ainda não preencheu usa o exemplo.
+  - `/modelos/joias/?exemplo=1` mostra só o exemplo (dados em `src/templates/joias/data.ts`, ilustrações SVG em `art.ts`).
 
 ## Destaques e banner
 
 O banner da página inicial é feito em **Extras › Destaques** (Aparência guarda só a logo):
 
+- **Texto sobre o banner** (opcional, por destaque): chamada, frase, texto do botão e cor do texto (escuro ou claro). No computador o texto fica sobre a imagem, à esquerda; no celular, logo abaixo dela.
 - Destaque **com imagem** vira banner. Cada um tem imagem para computador (panorâmica, como 1920 × 800 px) e, opcional, para celular (3:2, como 1536 × 1024 px); sem a de celular, usa a de computador. Com produto vinculado, o clique leva ao produto.
 - Nenhum destaque com imagem: sem banner. Um: banner fixo. Dois ou mais: carrossel que troca a cada 6,5 s, com bolinhas, arrastar no celular e pausa ao passar o mouse, focar ou tocar. Só a primeira imagem carrega na hora.
 - Destaque **só com produto** aparece como cartão na faixa **Destaques**, abaixo do banner.
@@ -136,6 +140,29 @@ O banner da página inicial é feito em **Extras › Destaques** (Aparência gua
 Em **Extras › Avisos** ficam as frases da faixa logo abaixo da barra superior (ex.: "Frete grátis acima de R$ 199"), em todos os planos. Cada aviso tem texto (até 120 caracteres), link opcional (página da loja começando com `/` ou endereço `https`), posição e switch para ligar e desligar. Um aviso fica fixo; mais de um se alternam a cada 4,5 s, com setas pequenas e pausa ao passar o mouse ou tocar.
 
 Com "reduzir movimento" ativo no aparelho, nem o carrossel nem os avisos trocam sozinhos.
+
+## Blocos da página inicial
+
+Em **Extras › Blocos**, todos desligados até a loja preencher:
+
+- **Vantagens**: faixa com ícone, título e frase (frete, parcelas, troca, garantia…). Cada uma tem switch; **Ordenar** muda a ordem.
+- **Presentes por valor** (título editável em **Renomear**): faixas como "Até R$ 300" com foto opcional. O clique abre a coleção filtrada por preço (`/?preco=0-300`, `/?preco=1000-`), com o filtro em chip removível.
+- **Sobre a loja**: chamada, título, texto, botão com link e foto. Aparece só com o switch ligado.
+- **Cadastro de novidades** (Vitrine e Loja): campo de e-mail na página inicial. Cada e-mail vira um lead em **Vendas › Clientes** (sem repetir), com proteção contra robôs e limite de tentativas.
+
+## Vitrine: opções de exibição
+
+Tudo desligado por padrão e disponível em todos os planos:
+
+- **Categorias em círculo** (Vitrine › Categorias): as categorias em destaque aparecem em círculos com foto na página inicial. Desligado, só com o nome. A foto é escolhida no pop-up de cada categoria (Biblioteca ou envio).
+- **Material** do produto (ex.: "Ouro amarelo 18k"): campo no editor; aparece no cartão e na página do produto.
+- **Etiqueta**: uma tag marcada como **Mostrar como etiqueta** aparece sobre a foto do cartão (até duas, na ordem das tags).
+- **Parcelas no cartão** (Configurações › Aparência): máximo de parcelas sem juros e parcela mínima opcional. O cartão e o produto mostram "6x de R$ 21,65 sem juros". Confira se o checkout usa o mesmo parcelamento.
+- **Favoritos** (Configurações › Aparência): coração no cartão e no produto, ícone com contador no topo e a página `/favoritos/`. Sem login, a lista fica num cookie do aparelho (até 60 peças, por um ano). Na Loja, com login, fica na conta (**Minha conta › Favoritos**), e ao entrar o que estava no aparelho passa para a conta.
+
+## Páginas
+
+Em **Configurações › Páginas** a loja cria páginas próprias (Trocas e devoluções, Guia de tamanhos, Cuidados com as peças…), em `/pagina/<endereço>/`. Cada página ligada vira um link no rodapé, na ordem do **Ordenar**. O texto é simples: linha em branco separa parágrafos, `## ` no começo da linha vira subtítulo e linhas com `- ` viram lista.
 
 ## Cupons
 
@@ -201,6 +228,8 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 O banner da cliente é cadastrado em **Extras › Destaques**; `src/brand/banner.svg` só é usado como imagem de compartilhamento quando não há destaque com imagem. As fotos, quantidades e preços do catálogo devem ser cadastrados no painel. A instalação começa com a coleção vazia. Nenhum dado fictício acompanha as migrações.
 
 Para abastecer a vitrine, envie as fotos em Biblioteca, selecione a capa e as fotos adicionais no produto e confira os saldos por SKU. Salve como Ativo. Os filtros de estoque exigem que a cor e o tamanho estejam disponíveis juntos na mesma variação.
+
+A sacola abre em pop-up lateral pelo ícone do topo e logo depois de adicionar uma peça (compra rápida ou página do produto), com quantidade, remover, subtotal e **Finalizar compra** (no Catálogo, **Ver sacola e enviar**, que leva ao envio pelo WhatsApp). A página `/carrinho/` continua com cupom e envio; sem JavaScript, o ícone leva direto para ela.
 
 Para visitantes, a sacola usa um cookie HTTP-only por até 30 dias, com os códigos das variações e quantidades. Aceita até 50 variações distintas. O servidor reconsulta as peças publicadas no D1 e calcula o subtotal em centavos. Ao abrir a sacola, o sistema remove itens indisponíveis e limita quantidades ao saldo existente. Adicionar à sacola não reserva nem desconta o estoque. O checkout revalida preços e estoque ao criar o pedido.
 
