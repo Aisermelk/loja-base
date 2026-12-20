@@ -1,13 +1,17 @@
 ---
-// Modelo de vitrine para joalheria: "Tierra Atelier" (dados de exemplo).
-// Página isolada: não usa o tema nem os dados da loja, não aparece no menu e não é indexada.
-// Para ligar ao painel depois: notices ← Avisos, slides ← Destaques, categories ← Categorias, produtos ← Produtos.
+// Modelo de vitrine para joalheria: "Tierra Atelier". Não aparece no menu e não é indexada.
+// Ligado ao painel: Avisos, Destaques, Categorias em destaque (com foto), Produtos (material, etiquetas, parcelas),
+// Blocos (Sobre, faixas de preço, vantagens, novidades) e Páginas. O que a loja não preencheu usa o exemplo.
+// /modelos/joias/?exemplo=1 mostra só os dados de exemplo.
+import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
-import { bannerArt, pieceArt } from '../../templates/joias/art';
-import { brand, categories, favorites, footer, gifts, installment, launches, menu, money, notices, services, slides, type Product } from '../../templates/joias/data';
+import ShopIcon from '../../components/shop/Icon.astro';
+import { money } from '../../modules/shop/catalog';
+import { tierra, type Visual } from '../../templates/joias/live';
 Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-let art = 0;
-const uid = () => 'a' + art++;
+const d = await tierra(env.DB, Astro.url.searchParams.has('exemplo'));
+const { brand } = d;
+const img = (visual: Visual) => 'image' in visual ? visual.image : '';
 const icons = {
   search: 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Zm5.3-2.2L21 21',
   user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9c.8-4 4-6 8-6s7.2 2 8 6',
@@ -28,7 +32,7 @@ const icons = {
     <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 
     <aside class="ta-notice" aria-label="Avisos" data-notices>
-      {notices.map((text, i) => <span hidden={i > 0}>{text}</span>)}
+      {d.notices.map((notice, i) => notice.href ? <a href={notice.href} hidden={i > 0}>{notice.text}</a> : <span hidden={i > 0}>{notice.text}</span>)}
     </aside>
 
     <header class="ta-head">
@@ -43,8 +47,8 @@ const icons = {
           </form>
         </div>
         <a class="ta-logo" href="#conteudo" aria-label={brand.name}>
-          <span class="ta-logo-main">Tierra</span>
-          <span class="ta-logo-sub">Atelier</span>
+          <span class="ta-logo-main">{brand.name.split(' ')[0]}</span>
+          {brand.name.split(' ').length > 1 && <span class="ta-logo-sub">{brand.name.split(' ').slice(1).join(' ')}</span>}
         </a>
         <div class="ta-side ta-end">
           <button class="ta-icon ta-mobile" type="button" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.search} /></svg></button>
@@ -54,75 +58,79 @@ const icons = {
         </div>
       </div>
       <nav class="ta-nav" aria-label="Categorias">
-        {menu.map(item => <a href="#vitrine">{item}</a>)}
+        {d.menu.map(item => <a href={item.href}>{item.label}</a>)}
       </nav>
     </header>
 
     <dialog class="ta-drawer" aria-label="Menu" data-drawer>
       <div class="ta-drawer-head">
-        <span class="ta-logo-main small">Tierra</span>
+        <span class="ta-logo-main small">{brand.name.split(' ')[0]}</span>
         <button class="ta-icon" type="button" aria-label="Fechar menu" data-drawer-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.close} /></svg></button>
       </div>
-      <nav aria-label="Categorias">{menu.map(item => <a href="#vitrine" data-drawer-close>{item}</a>)}</nav>
+      <nav aria-label="Categorias">{d.menu.map(item => <a href={item.href} data-drawer-close>{item.label}</a>)}</nav>
       <div class="ta-drawer-foot"><a href="#">Minha conta</a><a href="#">Lista de desejos</a><a href="#">Fale conosco</a></div>
     </dialog>
 
     <main id="conteudo">
       <section class="ta-hero" aria-label="Destaques" aria-roledescription="carrossel" data-hero>
         <div class="ta-hero-track" data-track>
-          {slides.map((slide, i) => (
-            <a class:list={['ta-slide', { dark: slide.dark }]} href="#vitrine" aria-label={slide.title} aria-roledescription="slide">
-              <div class="ta-slide-art desk" set:html={bannerArt(slide.piece, slide.tone, uid())} />
-              <div class="ta-slide-art cel" set:html={bannerArt(slide.piece, slide.tone, uid(), true)} />
-              <div class="ta-slide-copy">
-                <small>{slide.kicker}</small>
+          {d.slides.map((slide, i) => (
+            <a class:list={['ta-slide', { dark: slide.dark }]} href={slide.href} aria-label={slide.title} aria-roledescription="slide">
+              {img(slide.desk) ? <img class="ta-slide-art desk ta-photo" src={img(slide.desk)} alt="" loading={i ? 'lazy' : 'eager'} />
+                : <div class="ta-slide-art desk" set:html={(slide.desk as { art: string }).art} />}
+              {img(slide.cel) ? <img class="ta-slide-art cel ta-photo" src={img(slide.cel)} alt="" loading="lazy" />
+                : <div class="ta-slide-art cel" set:html={(slide.cel as { art: string }).art} />}
+              {(slide.kicker || slide.text || slide.cta || !d.live || !img(slide.desk)) && <div class="ta-slide-copy">
+                {slide.kicker && <small>{slide.kicker}</small>}
                 {i === 0 ? <h1>{slide.title}</h1> : <h2>{slide.title}</h2>}
-                <p>{slide.text}</p>
-                <span class="ta-button">{slide.cta}</span>
-              </div>
+                {slide.text && <p>{slide.text}</p>}
+                {slide.cta && <span class="ta-button">{slide.cta}</span>}
+              </div>}
             </a>
           ))}
         </div>
         <div class="ta-dots" data-dots>
-          {slides.map((slide, i) => <button type="button" aria-label={'Ver ' + slide.title} aria-current={i ? undefined : 'true'} />)}
+          {d.slides.length > 1 && d.slides.map((slide, i) => <button type="button" aria-label={'Ver ' + slide.title} aria-current={i ? undefined : 'true'} />)}
         </div>
       </section>
 
       <section class="ta-wrap ta-section" aria-labelledby="t-cat">
         <h2 id="t-cat" class="ta-title">Compre por categoria</h2>
         <div class="ta-cats">
-          {categories.map(cat => (
-            <a href="#vitrine" class="ta-cat">
-              <span class="ta-cat-art" set:html={pieceArt(cat.piece, cat.tone, uid())} />
+          {d.categories.map(cat => (
+            <a href={cat.href} class="ta-cat">
+              {img(cat.visual) ? <span class="ta-cat-art"><img class="ta-photo" src={img(cat.visual)} alt="" loading="lazy" /></span>
+                : <span class="ta-cat-art" set:html={(cat.visual as { art: string }).art} />}
               <span>{cat.name}</span>
             </a>
           ))}
         </div>
       </section>
 
-      {[{ id: 'vitrine', title: 'Lançamentos', items: launches }, { id: 'desejados', title: 'Mais desejados', items: favorites }].map((row, index) => (
+      {d.rows.map((row, index) => (
         <>
           <section class="ta-wrap ta-section" id={row.id} aria-labelledby={'t-' + row.id}>
             <div class="ta-row-head">
               <h2 id={'t-' + row.id} class="ta-title">{row.title}</h2>
-              <a href="#" class="ta-link">Ver tudo</a>
+              <a href={row.href} class="ta-link">Ver tudo</a>
             </div>
             <ul class="ta-grid">
-              {row.items.map((item: Product) => (
+              {row.items.map(item => (
                 <li class="ta-card">
-                  <a href="#" class="ta-card-art">
-                    <span set:html={pieceArt(item.piece, item.tone, uid())} />
+                  <a href={item.href} class="ta-card-art">
+                    {img(item.visual) ? <span><img class="ta-photo" src={img(item.visual)} alt={item.name} loading="lazy" /></span>
+                      : <span set:html={(item.visual as { art: string }).art} />}
                     {item.tag && <em class="ta-tag">{item.tag}</em>}
-                    {item.compare && <em class="ta-tag off">-{Math.round((1 - item.price / item.compare) * 100)}%</em>}
+                    {item.compare && item.compare > item.price && <em class="ta-tag off">-{Math.round((1 - item.price / item.compare) * 100)}%</em>}
                   </a>
                   <button class="ta-fav" type="button" aria-label={'Favoritar ' + item.name} aria-pressed="false" data-fav>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.heart} /></svg>
                   </button>
                   <div class="ta-card-info">
-                    <h3><a href="#">{item.name}</a></h3>
-                    <p class="ta-material">{item.material}</p>
-                    <p class="ta-price">{item.compare && <s>{money(item.compare)}</s>} <strong>{money(item.price)}</strong></p>
-                    <p class="ta-install">{installment(item.price)}</p>
+                    <h3><a href={item.href}>{item.name}</a></h3>
+                    {item.material && <p class="ta-material">{item.material}</p>}
+                    <p class="ta-price">{item.compare && item.compare > item.price && <s>{money(item.compare)}</s>} <strong>{money(item.price)}</strong></p>
+                    {item.installment && <p class="ta-install">{item.installment}</p>}
                   </div>
                 </li>
               ))}
@@ -130,12 +138,13 @@ const icons = {
           </section>
           {index === 0 && (
             <section class="ta-story" aria-labelledby="t-story">
-              <div class="ta-story-art" set:html={bannerArt('necklace', 'night', uid(), true)} />
+              {img(d.story.visual) ? <img class="ta-story-art ta-photo" src={img(d.story.visual)} alt="" loading="lazy" />
+                : <div class="ta-story-art" set:html={(d.story.visual as { art: string }).art} />}
               <div class="ta-story-copy">
-                <small>O ateliê</small>
-                <h2 id="t-story">Feito à mão, peça por peça</h2>
-                <p>Cada joia nasce no nosso ateliê: do desenho ao polimento final, com ouro 18k certificado e pedras escolhidas uma a uma.</p>
-                <a href="#" class="ta-button light">Conhecer o ateliê</a>
+                {d.story.kicker && <small>{d.story.kicker}</small>}
+                <h2 id="t-story">{d.story.title}</h2>
+                {d.story.text && <p>{d.story.text}</p>}
+                {d.story.cta && <a href={d.story.href ?? '#'} class="ta-button light">{d.story.cta}</a>}
               </div>
             </section>
           )}
@@ -143,11 +152,12 @@ const icons = {
       ))}
 
       <section class="ta-wrap ta-section" aria-labelledby="t-gift">
-        <h2 id="t-gift" class="ta-title">Presentes por valor</h2>
+        <h2 id="t-gift" class="ta-title">{d.giftsTitle}</h2>
         <div class="ta-gifts">
-          {gifts.map(gift => (
-            <a href="#" class="ta-gift">
-              <span class="ta-gift-art" set:html={pieceArt(gift.piece, gift.tone, uid())} />
+          {d.gifts.map(gift => (
+            <a href={gift.href} class="ta-gift">
+              {img(gift.visual) ? <img class="ta-gift-art ta-photo" src={img(gift.visual)} alt="" loading="lazy" />
+                : <span class="ta-gift-art" set:html={(gift.visual as { art: string }).art} />}
               <span class="ta-gift-label">{gift.label}</span>
             </a>
           ))}
@@ -156,9 +166,10 @@ const icons = {
 
       <section class="ta-services" aria-label="Vantagens">
         <ul class="ta-wrap">
-          {services.map(service => (
+          {d.services.map(service => (
             <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[service.icon]} /></svg>
+              {Object.hasOwn(icons, service.icon) ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[service.icon as keyof typeof icons]} /></svg>
+                : <ShopIcon name={service.icon as 'star'} size={26} />}
               <div><strong>{service.title}</strong><small>{service.text}</small></div>
             </li>
           ))}
@@ -166,10 +177,11 @@ const icons = {
       </section>
 
       <section class="ta-news" aria-labelledby="t-news">
-        <h2 id="t-news">Receba as novidades do ateliê</h2>
-        <p>Lançamentos e convites para coleções antes de todo mundo.</p>
-        <form data-demo>
-          <input type="email" placeholder="Seu e-mail" aria-label="Seu e-mail" required />
+        <h2 id="t-news">{d.news.title}</h2>
+        {d.news.text && <p>{d.news.text}</p>}
+        <form data-demo={d.news.real ? undefined : ''} method="post" action={d.news.real ? '/api/novidades' : undefined}>
+          <input type="email" name="email" placeholder="Seu e-mail" aria-label="Seu e-mail" required />
+          {d.news.real && <input type="text" name="site" tabindex="-1" autocomplete="off" hidden />}
           <button type="submit" class="ta-button">Cadastrar</button>
         </form>
       </section>
@@ -178,17 +190,17 @@ const icons = {
     <footer class="ta-foot">
       <div class="ta-wrap ta-foot-grid">
         <div>
-          <span class="ta-logo-main small light">Tierra</span>
-          <p>{brand.tagline}.</p>
+          <span class="ta-logo-main small light">{brand.name.split(' ')[0]}</span>
+          <p>{brand.tagline.replace(/\.$/, "")}.</p>
         </div>
-        {footer.map(col => (
+        {d.footer.map(col => (
           <details class="ta-foot-col" open>
             <summary>{col.title}</summary>
-            <ul>{col.links.map(link => <li><a href="#">{link}</a></li>)}</ul>
+            <ul>{col.links.map(link => <li><a href={link.href}>{link.label}</a></li>)}</ul>
           </details>
         ))}
       </div>
-      <p class="ta-wrap ta-legal">© {new Date().getFullYear()} {brand.name} · Modelo de demonstração da loja-base · Imagens ilustrativas</p>
+      <p class="ta-wrap ta-legal">© {new Date().getFullYear()} {brand.name} · {d.live ? 'Modelo Tierra da loja-base' : 'Modelo de demonstração da loja-base · Imagens ilustrativas'}</p>
     </footer>
   </div>
 </Base>
@@ -280,6 +292,8 @@ const icons = {
   .ta ul { list-style: none; padding: 0; }
   .ta a { text-decoration: none; }
   .ta svg { display: block; }
+  :where(.ta) .ta-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+  :where(.ta) img.ta-slide-art { height: auto; }
   .ta :global(svg[role=presentation]) { width: 100%; height: 100%; display: block; }
   .ta .ta-wrap { width: min(1240px, 100% - 40px); margin-inline: auto; }
   .skip { position: absolute; left: -999px; }
