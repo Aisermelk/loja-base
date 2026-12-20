@@ -178,6 +178,7 @@ const available = options.some((v) => v.stock > 0);
 </Shop>
 <script>
   import type { Option } from '../../modules/shop/catalog';
+  import { messages } from '../../modules/shop/cart';
   const image = document.querySelector<HTMLImageElement>('#main-photo');
   const zoom = document.querySelector<HTMLDialogElement>('#zoom');
   if (image && zoom) {
@@ -243,6 +244,32 @@ const available = options.some((v) => v.stock > 0);
     more.addEventListener('click', () => {
       qty.stepUp();
       sync();
+    });
+    // Adicionar sem sair da página: a sacola abre em pop-up. Se algo falhar, envia o formulário normalmente.
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const selected = options.find((v) => v.id === id.value);
+      const amount = Number(qty.value) || 1;
+      submit.disabled = true;
+      try {
+        const response = await fetch('/api/sacola', {
+          method: 'POST', headers: { Accept: 'application/json' },
+          body: new URLSearchParams(new FormData(form) as unknown as Record<string, string>),
+        });
+        if (!response.ok) throw new Error();
+        const { result } = await response.json() as { result: keyof typeof messages };
+        if (result === 'add') {
+          if (selected) selected.left = Math.max(0, selected.left - amount);
+          qty.value = '1';
+          sync();
+          document.dispatchEvent(new CustomEvent('cart:open', { detail: messages.add }));
+        } else {
+          sync();
+          status.textContent = messages[result] ?? messages.invalid;
+        }
+      } catch {
+        form.submit();
+      }
     });
     sync();
   }

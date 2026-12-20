@@ -10,6 +10,7 @@ import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseAvailability } from '../modules/shop/catalog';
 import { notices } from '../modules/shop/notices';
 import NoticeBar from '../components/shop/NoticeBar.astro';
+import CartDrawer from '../components/shop/CartDrawer.astro';
 import { footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
 import { display as displayOptions } from '../modules/shop/display';
@@ -159,6 +160,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       </button>
     </form>
   </dialog>
+  <CartDrawer {cart} checkout={plan.orders} />
   <main id="conteudo">
     <slot />
   </main>

@@ -63,7 +63,11 @@ import Icon from './Icon.astro';
         if (!response.ok) throw new Error();
         const options = await response.json() as Omit<Option, 'stock'>[];
         if (options.length === 0) announce('Este produto está esgotado.');
-        else if (options.length === 1) announce(messages[await add(options[0]!.id)]);
+        else if (options.length === 1) {
+          const result = await add(options[0]!.id);
+          if (result === 'add') document.dispatchEvent(new CustomEvent('cart:open', { detail: messages.add }));
+          else announce(messages[result]);
+        }
         else {
           title.textContent = button.dataset.productName ?? '';
           error.textContent = '';
@@ -93,7 +97,7 @@ import Icon from './Icon.astro';
       const result = await add(select.value);
       if (result === 'add') {
         dialog.close();
-        announce(messages.add);
+        document.dispatchEvent(new CustomEvent('cart:open', { detail: messages.add }));
       } else if (dialog.open) error.textContent = messages[result];
       else announce(messages[result]);
     } catch {

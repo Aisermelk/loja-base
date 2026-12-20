@@ -1,0 +1,142 @@
+---
+// Sacola em pop-up lateral: abre pelo ícone da sacola e logo depois de adicionar um produto.
+// Sem JavaScript, o ícone leva para /carrinho/ e os botões enviam o formulário normalmente.
+import Icon from './Icon.astro';
+import { detail, money, photo } from '../../modules/shop/catalog';
+import type { Cart } from '../../modules/shop/cart';
+interface Props { cart: Cart; checkout: boolean }
+const { cart, checkout } = Astro.props;
+---
+<dialog class="cart-drawer" id="cart-dialog" aria-labelledby="cart-drawer-title">
+  <div class="cart-drawer-head">
+    <h2 id="cart-drawer-title">Sacola <small data-cart-count>{cart.count ? `(${cart.count})` : ''}</small></h2>
+    <button class="bare" data-close aria-label="Fechar sacola"><Icon name="close" /></button>
+  </div>
+  <div class="cart-drawer-body" data-cart-body>
+    {cart.count === 0 ? (
+      <div class="cart-drawer-empty">
+        <Icon name="bag" size={32} />
+        <p>Sua sacola está vazia.</p>
+        <a class="cta" href="/#colecao">Ver a coleção</a>
+      </div>
+    ) : (
+      <>
+        <ul class="cart-drawer-lines">
+          {cart.items.map(item => (
+            <li>
+              <a class="cart-drawer-photo" href={detail(item.product_id)} aria-label={item.name}>
+                {item.cover ? <img src={photo(item.cover, 'sm')} alt="" loading="lazy" /> : <Icon name="product" size={28} />}
+              </a>
+              <div class="cart-drawer-info">
+                <a href={detail(item.product_id)}>{item.name}</a>
+                <small>{[item.color, item.size].filter(Boolean).join(' · ')}</small>
+                {item.note && <small>Obs.: {item.note}</small>}
+                <form method="post" action="/api/sacola" class="cart-drawer-actions">
+                  <input type="hidden" name="id" value={item.id} />
+                  {item.note && <input type="hidden" name="note" value={item.note} />}
+                  <input type="hidden" name="action" value="set" />
+                  <span class="cart-drawer-qty">
+                    <button class="bare" name="quantity" value={item.quantity - 1} disabled={item.quantity <= 1} aria-label={'Diminuir ' + item.name}><Icon name="minus" size={14} /></button>
+                    <span aria-label="Quantidade">{item.quantity}</span>
+                    <button class="bare" name="quantity" value={item.quantity + 1} disabled={item.quantity >= item.stock} aria-label={'Aumentar ' + item.name}><Icon name="plus" size={14} /></button>
+                  </span>
+                  <button class="bare under" name="remove" value="1">Remover</button>
+                </form>
+              </div>
+              <strong>{money(item.quantity * item.price_cents)}</strong>
+            </li>
+          ))}
+        </ul>
+        <div class="cart-drawer-foot">
+          <p class="between"><span>Subtotal</span><strong>{money(cart.subtotal)}</strong></p>
+          <small>{checkout ? 'Frete e cupom na próxima etapa.' : 'Você envia o pedido pelo WhatsApp na sacola.'}</small>
+          <a class="cta" href={checkout ? '/checkout/' : '/carrinho/'}>{checkout ? 'Finalizar compra' : 'Ver sacola e enviar'} <Icon name="arrow" size={17} /></a>
+          {checkout && <a class="cart-drawer-link" href="/carrinho/">Ver sacola completa</a>}
+        </div>
+      </>
+    )}
+  </div>
+  <p class="cart-drawer-status" role="status" aria-live="polite" data-cart-status></p>
+</dialog>
+
+<style>
+  .cart-drawer { margin: 0 0 0 auto; width: min(94vw, 400px); height: 100dvh; max-height: 100dvh; padding: 0; background: var(--color-bg); }
+  .cart-drawer[open] { display: flex; flex-direction: column; }
+  .cart-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--color-border); }
+  .cart-drawer-head h2 { font-size: 20px; }
+  .cart-drawer-head small { color: var(--color-text-muted); font: inherit; font-size: 15px; }
+  .cart-drawer-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .cart-drawer-lines { flex: 1; overflow-y: auto; margin: 0; padding: 4px 20px; list-style: none; }
+  .cart-drawer-lines li { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--color-border); }
+  .cart-drawer-photo { display: grid; place-items: center; aspect-ratio: 4 / 5; background: var(--color-soft); overflow: hidden; }
+  .cart-drawer-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .cart-drawer-info { display: grid; align-content: start; gap: 3px; min-width: 0; }
+  .cart-drawer-info > a { font-size: 14px; overflow-wrap: anywhere; }
+  .cart-drawer-info small { color: var(--color-text-muted); font-size: 12px; }
+  .cart-drawer-lines strong { font: 600 14px var(--sans, inherit); white-space: nowrap; }
+  .cart-drawer-actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  .cart-drawer-qty { display: inline-flex; align-items: center; border: 1px solid var(--color-border); }
+  .cart-drawer-qty button { width: 30px; height: 30px; display: grid; place-items: center; }
+  .cart-drawer-qty span { min-width: 22px; text-align: center; font-size: 13px; }
+  .cart-drawer-actions .under { font-size: 12px; }
+  .cart-drawer-foot { display: grid; gap: 8px; padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); }
+  .cart-drawer-foot .between { display: flex; justify-content: space-between; align-items: baseline; margin: 0; }
+  .cart-drawer-foot strong { font-size: 20px; }
+  .cart-drawer-lines li { grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .cart-drawer-foot small { color: var(--color-text-muted); font-size: 12px; }
+  .cart-drawer-foot .cta { justify-content: center; }
+  .cart-drawer-link { text-align: center; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+  .cart-drawer-empty { display: grid; justify-items: center; align-content: center; gap: 12px; flex: 1; padding: 24px; text-align: center; color: var(--color-text-muted); }
+  .cart-drawer-status { margin: 0; padding: 0 20px; font-size: 13px; }
+  .cart-drawer-status:empty { display: none; }
+  .cart-drawer[aria-busy='true'] .cart-drawer-body { opacity: .6; pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cart-drawer[open] { animation: cart-in .22s ease-out; }
+    @keyframes cart-in { from { transform: translateX(24px); opacity: 0; } }
+  }
+</style>
+
+<script>
+  // Troca o conteúdo da sacola pelo da página atual recarregada (o servidor é quem monta a lista).
+  const dialog = document.querySelector<HTMLDialogElement>('#cart-dialog')!;
+  const status = dialog.querySelector<HTMLElement>('[data-cart-status]')!;
+  async function refresh() {
+    const html = await (await fetch('/carrinho/', { headers: { Accept: 'text/html' } })).text();
+    const fresh = new DOMParser().parseFromString(html, 'text/html');
+    const body = fresh.querySelector('#cart-dialog [data-cart-body]');
+    if (body) dialog.querySelector('[data-cart-body]')!.replaceWith(document.importNode(body, true));
+    dialog.querySelector('[data-cart-count]')!.textContent = fresh.querySelector('#cart-dialog [data-cart-count]')?.textContent ?? '';
+    const count = fresh.querySelector('.bag-link .count')?.textContent ?? '0';
+    for (const badge of document.querySelectorAll('.bag-link .count')) badge.textContent = count;
+    document.querySelector('.bag-link')?.setAttribute('aria-label', 'Sacola, ' + count + (count === '1' ? ' item' : ' itens'));
+  }
+  async function open(message = '') {
+    status.textContent = message;
+    if (!dialog.open) dialog.showModal();
+    dialog.setAttribute('aria-busy', 'true');
+    try { await refresh(); } finally { dialog.removeAttribute('aria-busy'); }
+  }
+  document.addEventListener('cart:open', (event) => void open((event as CustomEvent<string>).detail ?? ''));
+  if (!location.pathname.startsWith('/carrinho') && !location.pathname.startsWith('/checkout')) {
+    document.querySelector('.bag-link')?.addEventListener('click', (event) => { event.preventDefault(); void open(); });
+  }
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog || (event.target as HTMLElement).closest('[data-close]')) dialog.close();
+  });
+  dialog.addEventListener('submit', async (event) => {
+    const form = event.target as HTMLFormElement;
+    event.preventDefault();
+    const body = new URLSearchParams(new FormData(form, (event as SubmitEvent).submitter) as unknown as Record<string, string>);
+    dialog.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch('/api/sacola', { method: 'POST', body, headers: { Accept: 'application/json' } });
+      const { result } = await response.json() as { result: string };
+      status.textContent = result === 'remove' ? 'Produto removido da sacola.' : result === 'stock' ? 'Não há mais unidades desta peça.' : '';
+      await refresh();
+    } catch {
+      form.submit();
+    } finally {
+      dialog.removeAttribute('aria-busy');
+    }
+  });
+</script>

@@ -788,6 +788,12 @@ legend {
   .foot .mark {
     margin: 0;
   }
+  /* Com páginas próprias, os links do rodapé quebram linha no celular. */
+  .foot > nav:not(.contact-links) {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+  }
   .inside {
     padding: 20px 0 60px;
   }
