@@ -5,7 +5,7 @@ import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
 import Icon from '../../components/shop/Icon.astro';
 import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
-import { maxNote, readCart, variantQuantity } from '../../modules/shop/cart';
+import { maxNote, messages as cartMessages, readCart, variantQuantity } from '../../modules/shop/cart';
 import { features } from '../../config/store';
 import { display as displayOptions, installmentsFor } from '../../modules/shop/display';
 const [item, cart, display] = await Promise.all([
@@ -98,7 +98,7 @@ const available = options.some((v) => v.stock > 0);
           </nav>}
           {item.description && <p class="description">{item.description}</p>}
           {available ? (
-            <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} id="options">
+            <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
               <input name="action" value="add" type="hidden" />
               <input name="id" type="hidden" />
               <fieldset>
@@ -178,7 +178,6 @@ const available = options.some((v) => v.stock > 0);
 </Shop>
 <script>
   import type { Option } from '../../modules/shop/catalog';
-  import { messages } from '../../modules/shop/cart';
   const image = document.querySelector<HTMLImageElement>('#main-photo');
   const zoom = document.querySelector<HTMLDialogElement>('#zoom');
   if (image && zoom) {
@@ -246,6 +245,8 @@ const available = options.some((v) => v.stock > 0);
       sync();
     });
     // Adicionar sem sair da página: a sacola abre em pop-up. Se algo falhar, envia o formulário normalmente.
+    // As mensagens vêm do servidor (data-messages) para este script não importar o módulo da sacola.
+    const messages: Record<string, string> = JSON.parse(form.dataset.messages!);
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const selected = options.find((v) => v.id === id.value);
@@ -257,7 +258,7 @@ const available = options.some((v) => v.stock > 0);
           body: new URLSearchParams(new FormData(form) as unknown as Record<string, string>),
         });
         if (!response.ok) throw new Error();
-        const { result } = await response.json() as { result: keyof typeof messages };
+        const { result } = await response.json() as { result: string };
         if (result === 'add') {
           if (selected) selected.left = Math.max(0, selected.left - amount);
           qty.value = '1';
@@ -265,7 +266,7 @@ const available = options.some((v) => v.stock > 0);
           document.dispatchEvent(new CustomEvent('cart:open', { detail: messages.add }));
         } else {
           sync();
-          status.textContent = messages[result] ?? messages.invalid;
+          status.textContent = messages[result] ?? messages.invalid ?? '';
         }
       } catch {
         form.submit();

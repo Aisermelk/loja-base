@@ -19,7 +19,7 @@
     "deploy": "npm run verify && wrangler deploy",
     "nova-loja": "node scripts/nova-loja.mjs",
     "atualizar": "node scripts/atualizar.mjs",
-    "deploy:ezerloja": "npm run verify && WRANGLER_CONFIG=wrangler.ezerloja.jsonc INLINE_ASSETS=1 astro build && rm -f dist/client/_headers && wrangler deploy"
+    "deploy:ezerloja": "npm run verify && WRANGLER_CONFIG=wrangler.ezerloja.jsonc INLINE_ASSETS=1 astro build && rm -f dist/client/_headers && node scripts/check-inline.mjs && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/cloudflare": "14.4.11",
