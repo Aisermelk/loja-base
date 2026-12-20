@@ -1,9 +1,9 @@
 import { CatalogError } from '../catalog/input.ts';
 
 // Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
-// Tudo desligado por padrão: categorias só com nomes e sem parcelas no cartão.
-export type Display = { circles: boolean; installments: number; minInstallment: number };
-export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0 };
+// Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão e sem coração de favoritos.
+export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false };
 
 export async function display(db: D1Database): Promise<Display> {
   const row = await db.prepare("SELECT value FROM integration_settings WHERE name='storefront_display'").first<{ value: string }>();
@@ -19,6 +19,10 @@ async function store(db: D1Database, value: Display) {
 
 export async function saveCircles(db: D1Database, form: FormData) {
   await store(db, { ...await display(db), circles: form.get('circles') === '1' });
+}
+
+export async function saveFavoritesOption(db: D1Database, form: FormData) {
+  await store(db, { ...await display(db), favorites: form.get('favorites') === '1' });
 }
 
 export async function saveInstallments(db: D1Database, form: FormData) {

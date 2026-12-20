@@ -1,0 +1,79 @@
+---
+// Configurações › Páginas: Trocas, Guia de tamanhos… Cada página ligada vira um link no rodapé da loja.
+import { env } from 'cloudflare:workers';
+import { adminPages } from '../../modules/admin/pages';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
+interface Props { form?: FormData }
+const { form } = Astro.props;
+const rows = await adminPages(env.DB);
+const action = form?.get('action');
+const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.get('id') ?? '') : null;
+---
+<div class="list-head">
+  <p class="muted">{rows.length ? `${rows.filter(row => row.active).length} de ${rows.length} no rodapé` : 'Páginas com link no rodapé da loja'}</p>
+  <div class="row">
+    {rows.length > 1 && <button type="button" class="secondary" data-open="sheet-order">Ordenar</button>}
+    <button type="button" data-open="sheet-page-new">+ Nova página</button>
+  </div>
+</div>
+
+{rows.length === 0 ? <p class="empty muted">Nenhuma página. Ex.: Trocas e devoluções, Guia de tamanhos, Cuidados com as peças.</p> : (
+  <ul class="rows">
+    {rows.map(row => (
+      <li>
+        <div class="main">
+          <strong>{row.title}</strong>
+          <small class="muted">/pagina/{row.slug}/</small>
+        </div>
+        <div class="side">
+          <form method="post" data-autosubmit>
+            <input type="hidden" name="action" value="toggle" />
+            <input type="hidden" name="id" value={row.id} />
+            <label class="switch" title="Mostrar no rodapé"><input type="checkbox" name="active" value="1" checked={!!row.active} /><span class="sr-only">Mostrar {row.title} no rodapé</span></label>
+            <noscript><button class="secondary">Salvar</button></noscript>
+          </form>
+          <details class="more">
+            <summary aria-label={'Ações de ' + row.title}><Icon name="more" /></summary>
+            <div>
+              <button type="button" data-open={'sheet-page-' + row.id}>Editar</button>
+              {row.active === 1 && <a href={'/pagina/' + row.slug + '/'} target="_blank" rel="noopener">Ver na loja</a>}
+              <form method="post" data-confirm={'Excluir a página "' + row.title + '"?'}>
+                <input type="hidden" name="action" value="delete" />
+                <input type="hidden" name="id" value={row.id} />
+                <button class="danger">Excluir</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </li>
+    ))}
+  </ul>
+)}
+
+<SortSheet id="sheet-order" title="Ordenar páginas" group="pages" items={rows.map(row => ({ id: row.id, name: row.title }))} />
+
+{[undefined, ...rows].map(editing => {
+  const id = editing?.id ?? '';
+  const sent = sentId === id ? form : undefined;
+  return (
+    <Sheet id={'sheet-page-' + (id || 'new')} title={editing ? 'Editar página' : 'Nova página'} open={!!sent}>
+      <form method="post" class="stack">
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <label>Título
+          <input name="title" maxlength="80" required value={String(sent?.get('title') ?? editing?.title ?? '')} placeholder="Trocas e devoluções" />
+        </label>
+        <label>Endereço (opcional)
+          <input name="slug" maxlength="60" value={String(sent?.get('slug') ?? editing?.slug ?? '')} placeholder="trocas" />
+          <small class="muted">Fica /pagina/endereço/. Em branco, usa o título.</small>
+        </label>
+        <label>Texto
+          <textarea name="body" rows="14" maxlength="20000">{String(sent?.get('body') ?? editing?.body ?? '')}</textarea>
+          <small class="muted">Deixe uma linha em branco entre parágrafos. "## " no começo da linha vira subtítulo; "- " vira item de lista.</small>
+        </label>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}

@@ -1,0 +1,41 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../layouts/Shop.astro';
+import ProductCard from '../components/shop/ProductCard.astro';
+import Icon from '../components/shop/Icon.astro';
+import { cardsByIds } from '../modules/shop/catalog';
+import { display as displayOptions } from '../modules/shop/display';
+import { readFavorites } from '../modules/shop/favorites';
+
+const display = await displayOptions(env.DB);
+if (!display.favorites) return new Response(null, { status: 404 });
+const ids = await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer);
+const items = await cardsByIds(env.DB, ids);
+const logged = !!Astro.locals.customer;
+const accounts = Astro.locals.mode === 'loja';
+---
+<Shop title="Favoritos">
+  <section class="wrap inside favorites" aria-labelledby="favorites-title">
+    <h1 id="favorites-title">Favoritos</h1>
+    <p class="muted">{logged ? 'Sua lista fica salva na sua conta.' : 'Sua lista fica salva neste aparelho.'}
+      {accounts && !logged && <a class="under" href="/conta/?aba=entrar">Entre para guardar na sua conta.</a>}</p>
+    {items.length ? (
+      <div class="grid favorites-grid">
+        {items.map((p, i) => <ProductCard product={p} eager={i < 2} {display} removable />)}
+      </div>
+    ) : (
+      <div class="favorites-empty">
+        <Icon name="heart" size={36} />
+        <p>Nenhum favorito ainda. Toque no coração dos produtos para guardar aqui.</p>
+        <a class="cta" href="/#colecao">Ver a coleção</a>
+      </div>
+    )}
+  </section>
+</Shop>
+
+<style>
+  .favorites h1 { margin-bottom: 6px; }
+  .favorites > .muted { margin-bottom: 24px; }
+  .favorites-grid:not(:has(.card)) { display: none; }
+  .favorites-empty { display: grid; justify-items: center; gap: 12px; padding: 48px 0; text-align: center; color: var(--color-text-muted); }
+</style>

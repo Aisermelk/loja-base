@@ -1,0 +1,27 @@
+---
+import { env } from 'cloudflare:workers';
+import Shop from '../../layouts/Shop.astro';
+import { settings } from '../../modules/admin/settings';
+import { pageBlocks, pageBySlug } from '../../modules/shop/pages';
+
+const page = await pageBySlug(env.DB, Astro.params.slug ?? '');
+if (!page) return new Response(null, { status: 404 });
+const config = await settings(env.DB);
+const blocks = pageBlocks(page.body);
+const path = '/pagina/' + page.slug + '/';
+if (Astro.url.pathname !== path) return Astro.redirect(path, 301);
+---
+<Shop title={page.title} config={config} publicPage={{
+  path, index: true, title: page.title + ' · ' + config.name, description: page.body.replace(/^## /gm, '').replace(/\s+/g, ' ').trim().slice(0, 160),
+}}>
+  <article class="wrap inside policy" aria-labelledby="page-title">
+    <h1 id="page-title">{page.title}</h1>
+    {blocks.map(block => block.kind === 'heading' ? <h2>{block.text}</h2>
+      : block.kind === 'list' ? <ul>{block.items.map(item => <li>{item}</li>)}</ul>
+      : <p class="page-paragraph">{block.text}</p>)}
+  </article>
+</Shop>
+
+<style>
+  .page-paragraph { white-space: pre-line; }
+</style>

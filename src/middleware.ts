@@ -6,7 +6,8 @@ import { features, storeMode } from './modules/admin/mode';
 export const onRequest = defineMiddleware(async ({ url, cookies, locals, request, redirect }, next) => {
   const path = url.pathname;
   const storefront = path === '/' || path.startsWith('/produto/') ||
-    path.startsWith('/carrinho') || path.startsWith('/conta') || path === '/checkout/' || path.startsWith('/pedido');
+    path.startsWith('/carrinho') || path.startsWith('/conta') || path === '/checkout/' || path.startsWith('/pedido') ||
+    path.startsWith('/favoritos') || path.startsWith('/pagina/');
   if (storefront && ['GET', 'HEAD'].includes(request.method)) {
     const destination = officialStoreUrl(url);
     if (destination) return redirect(destination.href, 308);
@@ -20,7 +21,10 @@ export const onRequest = defineMiddleware(async ({ url, cookies, locals, request
     path.startsWith('/pedido') ||
     path.startsWith('/api/sacola') ||
     path.startsWith('/api/cupom') ||
-    path.startsWith('/api/novidades')
+    path.startsWith('/api/novidades') ||
+    path.startsWith('/api/favoritos') ||
+    path.startsWith('/favoritos') ||
+    path.startsWith('/pagina/')
   ) {
     locals.mode = await storeMode(env.DB);
     const plan = features(locals.mode);

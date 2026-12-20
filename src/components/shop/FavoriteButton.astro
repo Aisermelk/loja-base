@@ -1,0 +1,25 @@
+---
+// Coração de favorito. Só aparece com Favoritos ligado (o layout marca os já salvos e liga o clique).
+import Icon from './Icon.astro';
+interface Props { id: string; name: string; large?: boolean }
+const { id, name, large = false } = Astro.props;
+---
+<form class:list={['fav-form', { large }]} method="post" action="/api/favoritos">
+  <input type="hidden" name="back" value={Astro.url.pathname + Astro.url.search} />
+  <button type="submit" class="fav-button" name="id" value={id} data-fav={id} aria-pressed="false" aria-label={'Favoritar ' + name} title="Favoritar">
+    <Icon name="heart" size={large ? 22 : 18} />
+  </button>
+</form>
+
+<style>
+  .fav-form { margin: 0; }
+  .fav-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent); color: var(--color-text); cursor: pointer; }
+  .large .fav-button { width: 44px; height: 44px; border: 1px solid var(--color-border); background: var(--color-surface); }
+  .fav-button :global(svg) { transition: transform .15s; }
+  .fav-button:hover :global(svg) { transform: scale(1.1); }
+  .fav-button[aria-pressed='true'] { color: var(--color-heart, var(--color-text)); }
+  .fav-button[aria-pressed='true'] :global(path) { fill: currentColor; }
+  .fav-button:disabled { opacity: .6; }
+  @media (prefers-reduced-motion: reduce) { .fav-button :global(svg) { transition: none; } }
+</style>

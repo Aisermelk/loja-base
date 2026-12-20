@@ -10,7 +10,10 @@ import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseAvailability } from '../modules/shop/catalog';
 import { notices } from '../modules/shop/notices';
 import NoticeBar from '../components/shop/NoticeBar.astro';
+import { footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
+import { display as displayOptions } from '../modules/shop/display';
+import { readFavorites } from '../modules/shop/favorites';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
 import '../styles/shop.css';
@@ -26,14 +29,18 @@ interface Props {
   };
 }
 const { publicPage } = Astro.props;
-const [config, cart, optimize, showcase, categories, activeNotices] = await Promise.all([
+const [config, cart, optimize, showcase, categories, activeNotices, display, pages] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
   Astro.props.showcaseLinks ?? showcaseAvailability(env.DB),
   Astro.props.menuCategories ?? usedCategories(env.DB, true),
   notices(env.DB, true),
+  displayOptions(env.DB),
+  footerPages(env.DB),
 ]);
+// Coração: lista do aparelho ou da conta; o script abaixo marca os corações já salvos.
+const favorites = display.favorites ? await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer) : null;
 const menuLinks = [
   ...(showcase.highlights ? [{ href: '/#destaques', label: 'Destaques', icon: 'star' as const }] : []),
   ...(showcase.offers ? [{ href: '/#ofertas', label: 'Promoções', icon: 'tag' as const }] : []),
@@ -89,6 +96,10 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         <button class="bare" aria-label="Buscar produtos" data-open="search-dialog">
           <Icon name="search" />
         </button>
+        {favorites && <a class="bare fav-link" href="/favoritos/" aria-label={'Favoritos, ' + favorites.length + ' itens'}>
+          <Icon name="heart" />
+          <span class="count" data-fav-count hidden={!favorites.length}>{favorites.length}</span>
+        </a>}
         <a class="bag-link" href="/carrinho/" aria-label={'Sacola, ' + cart.count + ' itens'}>
           <Icon name="bag" />
           <span class="desktop">Sacola</span>
@@ -159,6 +170,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       <nav aria-label="Rodapé">
         <a href="/#colecao">Coleção</a>
         <a href="/carrinho/">Sacola</a>
+        {pages.map(page => <a href={'/pagina/' + page.slug + '/'}>{page.title}</a>)}
+        {favorites && <a href="/favoritos/">Favoritos</a>}
         <a href="/politica-de-privacidade/">Política de Privacidade</a>
         {plan.maps && details?.maps && <a href={details.maps} target="_blank" rel="noopener">Como chegar</a>}
       </nav>
@@ -183,6 +196,14 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
     )}
   </footer>
+  {favorites && (
+    <script is:inline define:vars={{ saved: favorites }}>
+      // Marca os corações já salvos antes de a página aparecer (sem piscar).
+      for (const button of document.querySelectorAll('[data-fav]'))
+        button.setAttribute('aria-pressed', String(saved.includes(button.dataset.fav)));
+      document.documentElement.dataset.favorites = 'on';
+    </script>
+  )}
 </Base>
 <script>
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
@@ -199,5 +220,31 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   }
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();
+  });
+  // Coração: alterna sem recarregar; sem JavaScript, o formulário envia e volta para a página.
+  document.addEventListener('submit', async (event) => {
+    const form = event.target as HTMLFormElement;
+    if (!form.matches('.fav-form')) return;
+    event.preventDefault();
+    const button = form.querySelector<HTMLButtonElement>('[data-fav]')!;
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    const body = new URLSearchParams({ id: button.dataset.fav!, on: on ? '1' : '0' });
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/favoritos', { method: 'POST', body, headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const result = await response.json() as { on: boolean; count: number };
+      for (const same of document.querySelectorAll<HTMLButtonElement>(`[data-fav="${CSS.escape(button.dataset.fav!)}"]`))
+        same.setAttribute('aria-pressed', String(result.on));
+      for (const count of document.querySelectorAll<HTMLElement>('[data-fav-count]')) {
+        count.textContent = String(result.count);
+        count.hidden = !result.count;
+      }
+      const link = document.querySelector('.fav-link');
+      link?.setAttribute('aria-label', 'Favoritos, ' + result.count + ' itens');
+      if (!result.on) form.closest('[data-fav-remove]')?.remove();
+    } finally {
+      button.disabled = false;
+    }
   });
 </script>

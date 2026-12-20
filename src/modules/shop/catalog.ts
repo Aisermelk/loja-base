@@ -192,3 +192,14 @@ export async function product(db: D1Database, id: string) {
     images: [...(item.cover_id ? [item.cover_id] : []), ...extra.results.map((m) => m.media_id)],
   };
 }
+
+/** Cartões de uma lista de produtos (favoritos), na ordem da lista; só os publicados. */
+export async function cardsByIds(db: D1Database, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db.prepare(`SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},${cardExtras},
+    ${inStock} available FROM products p
+    WHERE p.id IN (SELECT value FROM json_each(?)) AND p.status='published' AND p.deleted_at IS NULL`)
+    .bind(JSON.stringify(ids)).all<Card>();
+  const position = new Map(ids.map((id, index) => [id, index]));
+  return rows.results.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+}

@@ -1,4 +1,5 @@
 ---
+import FavoriteButton from '../../components/shop/FavoriteButton.astro';
 import { env } from 'cloudflare:workers';
 import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
@@ -83,7 +84,9 @@ const available = options.some((v) => v.stock > 0);
             aria-label={'Vídeo de ' + item.name} src={'/videos/' + item.video_id} />}
         </section>
         <section class="buy">
-          <h1>{item.name}</h1>
+          {display.favorites ? (
+            <div class="title-row"><h1>{item.name}</h1><FavoriteButton id={item.id} name={item.name} large /></div>
+          ) : <h1>{item.name}</h1>}
           {item.material && <p class="material">{item.material}</p>}
           <p class="price product-price">
             {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
@@ -246,6 +249,7 @@ const available = options.some((v) => v.stock > 0);
 </script>
 
 <style>
+  .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .material { color: var(--color-text-muted); font-size: 14px; margin-top: 4px; }
   .installments { color: var(--color-text-muted); font-size: 13px; margin-top: -4px; }
   .product-video { display: block; width: 100%; max-height: 36rem; background: var(--color-dark); }

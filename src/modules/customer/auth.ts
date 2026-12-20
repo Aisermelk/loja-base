@@ -11,6 +11,8 @@ export interface Customer {
   email: string;
   phone: string;
   cart: string;
+  /** Ids de produto em JSON (favoritos da conta). */
+  favorites?: string;
 }
 type Login = Customer & { password_hash: string };
 const sessionLifetime = 7 * 24 * 3600;
@@ -27,7 +29,7 @@ export async function customer(db: D1Database, cookies: AstroCookies, url: URL) 
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   return db
     .prepare(
-      `SELECT c.id,c.name,c.email,c.phone,c.cart FROM customer_sessions s
+      `SELECT c.id,c.name,c.email,c.phone,c.cart,c.favorites FROM customer_sessions s
     JOIN customers c ON s.customer_id=c.id WHERE s.digest=? AND s.expires>? AND c.guest_email IS NULL`,
     )
     .bind(digest(token), now())
