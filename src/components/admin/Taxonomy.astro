@@ -1,13 +1,17 @@
 ---
 // Vitrine › Categorias e tags: listas limpas com menu ⋯; criar e editar abrem o pop-up.
-import type { Category, Term, taxonomy } from '../../modules/catalog/taxonomy';
+import type { Category, Tag, Term, taxonomy } from '../../modules/catalog/taxonomy';
+import type { Media } from '../../modules/admin/media';
 import Icon from './Icon.astro';
 import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
 interface Props {
   terms: Awaited<ReturnType<typeof taxonomy>>;
   form?: FormData;
+  media: Media[];
+  circles: boolean;
 }
-const { terms, form } = Astro.props;
+const { terms, form, media, circles } = Astro.props;
 const parents = terms.categories.filter(category => !category.parent_id);
 const children = new Map<string, Category[]>();
 for (const category of terms.categories) {
@@ -23,13 +27,24 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
   ...terms.categories.map(item => ({ type: 'categories' as const, item })),
   ...terms.tags.map(item => ({ type: 'tags' as const, item })),
 ];
-const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&pai=' + encodeURIComponent(parent) : '');
 ---
+<form method="post" class="panel tile" data-autosubmit>
+  <input type="hidden" name="action" value="circles" />
+  <div class="tile-text">
+    <h2>Categorias em círculo</h2>
+    <small class="muted">{circles ? 'As categorias em destaque aparecem em círculos com foto na página inicial.' : 'Desligado: as categorias em destaque aparecem só com o nome.'}</small>
+  </div>
+  <div class="tile-actions">
+    <label class="switch" title="Categorias em círculo"><input type="checkbox" name="circles" value="1" checked={circles} /><span class="sr-only">Mostrar categorias em círculo</span></label>
+    <noscript><button class="secondary">Salvar</button></noscript>
+  </div>
+</form>
+
 <h2 class="group-title">Categorias</h2>
 <div class="list-head">
   <p class="muted">{parents.length} {parents.length === 1 ? 'categoria' : 'categorias'}</p>
   <div class="row">
-    {parents.length > 1 && <a class="button secondary" href={sortLink()}>Ordenar</a>}
+    {parents.length > 1 && <button type="button" class="secondary" data-open="sheet-order">Ordenar</button>}
     <button type="button" data-open="sheet-category-new" data-fill={JSON.stringify({ parent_id: '', where: 'Nova categoria' })}>+ Nova categoria</button>
   </div>
 </div>
@@ -42,7 +57,7 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
           <li>
             <div class="main">
               <strong>{parent.name}</strong>
-              <small class="muted">{[items.length ? items.length + (items.length === 1 ? ' subcategoria' : ' subcategorias') : 'Sem subcategorias', parent.is_featured ? 'em destaque na página inicial' : ''].filter(Boolean).join(' · ')}</small>
+              <small class="muted">{[items.length ? items.length + (items.length === 1 ? ' subcategoria' : ' subcategorias') : 'Sem subcategorias', parent.is_featured ? 'em destaque na página inicial' : '', parent.image_id ? 'com foto' : ''].filter(Boolean).join(' · ')}</small>
             </div>
             <div class="side">
               <details class="more">
@@ -50,7 +65,7 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
                 <div>
                   <button type="button" data-open={'sheet-term-' + parent.id}>Editar</button>
                   <button type="button" data-open="sheet-category-new" data-fill={JSON.stringify({ parent_id: parent.id, where: 'Subcategoria em ' + parent.name })}>Adicionar subcategoria</button>
-                  {items.length > 1 && <a href={sortLink(parent.id)}>Ordenar subcategorias</a>}
+                  {items.length > 1 && <button type="button" data-open={'sheet-order-' + parent.id}>Ordenar subcategorias</button>}
                 </div>
               </details>
             </div>
@@ -78,13 +93,16 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
 <h2 class="group-title">Tags</h2>
 <div class="list-head">
   <p class="muted">{terms.tags.length} {terms.tags.length === 1 ? 'tag' : 'tags'}</p>
-  <button type="button" data-open="sheet-tag-new">+ Nova tag</button>
+  <div class="row">
+    {terms.tags.length > 1 && <button type="button" class="secondary" data-open="sheet-order-tags">Ordenar</button>}
+    <button type="button" data-open="sheet-tag-new">+ Nova tag</button>
+  </div>
 </div>
 {terms.tags.length === 0 ? <p class="empty muted">Nenhuma tag ainda.</p> : (
   <ul class="rows terms">
     {terms.tags.map(tag => (
       <li>
-        <div class="main"><span>{tag.name}</span></div>
+        <div class="main"><span>{tag.name}</span>{!!(tag as Tag).badge && <small class="muted">etiqueta no cartão</small>}</div>
         <div class="side">
           <details class="more">
             <summary aria-label={'Ações de ' + tag.name}><Icon name="more" /></summary>
@@ -96,8 +114,14 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
   </ul>
 )}
 
+<SortSheet id="sheet-order" title="Ordenar categorias" group="categories" items={parents} />
+{parents.map(parent => (children.get(parent.id)?.length ?? 0) > 1 && (
+  <SortSheet id={'sheet-order-' + parent.id} title={'Ordenar subcategorias de ' + parent.name} group="categories" parentId={parent.id} items={children.get(parent.id)!} />
+))}
+<SortSheet id="sheet-order-tags" title="Ordenar tags" group="tags" items={terms.tags} />
+
 <Sheet id="sheet-category-new" title="Nova categoria" open={!!sentCategory} size="small">
-  <form method="post" class="stack">
+  <form method="post" class="stack" enctype="multipart/form-data">
     <input type="hidden" name="type" value="categories" />
     <input type="hidden" name="parent_id" value={String(sentCategory?.get('parent_id') ?? '')} />
     <p class="muted" data-text="where">{sentCategory?.get('parent_id') ? 'Subcategoria em ' + (parents.find(p => p.id === sentCategory.get('parent_id'))?.name ?? '') : 'Nova categoria'}</p>
@@ -105,6 +129,14 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
     <div class="switch-row">
       <span><strong>Destacar na página inicial</strong></span>
       <label class="switch"><input type="checkbox" name="featured_category" value="1" checked={sentCategory?.get('featured_category') === '1'} /><span class="sr-only">Destacar na página inicial</span></label>
+    </div>
+    <div class="field wide">
+      <span class="field-label">Foto (opcional, para as categorias em círculo)</span>
+      <select name="image_id" aria-label="Foto da biblioteca">
+        <option value="">Sem foto</option>
+        {media.map(image => <option value={image.id} selected={image.id === sentCategory?.get('image_id')}>{image.name}</option>)}
+      </select>
+      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1200" aria-label="Carregar foto" />
     </div>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>
@@ -114,6 +146,10 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
   <form method="post" class="stack">
     <input type="hidden" name="type" value="tags" />
     <label>Nome <input name="name" required maxlength="60" value={String(sentTag?.get('name') ?? '')} /></label>
+    <div class="switch-row">
+      <span><strong>Mostrar como etiqueta</strong><small class="muted">Aparece sobre a foto no cartão do produto (ex.: Novo, Exclusivo).</small></span>
+      <label class="switch"><input type="checkbox" name="badge" value="1" checked={sentTag?.get('badge') === '1'} /><span class="sr-only">Mostrar como etiqueta</span></label>
+    </div>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>
 </Sheet>
@@ -125,7 +161,7 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
   const selectedParent = String(edit?.get('parent_id') ?? category?.parent_id ?? '');
   return (
     <Sheet id={'sheet-term-' + item.id} title={category ? (category.parent_id ? 'Editar subcategoria' : 'Editar categoria') : 'Editar tag'} open={!!edit} size="small">
-      <form method="post" class="stack">
+      <form method="post" class="stack" enctype={category ? 'multipart/form-data' : undefined}>
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="term_id" value={item.id} />
         <label>Nome <input name="name" required maxlength="60" value={String(edit?.get('name') ?? item.name)} /></label>
@@ -146,8 +182,26 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
               <span><strong>Destacar na página inicial</strong></span>
               <label class="switch"><input type="checkbox" name="featured_category" value="1" checked={edit ? edit.get('featured_category') === '1' : !!category.is_featured} /><span class="sr-only">Destacar na página inicial</span></label>
             </div>
+            <div class="field wide">
+              <span class="field-label">Foto (opcional, para as categorias em círculo)</span>
+              {category.image_id && <img class="term-photo" src={'/admin/media/' + category.image_id + '?t=sm'} alt="" loading="lazy" />}
+              <select name="image_id" aria-label="Foto da biblioteca">
+                <option value="">Sem foto</option>
+                {media.map(image => <option value={image.id} selected={image.id === String(edit?.get('image_id') ?? category.image_id ?? '')}>{image.name}</option>)}
+              </select>
+              <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1200" aria-label="Carregar foto" />
+            </div>
             <label>Título para buscadores <input name="seo_title" maxlength="70" value={String(edit?.get('seo_title') ?? category.seo_title)} /></label>
             <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{String(edit?.get('seo_description') ?? category.seo_description)}</textarea></label>
+          </>
+        )}
+        {!category && (
+          <>
+            <input type="hidden" name="tag_settings" value="1" />
+            <div class="switch-row">
+              <span><strong>Mostrar como etiqueta</strong><small class="muted">Aparece sobre a foto no cartão do produto.</small></span>
+              <label class="switch"><input type="checkbox" name="badge" value="1" checked={edit ? edit.get('badge') === '1' : !!(item as Tag).badge} /><span class="sr-only">Mostrar como etiqueta</span></label>
+            </div>
           </>
         )}
         <div class="sheet-foot"><button>Salvar</button></div>
@@ -159,4 +213,6 @@ const sortLink = (parent?: string) => '?view=taxonomy&ordenar=1' + (parent ? '&p
 <style>
   .terms li.child { padding-left: 32px; background: #fcfbf9; }
   .terms li.child .main span { font-weight: 400; }
+  .term-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+  .switch-row small { display: block; font-weight: 400; }
 </style>

@@ -1,0 +1,39 @@
+---
+// Configurações › Aparência: parcelas sem juros no cartão do produto (desligado por padrão).
+import Sheet from './Sheet.astro';
+import type { Display } from '../../modules/shop/display';
+interface Props { display: Display; form?: FormData }
+const { display, form } = Astro.props;
+const sent = form?.get('action') === 'installments' ? form : undefined;
+const on = display.installments >= 2;
+const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+const summary = on
+  ? `Até ${display.installments}x sem juros${display.minInstallment ? ', parcela mínima de R$ ' + money(display.minInstallment) : ''}.`
+  : 'Desligado: o cartão mostra só o preço.';
+---
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Parcelas no cartão</h2>
+    <small class="muted">{summary}</small>
+  </div>
+  <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-installments">Configurar</button></div>
+</section>
+
+<Sheet id="sheet-installments" title="Parcelas no cartão" open={!!sent} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="installments" />
+    <div class="switch-row">
+      <span><strong>Mostrar parcelas</strong><small class="muted">Ex.: "10x de R$ 49,90 sem juros" no cartão e na página do produto.</small></span>
+      <label class="switch"><input type="checkbox" name="enabled" value="1" checked={sent ? sent.get('enabled') === '1' : on} /><span class="sr-only">Mostrar parcelas</span></label>
+    </div>
+    <label>Máximo de parcelas sem juros
+      <input name="installments" type="number" min="2" max="24" value={String(sent?.get('installments') ?? (on ? display.installments : 10))} />
+    </label>
+    <label>Parcela mínima (opcional)
+      <input name="min_installment" inputmode="decimal" placeholder="Ex.: 50,00" value={String(sent?.get('min_installment') ?? (display.minInstallment ? money(display.minInstallment) : ''))} />
+      <small class="muted">Produtos baratos mostram menos parcelas para não passar desse valor.</small>
+    </label>
+    <p class="muted">Confira se o checkout (InfinitePay ou Mercado Pago) está com o mesmo parcelamento sem juros.</p>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>

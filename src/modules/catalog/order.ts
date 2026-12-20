@@ -2,6 +2,8 @@ import { CatalogError } from './input.ts';
 
 export const collectionOrder = 'p.collection_position ASC NULLS LAST, p.created_at DESC, p.rowid DESC';
 export const highlightOrder = 'position, rowid DESC';
+export const noticeOrder = 'position, rowid DESC';
+export const tagOrder = 'position ASC NULLS LAST, name COLLATE NOCASE, id';
 export const categoryOrder = 'storefront_position ASC NULLS LAST, is_featured DESC, name COLLATE NOCASE, id';
 
 const queries = {
@@ -26,12 +28,27 @@ const queries = {
     position: 'position',
     revision: '',
   },
+  notices: {
+    table: 'store_notices',
+    filter: '',
+    order: noticeOrder,
+    position: 'position',
+    revision: '',
+  },
+  tags: {
+    table: 'tags',
+    filter: '',
+    order: tagOrder,
+    position: 'position',
+    revision: '',
+  },
 };
-type Group = keyof typeof queries;
+export const orderGroups = Object.keys(queries) as Group[];
+export type Group = keyof typeof queries;
 
 export async function orderItems(db: D1Database, group: Group, parent: string | null = null) {
   const { table, filter, order } = queries[group];
-  const label = group === 'highlights' ? 'title' : 'name';
+  const label = group === 'highlights' ? 'title' : group === 'notices' ? 'text' : 'name';
   const query = db.prepare(`SELECT id,${label} AS name FROM ${table} p ${filter} ORDER BY ${order}`);
   const result = await (group === 'categories' ? query.bind(parent) : query).all<{ id: string; name: string }>();
   return result.results;

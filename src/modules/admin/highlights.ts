@@ -13,9 +13,12 @@ export async function saveHighlight(env: Env, form: FormData) {
   if (id && !await env.DB.prepare('SELECT 1 FROM storefront_highlights WHERE id=?').bind(id).first())
     throw new CatalogError('Destaque indisponível.');
   const title = value(form, 'title');
-  const position = value(form, 'position') || '0';
-  if (!title || title.length > 120 || !/^\d{1,4}$/.test(position))
-    throw new CatalogError('Confira o título e a posição do destaque.');
+  if (!title || title.length > 120) throw new CatalogError('Informe o título do destaque (até 120 caracteres).');
+  const showText = form.get('show_text') === '1';
+  const kicker = value(form, 'kicker'), body = value(form, 'body'), cta = value(form, 'cta');
+  const tone = value(form, 'text_tone') === 'light' ? 'light' : 'dark';
+  if (kicker.length > 40 || body.length > 160 || cta.length > 30)
+    throw new CatalogError('Confira os textos do banner: chamada até 40, frase até 160 e botão até 30 caracteres.');
   const product = value(form, 'product_id') || null;
   if (product && !await env.DB.prepare('SELECT 1 FROM products WHERE id=? AND deleted_at IS NULL').bind(product).first())
     throw new CatalogError('Selecione um produto disponível.');
@@ -38,9 +41,14 @@ export async function saveHighlight(env: Env, form: FormData) {
       if (chosen && !uploaded && !await env.DB.prepare('SELECT 1 FROM media WHERE id=?').bind(chosen).first())
         throw new CatalogError('Selecione uma imagem válida da Biblioteca.');
     const statement = id
-      ? env.DB.prepare('UPDATE storefront_highlights SET title=?,image_id=?,mobile_image_id=?,product_id=?,position=? WHERE id=?')
-      : env.DB.prepare('INSERT INTO storefront_highlights(title,image_id,mobile_image_id,product_id,position,id) VALUES(?,?,?,?,?,?)');
-    const update = statement.bind(title, image, mobile === image ? null : mobile, product, Number(position), id || crypto.randomUUID());
+      ? env.DB.prepare(`UPDATE storefront_highlights SET title=?,image_id=?,mobile_image_id=?,product_id=?,
+        show_text=?,kicker=?,body=?,cta=?,text_tone=? WHERE id=?`)
+      // Destaque novo entra por último; a ordem muda em "Ordenar".
+      : env.DB.prepare(`INSERT INTO storefront_highlights(title,image_id,mobile_image_id,product_id,
+        show_text,kicker,body,cta,text_tone,id,position)
+        VALUES(?,?,?,?,?,?,?,?,?,?,(SELECT min(9999, coalesce(max(position), 0) + 1) FROM storefront_highlights))`);
+    const update = statement.bind(title, image, mobile === image ? null : mobile, product,
+      Number(showText), kicker, body, cta, tone, id || crypto.randomUUID());
     const result = (await env.DB.batch([...fresh.map(item => insertImage(env.DB, item)), update])).at(-1);
     if (!result?.meta.changes) {
       for (const item of fresh) await deleteImage(env, item.id);

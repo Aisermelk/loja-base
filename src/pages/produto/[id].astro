@@ -6,10 +6,13 @@ import Icon from '../../components/shop/Icon.astro';
 import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
 import { maxNote, readCart, variantQuantity } from '../../modules/shop/cart';
 import { features } from '../../config/store';
-const [item, cart] = await Promise.all([
+import { display as displayOptions, installmentsFor } from '../../modules/shop/display';
+const [item, cart, display] = await Promise.all([
   product(env.DB, Astro.params.id ?? ''),
   readCart(env.DB, Astro.cookies, Astro.locals.customer),
+  displayOptions(env.DB),
 ]);
+const parcel = item ? installmentsFor(item.price_cents, display) : null;
 if (!item) Astro.response.status = 404;
 const first = item?.images[0];
 const colors = [...new Set(item?.options.map((v) => v.color))];
@@ -81,10 +84,12 @@ const available = options.some((v) => v.stock > 0);
         </section>
         <section class="buy">
           <h1>{item.name}</h1>
+          {item.material && <p class="material">{item.material}</p>}
           <p class="price product-price">
             {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
             <span>{money(item.price_cents)}</span>
           </p>
+          {parcel && <p class="installments">ou {parcel.count}x de {money(parcel.value)} sem juros</p>}
           {item.tags.length > 0 && <nav class="collection-tabs" aria-label="Tags do produto">
             {item.tags.map(tag => <a href={'/?tag=' + encodeURIComponent(tag.slug) + '#colecao'}>{tag.name}</a>)}
           </nav>}
@@ -241,5 +246,7 @@ const available = options.some((v) => v.stock > 0);
 </script>
 
 <style>
+  .material { color: var(--color-text-muted); font-size: 14px; margin-top: 4px; }
+  .installments { color: var(--color-text-muted); font-size: 13px; margin-top: -4px; }
   .product-video { display: block; width: 100%; max-height: 36rem; background: var(--color-dark); }
 </style>

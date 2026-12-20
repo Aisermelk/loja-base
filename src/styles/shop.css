@@ -905,6 +905,20 @@ legend {
   border: 1px solid var(--border);
   border-radius: 5px;
 }
+/* Categorias em círculo (opção em Vitrine › Categorias). */
+.category-circles { padding-top: 32px; }
+.category-circles h2 { font-size: clamp(24px, 3vw, 34px); text-align: center; }
+.category-circles nav { display: flex; justify-content: center; gap: 24px; margin-top: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; }
+.category-circles a { flex: 0 0 120px; display: grid; justify-items: center; gap: 10px; text-align: center; font-size: 13px; scroll-snap-align: start; }
+.category-circles .circle { display: grid; place-items: center; width: 120px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--color-soft); color: var(--color-accent-text); font: 400 40px var(--font-display); transition: transform .3s; }
+.category-circles img { width: 100%; height: 100%; object-fit: cover; }
+.category-circles a:hover .circle { transform: scale(1.04); }
+@media (max-width: 760px) {
+  .category-circles nav { justify-content: flex-start; gap: 14px; }
+  .category-circles a { flex-basis: 84px; font-size: 12px; }
+  .category-circles .circle { width: 84px; font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .category-circles .circle { transition: none; } }
 
 .mark:has(.custom-logo) { mix-blend-mode: normal; }
 .mark img.custom-logo {

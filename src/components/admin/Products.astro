@@ -29,7 +29,7 @@ for (const v of variants) codes.set(v.product_id, (codes.get(v.product_id) ?? ''
   <Filters view="products" local placeholder="Buscar por nome ou SKU"
     status={{ name: 'situacao', label: 'Situação', value: situation, all: inCategory.length, choices: Object.entries(labels).map(([value, label]) => ({ value, label, count: statusCounts[value] })) }}
     extras={categories.length ? [{ name: 'categoria', label: 'Categoria', value: category, choices: [{ value: '', label: 'Todas' }, { value: 'sem', label: 'Sem categoria' }, ...categories.map(({ id, name, parent_id }) => ({ value: id, label: parent_id ? '— ' + name : name }))] }] : []}>
-    {products.length > 1 && <a slot="actions" class="button secondary" href="?view=products&ordenar=1">Ordenar</a>}
+    {products.length > 1 && <button slot="actions" type="button" class="secondary" data-open="sheet-order">Ordenar</button>}
   </Filters>
 )}
 <section class="panel">

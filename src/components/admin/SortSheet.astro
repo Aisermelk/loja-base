@@ -1,0 +1,131 @@
+---
+// Pop-up "Ordenar": arraste pela alça ⠿ ou use ↑ ↓; Salvar aplica a ordem na loja.
+// Vale para produtos, categorias, subcategorias, tags, destaques e avisos.
+import Sheet from './Sheet.astro';
+interface Props {
+  id: string;
+  title: string;
+  group: 'products' | 'categories' | 'tags' | 'highlights' | 'notices';
+  items: { id: string; name: string }[];
+  parentId?: string | null;
+}
+const { id, title, group, items, parentId } = Astro.props;
+const initial = JSON.stringify(items.map(item => item.id));
+const target = new URLSearchParams({ view: Astro.url.searchParams.get('view') ?? '', ordenar: '1' });
+---
+{items.length > 1 && (
+  <Sheet {id} {title} size="small">
+    <form method="post" action={'/admin/?' + target} class="stack order-form" data-order>
+      <input type="hidden" name="action" value="sort" />
+      <input type="hidden" name="group" value={group} />
+      {parentId && <input type="hidden" name="parent_id" value={parentId} />}
+      <input type="hidden" name="previous_order" value={initial} />
+      <input type="hidden" name="item_order" value={initial} />
+      <p class="muted">Arraste pela alça ou use as setas.</p>
+      <ol class="order-list">
+        {items.map((item, index) => (
+          <li data-id={item.id}>
+            <span class="grip" aria-hidden="true">⠿</span>
+            <strong>{item.name}</strong>
+            <span class="order-controls">
+              <button class="link" type="button" data-move="up" aria-label={'Subir ' + item.name} aria-disabled={index === 0 ? 'true' : 'false'}>↑</button>
+              <button class="link" type="button" data-move="down" aria-label={'Descer ' + item.name} aria-disabled={index === items.length - 1 ? 'true' : 'false'}>↓</button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <output class="sr-only" aria-live="polite"></output>
+      <div class="sheet-foot"><button type="submit" disabled>Salvar ordem</button></div>
+    </form>
+  </Sheet>
+)}
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-order]')) {
+    const list = form.querySelector<HTMLOListElement>('.order-list')!;
+    const output = form.querySelector<HTMLOutputElement>('output')!;
+    const field = form.querySelector<HTMLInputElement>('[name=item_order]')!;
+    const save = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+    const scroller = form.closest<HTMLElement>('.sheet-body') ?? document.scrollingElement as HTMLElement;
+    const initial = field.value;
+    let drag: { row: HTMLLIElement; pointer: number; x: number; y: number } | undefined;
+    let animation = 0;
+
+    const update = (row: HTMLLIElement) => {
+      const rows = Array.from(list.querySelectorAll('li'));
+      field.value = JSON.stringify(rows.map(item => item.dataset.id));
+      save.disabled = field.value === initial;
+      rows.forEach((item, index) => {
+        item.querySelector('[data-move=up]')!.setAttribute('aria-disabled', String(index === 0));
+        item.querySelector('[data-move=down]')!.setAttribute('aria-disabled', String(index === rows.length - 1));
+      });
+      output.value = `${row.querySelector('strong')!.textContent}, posição ${rows.indexOf(row) + 1} de ${rows.length}.`;
+    };
+
+    list.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('[data-move]');
+      if (!button || button.getAttribute('aria-disabled') === 'true') return;
+      const row = button.closest('li')!;
+      list.insertBefore(row, button.dataset.move === 'up' ? row.previousElementSibling : row.nextElementSibling!.nextElementSibling);
+      button.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'nearest' });
+      update(row);
+    });
+
+    const follow = () => {
+      if (!drag) return;
+      const target = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLLIElement>('li[data-id]');
+      if (target && target !== drag.row && target.parentElement === list) {
+        const box = target.getBoundingClientRect();
+        list.insertBefore(drag.row, drag.y < box.top + box.height / 2 ? target : target.nextElementSibling);
+      }
+      const box = scroller.getBoundingClientRect();
+      if (drag.y < Math.max(box.top, 0) + 48) scroller.scrollBy(0, -12);
+      else if (drag.y > Math.min(box.bottom, innerHeight) - 48) scroller.scrollBy(0, 12);
+      animation = requestAnimationFrame(follow);
+    };
+    list.addEventListener('pointerdown', event => {
+      const grip = (event.target as Element).closest('.grip');
+      if (!grip || drag || event.button !== 0) return;
+      event.preventDefault();
+      const row = grip.closest('li')!;
+      drag = { row, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+      row.classList.add('moving');
+      list.setPointerCapture(event.pointerId);
+      animation = requestAnimationFrame(follow);
+    });
+    list.addEventListener('pointermove', event => {
+      if (drag?.pointer !== event.pointerId) return;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    });
+    list.addEventListener('lostpointercapture', event => {
+      if (drag?.pointer !== event.pointerId) return;
+      cancelAnimationFrame(animation);
+      drag.row.classList.remove('moving');
+      update(drag.row);
+      drag = undefined;
+    });
+  }
+</script>
+
+<style>
+  .order-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .order-list li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 2px 6px 2px 2px;
+    background: #fff;
+  }
+  .order-list li.moving { background: var(--sand); box-shadow: 0 4px 14px rgb(0 0 0 / .08); }
+  .order-list strong { font-weight: 500; overflow-wrap: anywhere; }
+  .grip { display: grid; place-items: center; width: 40px; height: 42px; font-size: 20px; color: #8a847b; cursor: grab; touch-action: none; user-select: none; }
+  .moving .grip { cursor: grabbing; }
+  .order-controls { display: flex; gap: 2px; }
+  .order-controls button { min-width: 32px; padding: 4px; font-size: 16px; }
+  .order-controls button[aria-disabled=true] { opacity: .35; cursor: default; }
+</style>

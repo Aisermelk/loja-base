@@ -26,10 +26,17 @@ export type Card = {
   cover: string | null;
   second: string | null;
   available: number;
+  material?: string;
+  /** Tags marcadas como etiqueta, separadas por "|" (até duas, na ordem das tags). */
+  badges?: string | null;
 };
 export type Option = { id: string; color: string; size: string; stock: number };
 export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
+
+// Material e etiquetas (tags com "Mostrar como etiqueta") que aparecem no cartão.
+export const cardExtras = `p.material, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
+  WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges`;
 
 export async function collection(db: D1Database, params: URLSearchParams) {
   const q = (params.get('q') ?? '').trim().slice(0, 100);
@@ -91,7 +98,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
   const page = Math.max(1, Math.min(pages, Math.trunc(Number(params.get('pagina')) || 1)));
   const items = await db
     .prepare(
-      `SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},
+      `SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},${cardExtras},
       EXISTS(SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved) available
       ${sql} ORDER BY ${sortPrefix}p.created_at DESC,p.rowid DESC LIMIT ? OFFSET ?`,
     )
@@ -140,7 +147,7 @@ export async function showcaseAvailability(db: D1Database) {
 export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
-      `SELECT id,name,description,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url FROM products
+      `SELECT id,name,description,material,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -148,6 +155,7 @@ export async function product(db: D1Database, id: string) {
       id: string;
       name: string;
       description: string;
+      material: string;
       seo_title: string;
       seo_description: string;
       video_id: string | null;

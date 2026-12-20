@@ -89,6 +89,11 @@ const category = field('category_id', product?.category_id ?? '');
       </label>)}
     </fieldset>}
     <label>
+      Material <span class="muted">(opcional)</span>
+      <input name="material" maxlength="120" placeholder="Ex.: Ouro amarelo 18k e diamante" value={field('material', product?.material)} />
+      <small class="muted">Aparece embaixo do nome, no cartão e na página do produto.</small>
+    </label>
+    <label>
       Descrição
       <textarea
         rows="4"

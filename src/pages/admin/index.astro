@@ -10,13 +10,16 @@ import StoreImageSettings from '../../components/admin/StoreImageSettings.astro'
 import { saveStoreImage } from '../../modules/admin/store-images';
 import Highlights from '../../components/admin/Highlights.astro';
 import { saveHighlight } from '../../modules/admin/highlights';
-import SortCatalog from '../../components/admin/SortCatalog.astro';
+import SortSheet from '../../components/admin/SortSheet.astro';
 import Taxonomy from '../../components/admin/Taxonomy.astro';
 import SeoSettings from '../../components/admin/SeoSettings.astro';
 import TagSettings from '../../components/admin/TagSettings.astro';
 import Coupons from '../../components/admin/Coupons.astro';
 import Notices from '../../components/admin/Notices.astro';
+import InstallmentSettings from '../../components/admin/InstallmentSettings.astro';
 import { saveNotice } from '../../modules/admin/notices';
+import { saveTermWithImage } from '../../modules/admin/terms';
+import { display as displayOptions, saveCircles, saveInstallments } from '../../modules/shop/display';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
 import { indexingUpdate, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
@@ -29,8 +32,8 @@ import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
 import { removeIntegrationKey, saveCarrierAccount, saveCheckout } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
-import { orderItems, saveOrder } from '../../modules/catalog/order';
-import { saveTerm, taxonomy } from '../../modules/catalog/taxonomy';
+import { orderItems, saveOrder, type Group as OrderGroup } from '../../modules/catalog/order';
+import { taxonomy } from '../../modules/catalog/taxonomy';
 import { testCarrierQuote, type ShippingConfig } from '../../modules/checkout/shipping';
 import { updateOrder } from '../../modules/checkout/admin';
 import { shippingLabelAction } from '../../modules/checkout/shipping-labels';
@@ -104,9 +107,12 @@ const requested = url.searchParams.get('view') ?? 'home';
 // Endereços antigos: Financeiro › Checkout e E-mail abrem Integrações.
 if (requested === 'checkout' || requested === 'mail') return Astro.redirect('/admin/?view=integrations', 301);
 const view = requested;
-const orderGroup = view === 'taxonomy' ? 'categories' : view === 'products' || view === 'highlights' ? view : null;
-const ordering = orderGroup !== null && url.searchParams.get('ordenar') === '1';
-const orderParent = orderGroup === 'categories' ? url.searchParams.get('pai') || null : null;
+// Ordenar abre em pop-up em cada lista; o envio vai para ?ordenar=1 (limite maior para listas grandes).
+const sortGroups: Partial<Record<string, readonly OrderGroup[]>> = {
+  products: ['products'], taxonomy: ['categories', 'tags'], highlights: ['highlights'], notices: ['notices'],
+};
+const ordering = !!sortGroups[view] && url.searchParams.get('ordenar') === '1';
+if (ordering && Astro.request.method !== 'POST') return Astro.redirect('/admin/?view=' + view + '&abrir=sheet-order', 302);
 const currentGroup = (Object.keys(groups) as Group[]).find(key =>
   (groups[key].sections as readonly string[]).includes(view === 'edit' ? 'products' : view));
 // Screens open without a session: login, the client's invite, "forgot password" and the reset link.
@@ -169,7 +175,7 @@ if ((view === 'access' || view === 'customers') && logged && request.method === 
   }
 }
 if (request.method === 'POST') {
-  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : view === 'highlights' ? 2 * (maxBytes + maxThumbBytes) + 16384 : view === 'appearance' ? maxBytes + maxThumbBytes + 16384 : 131072;
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : view === 'highlights' ? 2 * (maxBytes + maxThumbBytes) + 16384 : ['appearance', 'taxonomy'].includes(view) ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)
@@ -196,10 +202,11 @@ if (request.method === 'POST') {
         await access.start(credential);
         return Astro.redirect('/admin/?bemvindo=1', 303);
       } else {
-        if (ordering && orderGroup && form.get('action') === 'sort') {
-          await saveOrder(env.DB, orderGroup, form, orderParent);
-          const parentQuery = orderParent ? '&pai=' + encodeURIComponent(orderParent) : '';
-          return Astro.redirect('/admin/?view=' + view + '&saved=order' + parentQuery, 303);
+        if (ordering && form.get('action') === 'sort') {
+          const group = String(form.get('group')) as OrderGroup;
+          if (!sortGroups[view]?.includes(group)) return new Response(null, { status: 400 });
+          await saveOrder(env.DB, group, form, group === 'categories' ? value(form, 'parent_id') || null : null);
+          return Astro.redirect('/admin/?view=' + view + '&saved=order', 303);
         }
         if (view === 'edit') {
           if (form.get('action') === 'delete') {
@@ -210,7 +217,11 @@ if (request.method === 'POST') {
           await saveProductWithImages(env, form, id);
         }
         else if (view === 'taxonomy') {
-          await saveTerm(env.DB, form);
+          if (form.get('action') === 'circles') {
+            await saveCircles(env.DB, form);
+            return Astro.redirect('/admin/?view=taxonomy&saved=1', 303);
+          }
+          await saveTermWithImage(env, form);
           const parent = form.get('type') === 'categories' ? value(form, 'parent_id') : '';
           return Astro.redirect('/admin/?view=taxonomy&saved=1' + (parent ? '&pai=' + encodeURIComponent(parent) : ''), 303);
         }
@@ -229,6 +240,7 @@ if (request.method === 'POST') {
         else if (view === 'appearance') {
           const action = form.get('action');
           if (action === 'logo') await saveStoreImage(env, form, action);
+          else if (action === 'installments') await saveInstallments(env.DB, form);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'optimization') {
@@ -350,12 +362,13 @@ const title =
         ? 'Editar produto'
         : duplicateId ? 'Duplicar produto' : 'Novo produto'
       : currentGroup ? groups[currentGroup].label : sections[view as Section];
+const storeDisplay = ['taxonomy', 'appearance'].includes(view) ? await displayOptions(env.DB) : null;
 const [products, variants, media, movements, gallery, terms, productTags, sortableItems] = await Promise.all([
-  !ordering && ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
-  (!ordering && ['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
+  ['home', 'products', 'edit', 'highlights'].includes(view) ? catalog(env.DB, view === 'products') : [],
+  (['home', 'products', 'stock'].includes(view)) || (view === 'edit' && sourceId)
     ? inventory(env.DB, view === 'edit' ? sourceId : undefined, view === 'products')
     : [],
-  !ordering && ['media', 'edit', 'highlights', 'appearance', 'optimization'].includes(view) ? library(env.DB) : [],
+  ['media', 'edit', 'highlights', 'appearance', 'optimization', 'taxonomy'].includes(view) ? library(env.DB) : [],
   view === 'stock' ? history(env.DB) : [],
   view === 'edit' && sourceId
     ? env.DB.prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')
@@ -363,14 +376,14 @@ const [products, variants, media, movements, gallery, terms, productTags, sortab
         .all<{ media_id: string }>()
         .then((r) => r.results.map((x) => x.media_id))
     : [],
-  !ordering && ['products', 'edit', 'taxonomy'].includes(view) ? taxonomy(env.DB) : { categories: [], tags: [] },
+  ['products', 'edit', 'taxonomy'].includes(view) ? taxonomy(env.DB) : { categories: [], tags: [] },
   view === 'edit' && sourceId
     ? env.DB.prepare('SELECT tag_id FROM product_tags WHERE product_id=?').bind(sourceId).all<{tag_id:string}>()
         .then(r => r.results.map(tag => tag.tag_id))
     : [],
-  ordering && orderGroup ? orderItems(env.DB, orderGroup, orderParent) : [],
+  view === 'products' ? orderItems(env.DB, 'products') : [],
 ]);
-const launch = view === 'home' && !ordering
+const launch = view === 'home'
   ? await launchChecklist(env.DB, env as Env & ShippingConfig & PaymentConfig, officialStoreUrl(url)?.origin ?? url.origin, isSupport)
   : null;
 const product = products.find((p) => p.id === id);
@@ -391,7 +404,7 @@ const metrics = [
 ] as const;
 const notices: Record<string, string> = {
   products: url.searchParams.get('saved') === 'deleted' ? 'Produto excluído do catálogo.' : url.searchParams.get('saved') === 'order' ? 'Ordem dos produtos salva.' : 'Produto salvo.',
-  taxonomy: url.searchParams.get('saved') === 'order' ? 'Ordem das categorias salva.' : 'Categoria ou tag salva.',
+  taxonomy: url.searchParams.get('saved') === 'order' ? 'Ordem salva.' : 'Categoria ou tag salva.',
   delivery: 'Entregas atualizadas.',
   highlights: url.searchParams.get('saved') === 'order' ? 'Ordem dos destaques salva.' : 'Destaques atualizados.',
   customers: 'Contato salvo.',
@@ -401,7 +414,7 @@ const notices: Record<string, string> = {
   settings: 'Dados atualizados.',
   appearance: 'Aparência atualizada.',
   coupons: 'Cupons atualizados.',
-  notices: 'Avisos atualizados.',
+  notices: url.searchParams.get('saved') === 'order' ? 'Ordem dos avisos salva.' : 'Avisos atualizados.',
   optimization: 'Otimização atualizada.',
   mode: 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
@@ -596,13 +609,15 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
               </div>
             </>
           )}
-          {ordering && <SortCatalog items={sortableItems} view={view} parentId={orderParent} />}
-          {view === 'products' && !ordering && (
-            <Products products={products} variants={variants} categories={terms.categories} />
+          {view === 'products' && (
+            <>
+              <Products products={products} variants={variants} categories={terms.categories} />
+              <SortSheet id="sheet-order" title="Ordenar produtos" group="products" items={sortableItems} />
+            </>
           )}
           {view === 'orders' && <Orders {form} />}
-          {view === 'taxonomy' && !ordering && <Taxonomy terms={terms} form={form} />}
-          {view === 'highlights' && !ordering && <Highlights {products} {media} {form} />}
+          {view === 'taxonomy' && <Taxonomy terms={terms} form={form} {media} circles={!!storeDisplay?.circles} />}
+          {view === 'highlights' && <Highlights {products} {media} {form} />}
           {view === 'finance' && <Finance manual={manualPix} />}
           {view === 'coupons' && <Coupons {form} />}
           {view === 'notices' && <Notices {form} />}
@@ -690,6 +705,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'appearance' && <>
             <div class="tiles">
               <StoreImageSettings kind="logo" imageId={config.logo_id} {media} {form} />
+              <InstallmentSettings display={storeDisplay!} {form} />
               <p class="muted">O banner da página inicial é feito em Extras › <a href="?view=highlights">Destaques</a>.</p>
             </div>
           </>}

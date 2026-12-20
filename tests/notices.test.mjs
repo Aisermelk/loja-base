@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { noticeLink, saveNotice } from '../src/modules/admin/notices.ts';
 import { notices } from '../src/modules/shop/notices.ts';
+import { orderItems, saveOrder } from '../src/modules/catalog/order.ts';
 
 const directory = new URL('../migrations/', import.meta.url);
 const files = readdirSync(directory).filter(name => name.endsWith('.sql')).sort();
@@ -63,18 +64,20 @@ test('o link do aviso aceita página da loja ou https', () => {
     assert.equal(noticeLink(bad), undefined, bad);
 });
 
-test('avisos: criar, editar, desligar, ordenar e excluir', async (t) => {
+test('avisos: criar (novo entra por último), editar, desligar, ordenar e excluir', async (t) => {
   const { db } = fixture(t);
-  await saveNotice(db, form({ text: '  Frete   grátis acima de R$ 199 ', position: '2' }));
-  await saveNotice(db, form({ text: 'Troca fácil', link: '/trocas', position: '1' }));
+  await saveNotice(db, form({ text: '  Frete   grátis acima de R$ 199 ' }));
+  await saveNotice(db, form({ text: 'Troca fácil', link: '/trocas' }));
   let list = await notices(db);
-  assert.deepEqual(list.map(item => [item.text, item.link]), [['Troca fácil', '/trocas'], ['Frete grátis acima de R$ 199', null]]);
-  await saveNotice(db, form({ action: 'toggle', id: list[0].id }));
+  assert.deepEqual(list.map(item => [item.text, item.link]), [['Frete grátis acima de R$ 199', null], ['Troca fácil', '/trocas']]);
+  await saveNotice(db, form({ action: 'toggle', id: list[1].id }));
   assert.deepEqual((await notices(db, true)).map(item => item.text), ['Frete grátis acima de R$ 199']);
-  await saveNotice(db, form({ action: 'toggle', id: list[0].id, active: '1' }));
-  await saveNotice(db, form({ id: list[1].id, text: 'Frete grátis', link: '', position: '0' }));
+  await saveNotice(db, form({ action: 'toggle', id: list[1].id, active: '1' }));
+  await saveNotice(db, form({ id: list[0].id, text: 'Frete grátis', link: '' }));
+  const before = (await orderItems(db, 'notices')).map(item => item.id);
+  await saveOrder(db, 'notices', form({ previous_order: JSON.stringify(before), item_order: JSON.stringify([...before].reverse()) }));
   list = await notices(db, true);
-  assert.deepEqual(list.map(item => item.text), ['Frete grátis', 'Troca fácil']);
+  assert.deepEqual(list.map(item => item.text), ['Troca fácil', 'Frete grátis']);
   await assert.rejects(saveNotice(db, form({ text: 'x'.repeat(121) })), /120/);
   await assert.rejects(saveNotice(db, form({ text: 'Ok', link: 'http://x.com' })), /https/);
   await assert.rejects(saveNotice(db, form({ action: 'delete', id: 'nada' })), /indisponível/);

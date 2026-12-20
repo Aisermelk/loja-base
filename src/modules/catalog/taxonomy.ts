@@ -1,9 +1,10 @@
 import { searchMetadata } from '../shop/optimization.ts';
-import { categoryOrder } from './order.ts';
+import { categoryOrder, tagOrder } from './order.ts';
 import { CatalogError } from './input.ts';
 
 export type Term = { id: string; name: string; slug: string };
-export type Category = Term & { parent_id: string | null; seo_title: string; seo_description: string; is_featured: number };
+export type Category = Term & { parent_id: string | null; seo_title: string; seo_description: string; is_featured: number; image_id?: string | null };
+export type Tag = Term & { badge?: number; position?: number | null };
 
 function groupCategories(rows: Category[]) {
   const children = new Map<string, Category[]>();
@@ -18,7 +19,7 @@ function groupCategories(rows: Category[]) {
 export async function taxonomy(db: D1Database) {
   const [categoryRows, tagRows] = await Promise.all([
     db.prepare(`SELECT * FROM categories ORDER BY ${categoryOrder}`).all<Category>(),
-    db.prepare('SELECT * FROM tags ORDER BY name COLLATE NOCASE').all<Term>(),
+    db.prepare(`SELECT * FROM tags ORDER BY ${tagOrder}`).all<Tag>(),
   ]);
   return { categories: groupCategories(categoryRows.results), tags: tagRows.results };
 }
@@ -34,7 +35,8 @@ export async function usedCategories(db: D1Database, includeFeatured = false) {
   return groupCategories(rows.results);
 }
 
-export async function saveTerm(db: D1Database, form: FormData) {
+/** image: foto já gravada na Biblioteca (envio novo); sem ela, vale a escolha da Biblioteca no formulário. */
+export async function saveTerm(db: D1Database, form: FormData, image?: string) {
   const type = form.get('type');
   if (type !== 'categories' && type !== 'tags') throw new CatalogError('Selecione categoria ou tag.');
   const name = String(form.get('name') ?? '').trim();
@@ -43,6 +45,10 @@ export async function saveTerm(db: D1Database, form: FormData) {
   if (!slug || name.length > 60) throw new CatalogError('Informe um nome de até 60 caracteres.');
   const id = String(form.get('term_id') ?? '');
   const parent = String(form.get('parent_id') ?? '') || null;
+  const picture = image ?? (String(form.get('image_id') ?? '') || null);
+  if (picture && !image && !await db.prepare('SELECT 1 FROM media WHERE id=?').bind(picture).first())
+    throw new CatalogError('Selecione uma imagem válida da Biblioteca.');
+  const badge = Number(form.get('badge') === '1');
   try {
     if (id) {
       const fields = ['name=?', 'slug=?'];
@@ -53,13 +59,17 @@ export async function saveTerm(db: D1Database, form: FormData) {
           args.push(...Object.values(searchMetadata(form, 'seo_')));
         }
         if (form.has('category_settings')) {
-          fields.push('is_featured=?');
-          args.push(Number(form.get('featured_category') === '1'));
+          fields.push('is_featured=?', 'image_id=?');
+          args.push(Number(form.get('featured_category') === '1'), picture);
         }
         if (form.has('parent_id')) {
           fields.push('storefront_position=CASE WHEN parent_id IS NOT ? THEN NULL ELSE storefront_position END', 'parent_id=?');
           args.push(parent, parent);
         }
+      }
+      if (type === 'tags' && form.has('tag_settings')) {
+        fields.push('badge=?');
+        args.push(badge);
       }
       const update = db.prepare(`UPDATE ${type} SET ${fields.join(',')} WHERE id=?`).bind(...args, id);
       const result = await update.run();
@@ -67,9 +77,9 @@ export async function saveTerm(db: D1Database, form: FormData) {
     } else {
       const newId = crypto.randomUUID();
       const insert = type === 'categories'
-        ? db.prepare('INSERT INTO categories(id,name,slug,is_featured,parent_id) VALUES(?,?,?,?,?)')
-          .bind(newId, name, slug, Number(form.get('featured_category') === '1'), parent)
-        : db.prepare('INSERT INTO tags(id,name,slug) VALUES(?,?,?)').bind(newId, name, slug);
+        ? db.prepare('INSERT INTO categories(id,name,slug,is_featured,parent_id,image_id) VALUES(?,?,?,?,?,?)')
+          .bind(newId, name, slug, Number(form.get('featured_category') === '1'), parent, picture)
+        : db.prepare('INSERT INTO tags(id,name,slug,badge) VALUES(?,?,?,?)').bind(newId, name, slug, badge);
       await insert.run();
     }
   } catch (error) {

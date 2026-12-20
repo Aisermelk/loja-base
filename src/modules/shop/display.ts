@@ -1,0 +1,40 @@
+import { CatalogError } from '../catalog/input.ts';
+
+// Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
+// Tudo desligado por padrão: categorias só com nomes e sem parcelas no cartão.
+export type Display = { circles: boolean; installments: number; minInstallment: number };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0 };
+
+export async function display(db: D1Database): Promise<Display> {
+  const row = await db.prepare("SELECT value FROM integration_settings WHERE name='storefront_display'").first<{ value: string }>();
+  if (!row) return defaultDisplay;
+  try { return { ...defaultDisplay, ...JSON.parse(row.value) as Partial<Display> }; }
+  catch { return defaultDisplay; }
+}
+
+async function store(db: D1Database, value: Display) {
+  await db.prepare(`INSERT INTO integration_settings(name,value) VALUES('storefront_display',?)
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(JSON.stringify(value)).run();
+}
+
+export async function saveCircles(db: D1Database, form: FormData) {
+  await store(db, { ...await display(db), circles: form.get('circles') === '1' });
+}
+
+export async function saveInstallments(db: D1Database, form: FormData) {
+  const enabled = form.get('enabled') === '1';
+  const max = Number(form.get('installments') || 0);
+  const min = String(form.get('min_installment') ?? '').trim().replace(/\./g, '').replace(',', '.');
+  const minCents = min ? Math.round(Number(min) * 100) : 0;
+  if (enabled && (!Number.isInteger(max) || max < 2 || max > 24)) throw new CatalogError('Escolha de 2 a 24 parcelas.');
+  if (!Number.isFinite(minCents) || minCents < 0 || minCents > 9999999) throw new CatalogError('Informe uma parcela mínima válida.');
+  const current = await display(db);
+  await store(db, { ...current, installments: enabled ? max : 0, minInstallment: minCents });
+}
+
+/** Parcelas sem juros para um preço: respeita o máximo e a parcela mínima; menos de 2 não mostra. */
+export function installmentsFor(price: number, options: Display) {
+  if (options.installments < 2) return null;
+  const count = Math.min(options.installments, options.minInstallment ? Math.floor(price / options.minInstallment) : options.installments);
+  return count >= 2 ? { count, value: Math.ceil(price / count) } : null;
+}

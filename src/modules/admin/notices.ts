@@ -21,14 +21,14 @@ export async function saveNotice(db: D1Database, form: FormData) {
     return;
   }
   const text = value(form, 'text').replace(/\s+/g, ' ');
-  const position = value(form, 'position') || '0';
   const link = noticeLink(value(form, 'link'));
   if (!text || text.length > 120) throw new CatalogError('Escreva o aviso com até 120 caracteres.');
   if (link === undefined) throw new CatalogError('Use um link da loja (começando com /) ou um endereço https.');
-  if (!/^\d{1,4}$/.test(position)) throw new CatalogError('Escolha uma posição de 0 a 9999.');
   const result = id
-    ? await db.prepare('UPDATE store_notices SET text=?,link=?,position=? WHERE id=?').bind(text, link, Number(position), id).run()
-    : await db.prepare('INSERT INTO store_notices(id,text,link,position) VALUES(?,?,?,?)')
-      .bind(crypto.randomUUID(), text, link, Number(position)).run();
+    ? await db.prepare('UPDATE store_notices SET text=?,link=? WHERE id=?').bind(text, link, id).run()
+    // Aviso novo entra por último; a ordem muda em "Ordenar".
+    : await db.prepare(`INSERT INTO store_notices(id,text,link,position)
+      VALUES(?,?,?,(SELECT min(9999, coalesce(max(position), 0) + 1) FROM store_notices))`)
+      .bind(crypto.randomUUID(), text, link).run();
   if (!result.meta.changes) throw new CatalogError('Aviso indisponível.');
 }

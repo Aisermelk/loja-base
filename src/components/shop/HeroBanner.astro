@@ -13,13 +13,21 @@ const many = slides.length > 1;
   <section class="hero" aria-label="Destaques da loja" aria-roledescription={many ? 'carrossel' : undefined} data-hero>
     <div class="hero-track" data-track>
       {slides.map((slide, index) => (
-        <a class="hero-slide" href={slide.product ? detail(slide.product) : '#colecao'}
-          aria-label={slide.title} aria-roledescription={many ? 'slide' : undefined}>
+        <a class:list={['hero-slide', slide.text && 'has-text', slide.text?.tone]} href={slide.product ? detail(slide.product) : '#colecao'}
+          aria-label={slide.text ? undefined : slide.title} aria-roledescription={many ? 'slide' : undefined}>
           <picture>
             {slide.mobile && <source media="(max-width: 760px)" srcset={photo(slide.mobile)} />}
             <img src={photo(slide.image)} alt="" loading={index ? 'lazy' : 'eager'}
               fetchpriority={index ? undefined : 'high'} decoding={index ? 'async' : undefined} />
           </picture>
+          {slide.text && (
+            <span class="hero-copy">
+              {slide.text.kicker && <small>{slide.text.kicker}</small>}
+              <strong>{slide.title}</strong>
+              {slide.text.body && <span class="hero-body">{slide.text.body}</span>}
+              {slide.text.cta && <span class="hero-cta">{slide.text.cta}</span>}
+            </span>
+          )}
         </a>
       ))}
     </div>
@@ -79,7 +87,25 @@ const many = slides.length > 1;
     scrollbar-width: none;
   }
   .hero-track::-webkit-scrollbar { display: none; }
-  .hero-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; }
+  .hero-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; display: block; }
+  .hero-copy {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(46%, 560px);
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 12px;
+    padding-left: max(20px, calc((100% - 1240px) / 2));
+    color: var(--color-text);
+  }
+  .light .hero-copy { color: #fff; }
+  .hero-copy small { font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--color-accent-text); }
+  .light .hero-copy small { color: var(--color-accent); }
+  .hero-copy strong { font: 400 clamp(34px, 4.6vw, 68px) / 1.04 var(--font-display); }
+  .hero-body { max-width: 34ch; font-size: 15px; opacity: .85; }
+  .hero-cta { margin-top: 6px; padding: 10px 20px; background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .light .hero-cta { background: #fff; color: var(--color-text); }
   .hero-slide:focus-visible { outline-offset: -4px; }
   .hero-slide picture, .hero-slide img {
     display: block;
@@ -117,6 +143,11 @@ const many = slides.length > 1;
   .hero-dots button[aria-current]::before { width: 16px; border-radius: 99px; background: #fff; }
   @media (max-width: 760px) {
     .hero-slide picture, .hero-slide img { aspect-ratio: 3 / 2; }
+    /* No celular o texto vai abaixo da imagem, para não cobrir a arte. */
+    .hero-copy { position: static; width: auto; justify-items: center; text-align: center; padding: 18px 20px 40px; background: var(--color-bg); color: var(--color-text); }
+    .light .hero-copy { background: var(--color-dark); }
+    .hero-copy strong { font-size: 32px; }
+    .hero-body { font-size: 14px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-dots button::before { transition: none; }

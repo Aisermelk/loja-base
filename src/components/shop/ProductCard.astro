@@ -2,13 +2,18 @@
 import ShopeeButton from './ShopeeButton.astro';
 import Icon from './Icon.astro';
 import { detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
+import { installmentsFor, type Display } from '../../modules/shop/display';
 
 interface Props {
   product: Card;
   eager?: boolean;
   showFeatured?: boolean;
+  /** Opções de exibição (parcelas no cartão); sem elas, o cartão não mostra parcelas. */
+  display?: Display;
 }
-const { product: p, eager = false, showFeatured = true } = Astro.props;
+const { product: p, eager = false, showFeatured = true, display } = Astro.props;
+const badges = p.badges ? p.badges.split('|') : [];
+const parcel = display ? installmentsFor(p.price_cents, display) : null;
 ---
 
 <article class="card">
@@ -23,11 +28,13 @@ const { product: p, eager = false, showFeatured = true } = Astro.props;
       {p.second && <img class="second" alt="" src={photo(p.second, 'sm')} srcset={photoSet(p.second)}
         sizes="(max-width: 760px) 50vw, 25vw" loading="lazy" />}
       {!p.available && <span class="sold">Esgotado</span>}
+      {badges.length > 0 && <span class="card-badges">{badges.map(badge => <span>{badge}</span>)}</span>}
     </div>
     <div class="between">
       <h3>{p.name}</h3>
       <Icon name="arrow" size={18} />
     </div>
+    {p.material && <small class="card-material">{p.material}</small>}
     {showFeatured && p.is_featured === 1 && <small class="featured-caption">Destaque</small>}
   </a>
   <div class="quick-buy-row">
@@ -43,6 +50,7 @@ const { product: p, eager = false, showFeatured = true } = Astro.props;
       {p.shopee_url && <ShopeeButton href={p.shopee_url} compact />}
     </div>
   </div>
+  {parcel && <small class="card-installments">{parcel.count}x de {money(parcel.value)} sem juros</small>}
 </article>
 
 <style>
@@ -53,4 +61,8 @@ const { product: p, eager = false, showFeatured = true } = Astro.props;
   .quick-buy { flex: none; min-width: 44px; }
   .quick-buy[hidden] { display: none; }
   .quick-buy:hover { background: var(--tan); border-radius: 6px; }
+  .card-badges { position: absolute; top: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+  .card-badges span { background: var(--color-surface); color: var(--color-text); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 2px; }
+  .card-material { display: block; color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+  .card-installments { display: block; margin-top: -4px; color: var(--color-text-muted); font-size: 12px; }
 </style>

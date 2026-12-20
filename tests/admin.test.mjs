@@ -264,7 +264,7 @@ test('salva capa com campos de galeria em branco enviados pelo navegador', async
         const [media, product] = statements;
         assert.match(media.sql, /INSERT INTO media/);
         assert.match(product.sql, /INSERT INTO products/);
-        assert.equal(product.params[4], media.params[0]);
+        assert.equal(product.params[5], media.params[0]);
       },
     },
   }, form);

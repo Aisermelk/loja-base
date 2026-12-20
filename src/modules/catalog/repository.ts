@@ -8,6 +8,7 @@ export type Product = {
   id: string;
   name: string;
   description: string;
+  material?: string;
   seo_title: string;
   seo_description: string;
   status: keyof typeof labels;
@@ -107,6 +108,8 @@ export async function saveProduct(
   const productId = id ?? crypto.randomUUID();
   const status = value(form, 'status');
   const description = value(form, 'description');
+  const material = value(form, 'material').replace(/\s+/g, ' ');
+  if (material.length > 120) throw new CatalogError('Escreva o material com até 120 caracteres.');
   const seo = searchMetadata(form, 'seo_');
   const cover = value(form, 'cover') || null;
   const category = value(form, 'category_id') || null;
@@ -142,13 +145,13 @@ export async function saveProduct(
   }
   const revision = value(form, 'revision');
   if (id && !/^\d+$/.test(revision)) throw new CatalogError('Reabra o produto antes de salvar.');
-  const fields = [draft.name, price, status, description, cover, regularPrice, category];
+  const fields = [draft.name, price, status, description, material, cover, regularPrice, category];
   const changes = [
     ...imageInserts,
     id
       ? db
           .prepare(
-            `UPDATE products SET name=?,price_cents=?,status=?,description=?,cover_id=?,compare_at_cents=?,category_id=?,
+            `UPDATE products SET name=?,price_cents=?,status=?,description=?,material=?,cover_id=?,compare_at_cents=?,category_id=?,
         seo_title=coalesce(?,seo_title),seo_description=coalesce(?,seo_description),
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
@@ -158,8 +161,8 @@ export async function saveProduct(
           .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl, Number(revision) + 1, id)
       : db
           .prepare(
-            `INSERT INTO products(name,price_cents,status,description,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+            `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,id,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
           .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, productId),
   ];

@@ -6,6 +6,7 @@ import type { Product } from '../../modules/catalog/repository';
 import type { Media } from '../../modules/admin/media';
 import Icon from './Icon.astro';
 import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
 interface Props { products: Product[]; media: Media[]; form?: FormData }
 const { products, media, form } = Astro.props;
 const rows = await highlights(env.DB);
@@ -16,7 +17,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
 <div class="list-head">
   <p class="muted">{rows.length} {rows.length === 1 ? 'destaque' : 'destaques'}</p>
   <div class="row">
-    {rows.length > 1 && <a class="button secondary" href="?view=highlights&ordenar=1">Ordenar</a>}
+    {rows.length > 1 && <button type="button" class="secondary" data-open="sheet-order">Ordenar</button>}
     <button type="button" data-open="sheet-highlight-new">+ Novo destaque</button>
   </div>
 </div>
@@ -30,7 +31,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           {image ? <img class="row-thumb" src={'/admin/media/' + image + '?t=sm'} alt="" loading="lazy" /> : <span class="row-thumb" />}
           <div class="main">
             <strong>{row.title}</strong>
-            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'} · posição {row.position}</small>
+            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'}</small>
           </div>
           <div class="side">
             <details class="more">
@@ -50,6 +51,8 @@ const productName = (id?: string | null) => products.find(item => item.id === id
     })}
   </ul>
 )}
+
+<SortSheet id="sheet-order" title="Ordenar destaques" group="highlights" items={rows.map(row => ({ id: row.id, name: row.title }))} />
 
 {editors.map(editing => {
   const id = editing?.id ?? '';
@@ -84,6 +87,24 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           <input name="mobile_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para celular" />
           <small class="muted">Formato 3:2, como 1536 × 1024 px.</small>
         </div>
+        <div class="switch-row">
+          <span><strong>Texto sobre o banner</strong><small class="muted">Usa o título acima, mais chamada, frase e botão.</small></span>
+          <label class="switch"><input type="checkbox" name="show_text" value="1" checked={sent ? sent.get('show_text') === '1' : !!editing?.show_text} /><span class="sr-only">Mostrar texto sobre o banner</span></label>
+        </div>
+        <div class="stack text-fields">
+          <label>Chamada <input name="kicker" maxlength="40" placeholder="Nova coleção" value={String(sent?.get('kicker') ?? editing?.kicker ?? '')} /></label>
+          <label>Frase <textarea name="body" maxlength="160" rows="2">{String(sent?.get('body') ?? editing?.body ?? '')}</textarea></label>
+          <label>Texto do botão <input name="cta" maxlength="30" placeholder="Conhecer" value={String(sent?.get('cta') ?? editing?.cta ?? '')} /></label>
+          <div class="field">
+            <span class="field-label">Cor do texto</span>
+            <fieldset class="segmented">
+              <legend class="sr-only">Cor do texto</legend>
+              {([['dark', 'Escuro'], ['light', 'Claro']] as const).map(([tone, label]) => (
+                <label><input type="radio" name="text_tone" value={tone} checked={String(sent?.get('text_tone') ?? editing?.text_tone ?? 'dark') === tone} /><span>{label}</span></label>
+              ))}
+            </fieldset>
+          </div>
+        </div>
         <label>Produto vinculado
           <select name="product_id">
             <option value="">Sem produto</option>
@@ -93,12 +114,13 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           </select>
           <small class="muted">No banner, o clique leva ao produto.</small>
         </label>
-        <label>Posição
-          <input name="position" type="number" min="0" max="9999" value={String(sent?.get('position') ?? editing?.position ?? 0)} />
-          <small class="muted">Os números menores aparecem primeiro.</small>
-        </label>
         <div class="sheet-foot"><button>Salvar</button></div>
       </form>
     </Sheet>
   );
 })}
+
+<style>
+  form:not(:has(input[name=show_text]:checked)) .text-fields { display: none; }
+  .switch-row small { display: block; font-weight: 400; }
+</style>

@@ -10,13 +10,15 @@ import Icon from '../components/shop/Icon.astro';
 import { settings } from '../modules/admin/settings';
 import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseHighlights } from '../modules/shop/highlights';
-import { collection, showcaseOffers } from '../modules/shop/catalog';
+import { collection, photo, showcaseOffers } from '../modules/shop/catalog';
+import { display as displayOptions } from '../modules/shop/display';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina'].some(key => params.has(key));
-const [config, data, categoriesList, highlights, offers] = await Promise.all([
+const [config, data, categoriesList, highlights, offers, display] = await Promise.all([
   settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
   isHome ? showcaseHighlights(env.DB) : { hero: [], cards: [] },
   isHome ? showcaseOffers(env.DB) : [],
+  displayOptions(env.DB),
 ]);
 const { q, color, size, sort, category, categorySlug, tag, colors, sizes, items, page, pages, total } = data;
 const filtered = !!(q || size || color || categorySlug || tag || sort);
@@ -55,7 +57,22 @@ const link = (n: number) => {
 }}>
   <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
   <HeroBanner slides={highlights.hero} />
-  {highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} />}
+  {highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
+  {display.circles && featuredCategories.length > 0 && (
+    <section class="wrap category-circles" aria-labelledby="circles-title">
+      <h2 id="circles-title">Compre por categoria</h2>
+      <nav aria-label="Categorias em destaque">
+        {featuredCategories.map(term => (
+          <a href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}>
+            <span class="circle">{term.image_id
+              ? <img src={photo(term.image_id, 'sm')} alt="" loading="lazy" width="160" height="160" />
+              : <span aria-hidden="true">{term.name.trim().charAt(0)}</span>}</span>
+            {term.name}
+          </a>
+        ))}
+      </nav>
+    </section>
+  )}
   <Showcase items={offers} />
   <section class="wrap collection" id="colecao" aria-labelledby="title">
     <div class="between">
@@ -70,7 +87,7 @@ const link = (n: number) => {
         </button>
       )}
     </div>
-    {featuredCategories.length > 0 && (
+    {!display.circles && featuredCategories.length > 0 && (
       <nav class="featured-categories" aria-label="Categorias em destaque">
         {featuredCategories.map(term => (
           <a href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}>{term.name}</a>
@@ -156,7 +173,7 @@ const link = (n: number) => {
     {items.length > 0 ? (
       <div class="grid">
         {items.map((p, i) => (
-          <ProductCard product={p} eager={i < 2} />
+          <ProductCard product={p} eager={i < 2} {display} />
         ))}
       </div>
     ) : (
