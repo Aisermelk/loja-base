@@ -3,6 +3,7 @@ import { benefitIcons, benefitOrder, emptyAbout, rangeOrder, readHome, type Abou
 import { noticeLink } from './notices.ts';
 import { deleteImage, discardStagedImages, insertImage, stageImage, thumbSuffix } from './media.ts';
 import { value } from './settings.ts';
+import { discardStagedVideo, videoChange } from './product-video.ts';
 
 /** Foto opcional de um bloco: envio novo (vai para a Biblioteca) ou escolha da Biblioteca. */
 async function pickImage(env: Env, form: FormData) {
@@ -98,9 +99,18 @@ export async function saveBlocks(env: Env, form: FormData) {
     if (!title || title.length > 80 || kicker.length > 40 || text.length > 500 || cta.length > 30)
       throw new CatalogError('Confira os textos: título até 80, chamada até 40, texto até 500 e botão até 30 caracteres.');
     if (link === undefined) throw new CatalogError('Use um link da loja (começando com /) ou um endereço https.');
-    return withImage(env, form, async image => void await db.prepare(`INSERT INTO store_about(id,kicker,title,text,cta,link,image_id)
-      VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kicker=excluded.kicker,title=excluded.title,text=excluded.text,
-      cta=excluded.cta,link=excluded.link,image_id=excluded.image_id`).bind(kicker, title, text, cta, link, image).run());
+    // Vídeo opcional: roda sem som no lugar da foto (a foto vira a capa enquanto ele carrega).
+    const video = await videoChange(env, form);
+    try {
+      return await withImage(env, form, async image => void await db.prepare(`INSERT INTO store_about(id,kicker,title,text,cta,link,image_id,video_id)
+        VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kicker=excluded.kicker,title=excluded.title,text=excluded.text,
+        cta=excluded.cta,link=excluded.link,image_id=excluded.image_id,
+        video_id=CASE WHEN ? THEN excluded.video_id ELSE store_about.video_id END`)
+        .bind(kicker, title, text, cta, link, image, video.id ?? null, Number(video.id !== undefined)).run());
+    } catch (error) {
+      if (video.fresh && video.id) await discardStagedVideo(env, video.id);
+      throw error;
+    }
   }
   throw new CatalogError('Ação desconhecida.');
 }

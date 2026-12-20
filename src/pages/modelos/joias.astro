@@ -80,6 +80,7 @@ const icons = {
                 : <div class="ta-slide-art desk" set:html={(slide.desk as { art: string }).art} />}
               {img(slide.cel) ? <img class="ta-slide-art cel ta-photo" src={img(slide.cel)} alt="" loading="lazy" />
                 : <div class="ta-slide-art cel" set:html={(slide.cel as { art: string }).art} />}
+              {slide.video && <video class="ta-video" data-autoplay src={slide.video} muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" />}
               {(slide.kicker || slide.text || slide.cta || !d.live || !img(slide.desk)) && <div class="ta-slide-copy">
                 {slide.kicker && <small>{slide.kicker}</small>}
                 {i === 0 ? <h1>{slide.title}</h1> : <h2>{slide.title}</h2>}
@@ -138,8 +139,11 @@ const icons = {
           </section>
           {index === 0 && (
             <section class="ta-story" aria-labelledby="t-story">
-              {img(d.story.visual) ? <img class="ta-story-art ta-photo" src={img(d.story.visual)} alt="" loading="lazy" />
-                : <div class="ta-story-art" set:html={(d.story.visual as { art: string }).art} />}
+              <div class="ta-story-media">
+                {img(d.story.visual) ? <img class="ta-story-art ta-photo" src={img(d.story.visual)} alt="" loading="lazy" />
+                  : <div class="ta-story-art" set:html={(d.story.visual as { art: string }).art} />}
+                {d.story.video && <video class="ta-video" data-autoplay src={d.story.video} muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" />}
+              </div>
               <div class="ta-story-copy">
                 {d.story.kicker && <small>{d.story.kicker}</small>}
                 <h2 id="t-story">{d.story.title}</h2>
@@ -251,6 +255,17 @@ const icons = {
     schedule();
   }
 
+  // Vídeos do banner e do Sobre: sem som, em loop, só quando aparecem; parados com "reduzir movimento".
+  const videos = document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]');
+  if (videos.length && 'IntersectionObserver' in window) {
+    const watcher = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+      const video = target as HTMLVideoElement;
+      if (isIntersecting && !still.matches) { video.preload = 'auto'; void video.play().then(() => video.classList.add('playing')).catch(() => {}); }
+      else video.pause();
+    }), { threshold: 0.5 });
+    videos.forEach(video => { video.muted = true; watcher.observe(video); });
+  }
+
   // Menu do celular.
   const drawer = document.querySelector<HTMLDialogElement>('[data-drawer]');
   document.querySelector('[data-drawer-open]')?.addEventListener('click', () => drawer?.showModal());
@@ -294,6 +309,10 @@ const icons = {
   .ta svg { display: block; }
   :where(.ta) .ta-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
   :where(.ta) img.ta-slide-art { height: auto; }
+  .ta-story-media { position: relative; }
+  .ta-story-media > .ta-story-art { height: 100%; }
+  .ta-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .ta-video.playing { opacity: 1; }
   .ta :global(svg[role=presentation]) { width: 100%; height: 100%; display: block; }
   .ta .ta-wrap { width: min(1240px, 100% - 40px); margin-inline: auto; }
   .skip { position: absolute; left: -999px; }
@@ -437,6 +456,7 @@ const icons = {
     .ta-slide-art.cel { display: block; aspect-ratio: 4 / 3; }
     .ta-slide-copy { position: static; width: auto; gap: 10px; padding: 22px 20px 44px; justify-items: center; text-align: center; background: #fff; }
     .ta-slide.dark .ta-slide-copy { background: #14110d; }
+    .ta-slide .ta-video { inset: 0 0 auto 0; height: auto; aspect-ratio: 4 / 3; }
     .ta-slide-copy :is(h1, h2) { font-size: 36px; }
     .ta-slide-copy p { font-size: 14px; }
     .ta-dots { bottom: 12px; }

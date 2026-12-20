@@ -129,6 +129,7 @@ Modelos para mostrar a clientes ficam em `/modelos/...`, fora do menu, sem index
 O banner da página inicial é feito em **Extras › Destaques** (Aparência guarda só a logo):
 
 - **Texto sobre o banner** (opcional, por destaque): chamada, frase, texto do botão e cor do texto (escuro ou claro). No computador o texto fica sobre a imagem, à esquerda; no celular, logo abaixo dela.
+- **Vídeo no banner** (opcional): MP4 de até 20 MB, curto e sem som. Roda em loop por cima da imagem, que aparece enquanto ele carrega e continua no lugar com "reduzir movimento". O vídeo só baixa e toca quando o banner está na tela.
 - Destaque **com imagem** vira banner. Cada um tem imagem para computador (panorâmica, como 1920 × 800 px) e, opcional, para celular (3:2, como 1536 × 1024 px); sem a de celular, usa a de computador. Com produto vinculado, o clique leva ao produto.
 - Nenhum destaque com imagem: sem banner. Um: banner fixo. Dois ou mais: carrossel que troca a cada 6,5 s, com bolinhas, arrastar no celular e pausa ao passar o mouse, focar ou tocar. Só a primeira imagem carrega na hora.
 - Destaque **só com produto** aparece como cartão na faixa **Destaques**, abaixo do banner.
@@ -147,7 +148,7 @@ Em **Extras › Blocos**, todos desligados até a loja preencher:
 
 - **Vantagens**: faixa com ícone, título e frase (frete, parcelas, troca, garantia…). Cada uma tem switch; **Ordenar** muda a ordem.
 - **Presentes por valor** (título editável em **Renomear**): faixas como "Até R$ 300" com foto opcional. O clique abre a coleção filtrada por preço (`/?preco=0-300`, `/?preco=1000-`), com o filtro em chip removível.
-- **Sobre a loja**: chamada, título, texto, botão com link e foto. Aparece só com o switch ligado.
+- **Sobre a loja**: chamada, título, texto, botão com link e foto ou vídeo (MP4 até 20 MB, sem som e em loop, com a foto como capa). Aparece só com o switch ligado.
 - **Cadastro de novidades** (Vitrine e Loja): campo de e-mail na página inicial. Cada e-mail vira um lead em **Vendas › Clientes** (sem repetir), com proteção contra robôs e limite de tentativas.
 
 ## Vitrine: opções de exibição

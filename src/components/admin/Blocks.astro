@@ -39,7 +39,7 @@ const rangesTitleSent = sentFor('ranges_title');
 <section class="panel tile">
   <div class="tile-text">
     <h2>Sobre a loja</h2>
-    <small class="muted">{about.title ? (about.enabled ? 'Ligado: ' : 'Desligado: ') + about.title : 'Texto com foto contando a história da marca.'}</small>
+    <small class="muted">{about.title ? (about.enabled ? 'Ligado: ' : 'Desligado: ') + about.title + (about.video_id ? ' · com vídeo' : '') : 'Texto com foto ou vídeo contando a história da marca.'}</small>
   </div>
   <div class="tile-actions">
     <button type="button" class="secondary" data-open="sheet-about">Editar</button>
@@ -160,6 +160,14 @@ const rangesTitleSent = sentFor('ranges_title');
         {media.map(image => <option value={image.id} selected={image.id === field(aboutSent, 'image_id', about.image_id)}>{image.name}</option>)}
       </select>
       <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1600" aria-label="Carregar foto" />
+    </div>
+    <div class="field wide">
+      <span class="field-label">Vídeo (opcional)</span>
+      <input name="video_upload" type="file" accept="video/mp4,.mp4" aria-label="Carregar vídeo do bloco Sobre" />
+      <small class="muted">MP4 de até 20 MB. Roda sem som, em loop, no lugar da foto; a foto vira a capa.</small>
+      {about.video_id && <label class="library-choice">
+        <input type="checkbox" name="remove_video" value="1" checked={aboutSent?.get('remove_video') === '1'} /> Remover o vídeo atual
+      </label>}
     </div>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>

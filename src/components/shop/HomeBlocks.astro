@@ -23,8 +23,14 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
 )}
 
 {part === 'about' && about && (about.title || about.text) && (
-  <section class:list={['home-about', { 'no-image': !about.image_id }]} aria-labelledby="about-title">
-    {about.image_id && <img src={photo(about.image_id)} alt="" loading="lazy" />}
+  <section class:list={['home-about', { 'no-image': !about.image_id && !about.video_id }]} aria-labelledby="about-title">
+    {(about.image_id || about.video_id) && (
+      <div class="home-about-media">
+        {about.image_id && <img src={photo(about.image_id)} alt="" loading="lazy" />}
+        {about.video_id && <video class="home-about-video" data-autoplay src={'/videos/' + about.video_id} muted loop playsinline
+          preload="none" aria-hidden="true" tabindex="-1" />}
+      </div>
+    )}
     <div class="home-about-copy">
       {about.kicker && <small>{about.kicker}</small>}
       <h2 id="about-title">{about.title}</h2>
@@ -99,6 +105,10 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
   .home-about { display: grid; grid-template-columns: 1fr 1fr; margin-top: 56px; background: var(--color-dark); color: var(--color-on-dark-strong); }
   .home-about.no-image { grid-template-columns: 1fr; }
   .home-about img { width: 100%; height: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .home-about-media { position: relative; min-height: 100%; aspect-ratio: 3 / 2; background: var(--color-dark); }
+  .home-about-media img { position: absolute; inset: 0; }
+  .home-about-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s; }
+  .home-about-video.playing { opacity: 1; }
   .home-about-copy { display: grid; align-content: center; justify-items: start; gap: 14px; padding: 40px clamp(24px, 6vw, 88px); }
   .no-image .home-about-copy { justify-items: center; text-align: center; }
   .home-about-copy small { font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--color-accent); }

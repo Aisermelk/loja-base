@@ -15,11 +15,15 @@ const many = slides.length > 1;
       {slides.map((slide, index) => (
         <a class:list={['hero-slide', slide.text && 'has-text', slide.text?.tone]} href={slide.product ? detail(slide.product) : '#colecao'}
           aria-label={slide.text ? undefined : slide.title} aria-roledescription={many ? 'slide' : undefined}>
+          <span class="hero-media">
           <picture>
             {slide.mobile && <source media="(max-width: 760px)" srcset={photo(slide.mobile)} />}
             <img src={photo(slide.image)} alt="" loading={index ? 'lazy' : 'eager'}
               fetchpriority={index ? undefined : 'high'} decoding={index ? 'async' : undefined} />
           </picture>
+          {slide.video && <video class="hero-video" data-autoplay src={'/videos/' + slide.video} muted loop playsinline
+            preload="none" aria-hidden="true" tabindex="-1" />}
+          </span>
           {slide.text && (
             <span class="hero-copy">
               {slide.text.kicker && <small>{slide.text.kicker}</small>}
@@ -107,6 +111,10 @@ const many = slides.length > 1;
   .hero-cta { margin-top: 6px; padding: 10px 20px; background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
   .light .hero-cta { background: #fff; color: var(--color-text); }
   .hero-slide:focus-visible { outline-offset: -4px; }
+  /* Vídeo por cima da imagem: aparece só quando começa a tocar (a imagem é a capa). */
+  .hero-media { position: relative; display: block; }
+  .hero-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .hero-video.playing { opacity: 1; }
   .hero-slide picture, .hero-slide img {
     display: block;
     width: 100%;

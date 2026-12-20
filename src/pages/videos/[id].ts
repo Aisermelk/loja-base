@@ -10,8 +10,9 @@ export const GET: APIRoute = async ({ params, request }) => {
   const id = params.id ?? '';
   const missing = () => new Response(null, { status: 404, headers: baseHeaders });
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return missing();
-  const published = await env.DB.prepare("SELECT 1 FROM products WHERE video_id=? AND status='published' AND deleted_at IS NULL")
-    .bind(id).first();
+  const published = await env.DB.prepare(`SELECT 1 FROM products WHERE video_id=?1 AND status='published' AND deleted_at IS NULL
+    UNION ALL SELECT 1 FROM storefront_highlights WHERE video_id=?1 AND image_id IS NOT NULL
+    UNION ALL SELECT 1 FROM store_about WHERE video_id=?1 AND enabled=1`).bind(id).first();
   if (!published) return missing();
 
   const key = 'catalog/' + id;

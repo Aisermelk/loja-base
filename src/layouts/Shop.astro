@@ -223,6 +223,26 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();
   });
+  // Vídeos do banner e do Sobre: sem som e em loop, tocam só quando aparecem na tela.
+  // Com "reduzir movimento", ficam parados e a imagem de capa continua.
+  const autoplay = document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]');
+  if (autoplay.length && 'IntersectionObserver' in window) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const watcher = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const video = target as HTMLVideoElement;
+        if (isIntersecting && !still.matches) {
+          video.preload = 'auto';
+          void video.play().then(() => video.classList.add('playing')).catch(() => {});
+        } else video.pause();
+      }
+    }, { threshold: 0.5 });
+    for (const video of autoplay) {
+      video.muted = true;
+      watcher.observe(video);
+    }
+    still.addEventListener('change', () => { if (still.matches) autoplay.forEach(video => video.pause()); });
+  }
   // Coração: alterna sem recarregar; sem JavaScript, o formulário envia e volta para a página.
   document.addEventListener('submit', async (event) => {
     const form = event.target as HTMLFormElement;

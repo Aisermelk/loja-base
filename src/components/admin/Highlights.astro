@@ -31,7 +31,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           {image ? <img class="row-thumb" src={'/admin/media/' + image + '?t=sm'} alt="" loading="lazy" /> : <span class="row-thumb" />}
           <div class="main">
             <strong>{row.title}</strong>
-            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'}</small>
+            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') + (row.video_id ? ' · com vídeo' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'}</small>
           </div>
           <div class="side">
             <details class="more">
@@ -86,6 +86,14 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           </select>
           <input name="mobile_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para celular" />
           <small class="muted">Formato 3:2, como 1536 × 1024 px.</small>
+        </div>
+        <div class="field wide">
+          <span class="field-label">Vídeo (opcional)</span>
+          <input name="video_upload" type="file" accept="video/mp4,.mp4" aria-label="Carregar vídeo do banner" />
+          <small class="muted">MP4 de até 20 MB, curto e sem som. Roda em loop no banner; a imagem aparece enquanto ele carrega.</small>
+          {editing?.video_id && <label class="library-choice">
+            <input type="checkbox" name="remove_video" value="1" checked={sent?.get('remove_video') === '1'} /> Remover o vídeo atual
+          </label>}
         </div>
         <div class="switch-row">
           <span><strong>Texto sobre o banner</strong><small class="muted">Usa o título acima, mais chamada, frase e botão.</small></span>

@@ -53,6 +53,7 @@ import Integrations from '../../components/admin/Integrations.astro';
 import { panelMailer, removeMailKey, saveMail, type PanelMailEnv } from '../../modules/mail';
 import { adminResetLink } from '../../modules/customer/auth';
 import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/product-images';
+import { maxVideoBytes } from '../../modules/admin/product-video';
 import { duplicateForm } from '../../modules/admin/duplicate';
 import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
 import { launchChecklist } from '../../modules/admin/launch';
@@ -181,7 +182,7 @@ if ((view === 'access' || view === 'customers') && logged && request.method === 
   }
 }
 if (request.method === 'POST') {
-  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : view === 'highlights' ? 2 * (maxBytes + maxThumbBytes) + 16384 : ['appearance', 'taxonomy', 'blocks'].includes(view) ? maxBytes + maxThumbBytes + 16384 : 131072;
+  const max = ordering ? 3000000 : view === 'edit' ? maxProductFormBytes : view === 'media' ? maxLibraryUploads * (maxBytes + maxThumbBytes) + 16384 : view === 'highlights' ? 2 * (maxBytes + maxThumbBytes) + maxVideoBytes + 16384 : view === 'blocks' ? maxBytes + maxThumbBytes + maxVideoBytes + 16384 : ['appearance', 'taxonomy'].includes(view) ? maxBytes + maxThumbBytes + 16384 : 131072;
   try {
     const length = request.headers.get('content-length');
     if (length && Number(length) > max)

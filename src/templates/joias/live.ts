@@ -15,7 +15,7 @@ import { collectionOrder } from '../../modules/catalog/order.ts';
 /** Imagem real (foto da Biblioteca) ou ilustração do exemplo. */
 export type Visual = { image: string } | { art: string };
 export type Item = { name: string; material: string; price: number; compare: number | null; href: string; visual: Visual; tag: string; installment: string };
-export type Slide = { title: string; kicker: string; text: string; cta: string; href: string; dark: boolean; desk: Visual; cel: Visual };
+export type Slide = { title: string; kicker: string; text: string; cta: string; href: string; dark: boolean; desk: Visual; cel: Visual; video: string | null };
 
 const pieces: Piece[] = ['ring', 'pair', 'necklace', 'bracelet', 'set', 'earring'];
 const toneList: Tone[] = ['ivory', 'sand', 'stone', 'clay'];
@@ -64,10 +64,11 @@ export async function tierra(db: D1Database, exampleOnly: boolean) {
         title: slide.title, kicker: slide.text?.kicker ?? '', text: slide.text?.body ?? '', cta: slide.text?.cta ?? '',
         href: slide.product ? detail(slide.product) : collection(), dark: slide.text?.tone === 'light',
         desk: { image: photo(slide.image) }, cel: { image: photo(slide.mobile ?? slide.image) },
+        video: slide.video ? '/videos/' + slide.video : null,
       }))
       : sample.slides.map((slide): Slide => ({
         title: slide.title, kicker: slide.kicker, text: slide.text, cta: slide.cta, href: '#vitrine', dark: !!slide.dark,
-        desk: art(slide.piece, slide.tone, true), cel: art(slide.piece, slide.tone, true, true),
+        desk: art(slide.piece, slide.tone, true), cel: art(slide.piece, slide.tone, true, true), video: null,
       })),
     categories: featured.length
       ? featured.map((term, i) => ({ name: term.name, href: collection('categoria=' + encodeURIComponent(term.slug)),
@@ -80,8 +81,9 @@ export async function tierra(db: D1Database, exampleOnly: boolean) {
     ],
     story: live?.blocks.about
       ? { kicker: live.blocks.about.kicker, title: live.blocks.about.title, text: live.blocks.about.text, cta: live.blocks.about.cta, href: live.blocks.about.link,
+        video: live.blocks.about.video_id ? '/videos/' + live.blocks.about.video_id : null,
         visual: live.blocks.about.image_id ? { image: photo(live.blocks.about.image_id) } as Visual : art('necklace', 'night', true, true) }
-      : { kicker: 'O ateliê', title: 'Feito à mão, peça por peça', cta: 'Conhecer o ateliê', href: '#',
+      : { kicker: 'O ateliê', title: 'Feito à mão, peça por peça', cta: 'Conhecer o ateliê', href: '#', video: null,
         text: 'Cada joia nasce no nosso ateliê: do desenho ao polimento final, com ouro 18k certificado e pedras escolhidas uma a uma.',
         visual: art('necklace', 'night', true, true) },
     giftsTitle: live?.blocks.ranges.length ? live.blocks.options.rangesTitle : 'Presentes por valor',

@@ -1,7 +1,7 @@
 // Extras › Blocos da página inicial: Vantagens, Presentes por valor, bloco Sobre e cadastro de novidades.
 export type Benefit = { id: string; icon: BenefitIcon; title: string; text: string; position: number; active: number };
 export type PriceRange = { id: string; label: string; min_cents: number; max_cents: number | null; image_id: string | null; position: number };
-export type About = { enabled: number; kicker: string; title: string; text: string; cta: string; link: string | null; image_id: string | null };
+export type About = { enabled: number; kicker: string; title: string; text: string; cta: string; link: string | null; image_id: string | null; video_id?: string | null };
 export type HomeOptions = { rangesTitle: string; newsletter: boolean; newsletterTitle: string; newsletterText: string };
 
 export const benefitIcons = {
