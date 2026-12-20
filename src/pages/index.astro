@@ -10,18 +10,24 @@ import Icon from '../components/shop/Icon.astro';
 import { settings } from '../modules/admin/settings';
 import { usedCategories } from '../modules/catalog/taxonomy';
 import { showcaseHighlights } from '../modules/shop/highlights';
-import { collection, photo, showcaseOffers } from '../modules/shop/catalog';
+import { collection, money, photo, showcaseOffers } from '../modules/shop/catalog';
 import { display as displayOptions } from '../modules/shop/display';
+import { homeBlocks } from '../modules/shop/blocks';
+import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
-const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina'].some(key => params.has(key));
-const [config, data, categoriesList, highlights, offers, display] = await Promise.all([
+const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
+const [config, data, categoriesList, highlights, offers, display, blocks] = await Promise.all([
   settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
   isHome ? showcaseHighlights(env.DB) : { hero: [], cards: [] },
   isHome ? showcaseOffers(env.DB) : [],
   displayOptions(env.DB),
+  isHome ? homeBlocks(env.DB) : null,
 ]);
-const { q, color, size, sort, category, categorySlug, tag, colors, sizes, items, page, pages, total } = data;
-const filtered = !!(q || size || color || categorySlug || tag || sort);
+// No Catálogo não há Clientes no painel, então o cadastro de novidades não aparece.
+if (blocks && Astro.locals.mode === 'catalogo') blocks.options.newsletter = false;
+const { q, color, size, sort, category, categorySlug, tag, price, colors, sizes, items, page, pages, total } = data;
+const filtered = !!(q || size || color || categorySlug || tag || sort || price);
+const priceLabel = price ? (price.max === null ? 'A partir de ' + money(price.min) : price.min ? money(price.min) + ' a ' + money(price.max) : 'Até ' + money(price.max)) : '';
 const categories = [
   { key: '', label: 'Toda a coleção' },
   { key: 'destaques', label: 'Destaques' },
@@ -74,6 +80,7 @@ const link = (n: number) => {
     </section>
   )}
   <Showcase items={offers} />
+  {blocks && <HomeBlocks {blocks} part="ranges" />}
   <section class="wrap collection" id="colecao" aria-labelledby="title">
     <div class="between">
       <h2 id="title">{q ? 'Resultados da busca' : 'Coleção'}</h2>
@@ -115,6 +122,7 @@ const link = (n: number) => {
         {size && <span>{size}</span>}
         {categorySlug && <span>{categoriesList.find(item => item.slug === categorySlug)?.name ?? 'Categoria'}</span>}
         {tag && <span>{tag}</span>}
+        {price && <span>{priceLabel}</span>}
         <a class="under" href="/#colecao">
           Limpar filtros
         </a>
@@ -125,6 +133,7 @@ const link = (n: number) => {
         {q && <input name="q" type="hidden" value={q} />}
         {category && <input name="vitrine" type="hidden" value={category} />}
         {tag && <input name="tag" type="hidden" value={tag} />}
+        {price && <input name="preco" type="hidden" value={price.raw} />}
         {categoriesList.length > 0 && <label>
           Categoria
           <select name="categoria">
@@ -213,6 +222,11 @@ const link = (n: number) => {
       </nav>
     )}
   </section>
+  {blocks && <>
+    <HomeBlocks {blocks} part="about" />
+    <HomeBlocks {blocks} part="benefits" />
+    <HomeBlocks {blocks} part="newsletter" />
+  </>}
   <QuickBuy />
 </Shop>
 <script>

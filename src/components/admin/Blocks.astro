@@ -1,0 +1,220 @@
+---
+// Extras › Blocos: partes opcionais da página inicial. Tudo começa desligado.
+import { env } from 'cloudflare:workers';
+import { blocksAdmin } from '../../modules/admin/blocks';
+import { benefitIcons } from '../../modules/shop/blocks';
+import type { Media } from '../../modules/admin/media';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
+interface Props { media: Media[]; form?: FormData; newsletter: boolean }
+const { media, form, newsletter } = Astro.props;
+const { benefits, ranges, about, options } = await blocksAdmin(env.DB);
+const action = String(form?.get('action') ?? '');
+const sentId = String(form?.get('id') ?? '');
+const sentFor = (kind: string, id = '') => form && action === kind && sentId === id ? form : undefined;
+const field = (sent: FormData | undefined, key: string, fallback: unknown) => String(sent?.get(key) ?? fallback ?? '');
+const reais = (cents: number | null) => cents === null ? '' : (cents / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const rangeText = (min: number, max: number | null) => max === null ? 'Acima de R$ ' + reais(min) : min ? `De R$ ${reais(min)} a R$ ${reais(max)}` : 'Até R$ ' + reais(max);
+const activeBenefits = benefits.filter(item => item.active).length;
+const aboutSent = sentFor('about');
+const newsSent = sentFor('newsletter');
+const rangesTitleSent = sentFor('ranges_title');
+---
+{newsletter && <section class="panel tile">
+  <div class="tile-text">
+    <h2>Cadastro de novidades</h2>
+    <small class="muted">{options.newsletter ? 'Ligado: os e-mails entram em Clientes › Leads.' : 'Desligado.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-newsletter">Editar</button>
+    <form method="post" data-autosubmit>
+      <input type="hidden" name="action" value="newsletter_toggle" />
+      <label class="switch" title="Mostrar na loja"><input type="checkbox" name="enabled" value="1" checked={options.newsletter} /><span class="sr-only">Mostrar cadastro de novidades</span></label>
+      <noscript><button class="secondary">Salvar</button></noscript>
+    </form>
+  </div>
+</section>}
+
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Sobre a loja</h2>
+    <small class="muted">{about.title ? (about.enabled ? 'Ligado: ' : 'Desligado: ') + about.title : 'Texto com foto contando a história da marca.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-about">Editar</button>
+    {about.title && (
+      <form method="post" data-autosubmit>
+        <input type="hidden" name="action" value="about_toggle" />
+        <label class="switch" title="Mostrar na loja"><input type="checkbox" name="enabled" value="1" checked={!!about.enabled} /><span class="sr-only">Mostrar bloco Sobre</span></label>
+        <noscript><button class="secondary">Salvar</button></noscript>
+      </form>
+    )}
+  </div>
+</section>
+
+<div class="block-title"><h2>Vantagens</h2></div>
+<div class="list-head">
+  <p class="muted">{benefits.length ? `${activeBenefits} de ${benefits.length} ligadas` : 'Faixa com ícones: frete, parcelas, troca…'}</p>
+  <div class="row">
+    {benefits.length > 1 && <button type="button" class="secondary" data-open="sheet-order-benefits">Ordenar</button>}
+    <button type="button" data-open="sheet-benefit-new">+ Nova vantagem</button>
+  </div>
+</div>
+{benefits.length > 0 && (
+  <ul class="rows">
+    {benefits.map(item => (
+      <li>
+        <div class="main"><strong>{item.title}</strong><small class="muted">{benefitIcons[item.icon]}{item.text ? ' · ' + item.text : ''}</small></div>
+        <div class="side">
+          <form method="post" data-autosubmit>
+            <input type="hidden" name="action" value="benefit_toggle" />
+            <input type="hidden" name="id" value={item.id} />
+            <label class="switch" title="Mostrar na loja"><input type="checkbox" name="active" value="1" checked={!!item.active} /><span class="sr-only">Mostrar {item.title}</span></label>
+            <noscript><button class="secondary">Salvar</button></noscript>
+          </form>
+          <details class="more">
+            <summary aria-label={'Ações de ' + item.title}><Icon name="more" /></summary>
+            <div>
+              <button type="button" data-open={'sheet-benefit-' + item.id}>Editar</button>
+              <form method="post" data-confirm={'Excluir a vantagem "' + item.title + '"?'}>
+                <input type="hidden" name="action" value="benefit_delete" />
+                <input type="hidden" name="id" value={item.id} />
+                <button class="danger">Excluir</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </li>
+    ))}
+  </ul>
+)}
+
+<div class="block-title"><h2>{options.rangesTitle}</h2><button type="button" class="secondary small" data-open="sheet-ranges-title">Renomear</button></div>
+<div class="list-head">
+  <p class="muted">{ranges.length ? `${ranges.length} ${ranges.length === 1 ? 'faixa' : 'faixas'} de preço` : 'Atalhos que filtram a coleção por preço.'}</p>
+  <div class="row">
+    {ranges.length > 1 && <button type="button" class="secondary" data-open="sheet-order-ranges">Ordenar</button>}
+    <button type="button" data-open="sheet-range-new">+ Nova faixa</button>
+  </div>
+</div>
+{ranges.length > 0 && (
+  <ul class="rows">
+    {ranges.map(range => (
+      <li>
+        <div class="main"><strong>{range.label}</strong><small class="muted">{rangeText(range.min_cents, range.max_cents)}{range.image_id ? ' · com foto' : ''}</small></div>
+        <div class="side">
+          <details class="more">
+            <summary aria-label={'Ações de ' + range.label}><Icon name="more" /></summary>
+            <div>
+              <button type="button" data-open={'sheet-range-' + range.id}>Editar</button>
+              <form method="post" data-confirm={'Excluir a faixa "' + range.label + '"?'}>
+                <input type="hidden" name="action" value="range_delete" />
+                <input type="hidden" name="id" value={range.id} />
+                <button class="danger">Excluir</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </li>
+    ))}
+  </ul>
+)}
+
+<SortSheet id="sheet-order-benefits" title="Ordenar vantagens" group="benefits" items={benefits.map(item => ({ id: item.id, name: item.title }))} />
+<SortSheet id="sheet-order-ranges" title="Ordenar faixas" group="ranges" items={ranges.map(item => ({ id: item.id, name: item.label }))} />
+
+<Sheet id="sheet-newsletter" title="Cadastro de novidades" open={!!newsSent} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="newsletter" />
+    <label>Título <input name="title" required maxlength="60" value={field(newsSent, 'title', options.newsletterTitle)} /></label>
+    <label>Frase <input name="text" maxlength="160" value={field(newsSent, 'text', options.newsletterText)} /></label>
+    <p class="muted">Os e-mails cadastrados aparecem em Vendas › Clientes, como leads.</p>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-ranges-title" title="Título das faixas" open={!!rangesTitleSent} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="ranges_title" />
+    <label>Título <input name="title" required maxlength="60" value={field(rangesTitleSent, 'title', options.rangesTitle)} /></label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-about" title="Sobre a loja" open={!!aboutSent} size="small">
+  <form method="post" class="stack" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="about" />
+    <label>Chamada (opcional) <input name="kicker" maxlength="40" placeholder="Nossa história" value={field(aboutSent, 'kicker', about.kicker)} /></label>
+    <label>Título <input name="title" required maxlength="80" value={field(aboutSent, 'title', about.title)} /></label>
+    <label>Texto <textarea name="text" maxlength="500" rows="5">{field(aboutSent, 'text', about.text)}</textarea></label>
+    <label>Texto do botão (opcional) <input name="cta" maxlength="30" placeholder="Conheça" value={field(aboutSent, 'cta', about.cta)} /></label>
+    <label>Link do botão (opcional)
+      <input name="link" maxlength="300" placeholder="/pagina/sobre" value={field(aboutSent, 'link', about.link)} />
+      <small class="muted">Página da loja (começando com /) ou endereço https.</small>
+    </label>
+    <div class="field wide">
+      <span class="field-label">Foto (opcional)</span>
+      <select name="image_id" aria-label="Foto da biblioteca">
+        <option value="">Sem foto</option>
+        {media.map(image => <option value={image.id} selected={image.id === field(aboutSent, 'image_id', about.image_id)}>{image.name}</option>)}
+      </select>
+      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1600" aria-label="Carregar foto" />
+    </div>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+{[undefined, ...benefits].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('benefit', id);
+  return (
+    <Sheet id={'sheet-benefit-' + (id || 'new')} title={item ? 'Editar vantagem' : 'Nova vantagem'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="benefit" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Ícone
+          <select name="icon" required>
+            {Object.entries(benefitIcons).map(([key, label]) => <option value={key} selected={key === field(sent, 'icon', item?.icon ?? 'truck')}>{label}</option>)}
+          </select>
+        </label>
+        <label>Título <input name="title" required maxlength="40" placeholder="Frete grátis" value={field(sent, 'title', item?.title)} /></label>
+        <label>Frase (opcional) <input name="text" maxlength="80" placeholder="Acima de R$ 299" value={field(sent, 'text', item?.text)} /></label>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+{[undefined, ...ranges].map(range => {
+  const id = range?.id ?? '';
+  const sent = sentFor('range', id);
+  return (
+    <Sheet id={'sheet-range-' + (id || 'new')} title={range ? 'Editar faixa' : 'Nova faixa'} open={!!sent} size="small">
+      <form method="post" class="stack" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="range" />
+        {range && <input type="hidden" name="id" value={id} />}
+        <label>Nome <input name="label" required maxlength="40" placeholder="Até R$ 500" value={field(sent, 'label', range?.label)} /></label>
+        <div class="cols">
+          <label>De (R$) <input name="min" inputmode="decimal" placeholder="0" value={field(sent, 'min', range ? reais(range.min_cents) : '')} /></label>
+          <label>Até (R$) <input name="max" inputmode="decimal" placeholder="Sem limite" value={field(sent, 'max', range ? reais(range.max_cents) : '')} /></label>
+        </div>
+        <div class="field wide">
+          <span class="field-label">Foto (opcional)</span>
+          <select name="image_id" aria-label="Foto da biblioteca">
+            <option value="">Sem foto</option>
+            {media.map(image => <option value={image.id} selected={image.id === field(sent, 'image_id', range?.image_id)}>{image.name}</option>)}
+          </select>
+          <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1200" aria-label="Carregar foto" />
+        </div>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+<style>
+  .block-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; }
+  .block-title h2 { margin: 0; font-size: 1.05rem; }
+  .block-title button { min-height: 0; padding: 4px 10px; font-size: .8rem; }
+</style>

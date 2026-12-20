@@ -5,7 +5,7 @@ import Sheet from './Sheet.astro';
 interface Props {
   id: string;
   title: string;
-  group: 'products' | 'categories' | 'tags' | 'highlights' | 'notices';
+  group: import('../../modules/catalog/order').Group;
   items: { id: string; name: string }[];
   parentId?: string | null;
 }

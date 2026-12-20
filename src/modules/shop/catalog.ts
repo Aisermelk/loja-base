@@ -1,3 +1,4 @@
+import { priceFilter } from './blocks.ts';
 import { store } from '../../config/store.ts';
 
 const currency = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
@@ -45,6 +46,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
   const sort = params.get('ordem');
   const categorySlug = (params.get('categoria') ?? '').slice(0,60);
   const tag = (params.get('tag') ?? '').slice(0,60);
+  const price = priceFilter(params.get('preco'));
   const section = params.get('vitrine');
   const category = section === 'ofertas' || section === 'destaques' ? section : '';
   const ordering = {
@@ -58,7 +60,11 @@ export async function collection(db: D1Database, params: URLSearchParams) {
   const where = ["p.status='published'", "p.deleted_at IS NULL"];
   if (category === 'ofertas') where.push('p.compare_at_cents IS NOT NULL');
   if (category === 'destaques') where.push(highlighted);
-  const args: string[] = [];
+  const args: (string | number)[] = [];
+  if (price) {
+    where.push('p.price_cents >= ?' + (price.max !== null ? ' AND p.price_cents <= ?' : ''));
+    args.push(price.min, ...(price.max !== null ? [price.max] : []));
+  }
   if (categorySlug) {
     where.push(`EXISTS (SELECT 1 FROM categories c LEFT JOIN categories child ON child.id=p.category_id
       WHERE c.slug=? AND (c.id=p.category_id OR c.id=child.parent_id))`);
@@ -116,6 +122,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
     category,
     categorySlug,
     tag,
+    price,
     sizes: [...new Set(opts.results.map((v) => v.size))].sort(sizeOrder),
     colors: [...new Set(opts.results.map((v) => v.color))].sort((a, b) =>
       a.localeCompare(b, store.locale),

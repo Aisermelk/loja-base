@@ -211,7 +211,8 @@ document.addEventListener('submit', async event => {
   } catch {
     data = new FormData(form);
   }
-  const action = form.action || location.href;
+  // getAttribute: um campo chamado "action" encobre form.action.
+  const action = new URL(form.getAttribute('action') || location.href, location.href).href;
   const request = new XMLHttpRequest();
   request.open('POST', action);
   request.upload.addEventListener('progress', item => {

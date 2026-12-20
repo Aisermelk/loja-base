@@ -1,0 +1,126 @@
+---
+// Blocos opcionais da página inicial (Extras › Blocos). Cada um só aparece quando a lojista cadastra ou liga.
+import Icon from './Icon.astro';
+import { photo } from '../../modules/shop/catalog';
+import { rangeLink, type homeBlocks } from '../../modules/shop/blocks';
+interface Props { blocks: Awaited<ReturnType<typeof homeBlocks>>; part: 'ranges' | 'about' | 'benefits' | 'newsletter' }
+const { blocks, part } = Astro.props;
+const { ranges, about, benefits, options } = blocks;
+const external = (link: string | null) => !!link && !link.startsWith('/');
+---
+{part === 'ranges' && ranges.length > 0 && (
+  <section class="wrap home-ranges" aria-labelledby="ranges-title">
+    <h2 id="ranges-title">{options.rangesTitle}</h2>
+    <div class="home-ranges-grid">
+      {ranges.map(range => (
+        <a href={rangeLink(range)} class:list={['home-range', { plain: !range.image_id }]}>
+          {range.image_id && <img src={photo(range.image_id, 'sm')} alt="" loading="lazy" />}
+          <span>{range.label}</span>
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+
+{part === 'about' && about && (about.title || about.text) && (
+  <section class:list={['home-about', { 'no-image': !about.image_id }]} aria-labelledby="about-title">
+    {about.image_id && <img src={photo(about.image_id)} alt="" loading="lazy" />}
+    <div class="home-about-copy">
+      {about.kicker && <small>{about.kicker}</small>}
+      <h2 id="about-title">{about.title}</h2>
+      {about.text && <p>{about.text}</p>}
+      {about.cta && about.link && (
+        <a class="home-about-cta" href={about.link} target={external(about.link) ? '_blank' : undefined}
+          rel={external(about.link) ? 'noopener noreferrer' : undefined}>{about.cta}</a>
+      )}
+    </div>
+  </section>
+)}
+
+{part === 'benefits' && benefits.length > 0 && (
+  <section class="home-benefits" aria-label="Vantagens">
+    <ul class="wrap">
+      {benefits.map(benefit => (
+        <li>
+          <Icon name={benefit.icon} size={28} />
+          <div><strong>{benefit.title}</strong>{benefit.text && <small>{benefit.text}</small>}</div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{part === 'newsletter' && options.newsletter && (
+  <section class="wrap home-news" aria-labelledby="news-title">
+    <h2 id="news-title">{options.newsletterTitle}</h2>
+    {options.newsletterText && <p>{options.newsletterText}</p>}
+    <form method="post" action="/api/novidades" data-newsletter>
+      <input type="email" name="email" required maxlength="254" placeholder="Seu e-mail" aria-label="Seu e-mail" autocomplete="email" />
+      <input type="text" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="trap" />
+      <button class="cta">Cadastrar</button>
+    </form>
+    <p class="home-news-status" role="status" hidden></p>
+  </section>
+)}
+
+<script>
+  // Cadastro de novidades sem sair da página (sem JavaScript, o formulário envia normalmente).
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-newsletter]')) {
+    const status = form.parentElement!.querySelector<HTMLElement>('.home-news-status')!;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button')!;
+      button.disabled = true;
+      try {
+        const response = await fetch(form.getAttribute('action')!, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+        const data = await response.json() as { message: string };
+        status.textContent = data.message;
+        if (response.ok) form.reset();
+      } catch {
+        status.textContent = 'Não foi possível cadastrar agora. Tente de novo.';
+      }
+      status.hidden = false;
+      button.disabled = false;
+    });
+  }
+</script>
+
+<style>
+  .home-ranges { padding-top: 48px; }
+  .home-ranges h2, .home-news h2 { font-size: clamp(24px, 3vw, 34px); text-align: center; }
+  .home-ranges-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 20px; }
+  .home-range { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: var(--color-soft); }
+  /* Sem foto: cartão baixo com o nome no centro (se outra faixa tiver foto, ele acompanha a altura). */
+  .home-range.plain { display: grid; place-items: center; aspect-ratio: auto; min-height: 96px; padding: 20px 12px; text-align: center; border: 1px solid var(--color-border); }
+  .home-range img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+  .home-range:hover img { transform: scale(1.04); }
+  .home-range span { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); white-space: nowrap; background: var(--color-surface); padding: 8px 14px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+  .home-range.plain span { position: static; transform: none; background: none; white-space: normal; font-size: 13px; }
+  .home-about { display: grid; grid-template-columns: 1fr 1fr; margin-top: 56px; background: var(--color-dark); color: var(--color-on-dark-strong); }
+  .home-about.no-image { grid-template-columns: 1fr; }
+  .home-about img { width: 100%; height: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .home-about-copy { display: grid; align-content: center; justify-items: start; gap: 14px; padding: 40px clamp(24px, 6vw, 88px); }
+  .no-image .home-about-copy { justify-items: center; text-align: center; }
+  .home-about-copy small { font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--color-accent); }
+  .home-about-copy h2 { font-size: clamp(28px, 3.4vw, 44px); line-height: 1.1; }
+  .home-about-copy p { max-width: 46ch; color: var(--color-on-dark); white-space: pre-line; }
+  .home-about-cta { border: 1px solid currentColor; padding: 10px 20px; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .home-benefits { margin-top: 56px; background: var(--color-soft-2); }
+  .home-benefits ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; padding-block: 24px; list-style: none; }
+  .home-benefits li { display: flex; align-items: center; gap: 12px; color: var(--color-accent-text); }
+  .home-benefits strong { display: block; color: var(--color-text); font-size: 14px; font-weight: 600; }
+  .home-benefits small { color: var(--color-text-muted); font-size: 12px; }
+  .home-news { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-block: 56px; text-align: center; }
+  .home-news p { color: var(--color-text-muted); }
+  .home-news form { display: flex; gap: 8px; width: min(460px, 100%); margin-top: 8px; }
+  .home-news input[type=email] { flex: 1; min-width: 0; padding: 0 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control, 0); }
+  .trap { position: absolute; left: -9999px; width: 1px; height: 1px; }
+  @media (max-width: 760px) {
+    .home-ranges-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .home-range span { font-size: 10px; padding: 6px 10px; }
+    .home-about { grid-template-columns: 1fr; }
+    .home-benefits ul { grid-template-columns: 1fr 1fr; }
+    .home-benefits li { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .home-range img { transition: none; } }
+</style>

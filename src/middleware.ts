@@ -19,7 +19,8 @@ export const onRequest = defineMiddleware(async ({ url, cookies, locals, request
     path.startsWith('/produto/') ||
     path.startsWith('/pedido') ||
     path.startsWith('/api/sacola') ||
-    path.startsWith('/api/cupom')
+    path.startsWith('/api/cupom') ||
+    path.startsWith('/api/novidades')
   ) {
     locals.mode = await storeMode(env.DB);
     const plan = features(locals.mode);

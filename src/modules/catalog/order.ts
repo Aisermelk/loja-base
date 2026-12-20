@@ -35,6 +35,20 @@ const queries = {
     position: 'position',
     revision: '',
   },
+  benefits: {
+    table: 'store_benefits',
+    filter: '',
+    order: 'position, rowid',
+    position: 'position',
+    revision: '',
+  },
+  ranges: {
+    table: 'price_ranges',
+    filter: '',
+    order: 'position, min_cents, rowid',
+    position: 'position',
+    revision: '',
+  },
   tags: {
     table: 'tags',
     filter: '',
@@ -48,7 +62,7 @@ export type Group = keyof typeof queries;
 
 export async function orderItems(db: D1Database, group: Group, parent: string | null = null) {
   const { table, filter, order } = queries[group];
-  const label = group === 'highlights' ? 'title' : group === 'notices' ? 'text' : 'name';
+  const label = { highlights: 'title', notices: 'text', benefits: 'title', ranges: 'label' }[group as string] ?? 'name';
   const query = db.prepare(`SELECT id,${label} AS name FROM ${table} p ${filter} ORDER BY ${order}`);
   const result = await (group === 'categories' ? query.bind(parent) : query).all<{ id: string; name: string }>();
   return result.results;
