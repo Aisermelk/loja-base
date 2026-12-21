@@ -212,7 +212,7 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 | `/api/webhooks/infinitepay` | Recebe notificações de pagamento e confirma a transação na InfinitePay |
 | `/api/webhooks/asaas` | Recebe os avisos do Asaas (token no cabeçalho `asaas-access-token`) e confirma consultando a cobrança |
 | `/api/webhooks/mercado-pago` | Recebe os avisos assinados do Mercado Pago e consulta o pagamento |
-| `/versao` | `{"app":"loja-base","version":"…"}` (versão do package.json), sem dados da loja; usado pelo EZER Admin para ver se a loja está no ar e atualizada |
+| `/versao.json` | `{"app":"loja-base","version":"…"}` (versão do package.json), sem dados da loja; usado pelo EZER Admin para ver se a loja está no ar e atualizada |
 | `/conta/` | Cadastro, acesso, recuperação, perfil, endereços e histórico de pedidos |
 | `/api/sacola` | Alterações por POST com verificação de origem e estoque |
 | `/admin/` | Painel após login, ou 404 se o verificador não estiver configurado |
