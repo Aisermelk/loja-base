@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
-import { syncPayment, verifiedNotification, type PaymentConfig } from '../../../modules/checkout/mercado-pago';
+import { checkoutConfiguration, type IntegrationEnv } from '../../../modules/admin/integrations';
+import { syncPayment, verifiedNotification } from '../../../modules/checkout/mercado-pago';
 
-export const POST: APIRoute = async ({ request }) => {
-  const config = env as Env & PaymentConfig;
+export const POST: APIRoute = async ({ request, url }) => {
+  const config = await checkoutConfiguration(env.DB, env as Env & IntegrationEnv, url.origin);
   const id = await verifiedNotification(request, config.PAYMENT_WEBHOOK_SECRET);
   if (!id) return new Response(null, { status: 401 });
   try {

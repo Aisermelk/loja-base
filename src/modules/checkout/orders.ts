@@ -1,3 +1,4 @@
+import type { Provider } from './providers.ts';
 import { addresses, type Address } from '../customer/account.ts';
 import { AccountError } from '../customer/fields.ts';
 import { digest, now } from '../customer/credentials.ts';
@@ -19,7 +20,7 @@ const addressKeys = ['recipient','postal_code','street','number','extra','distri
 
 type Quote = { id: string; address_id: string; items: string; options: string; address: string; coupon: string | null };
 export type CheckoutOrder = {
-  payment_provider: 'mercado_pago' | 'infinitepay';
+  payment_provider: Provider;
   id: string; number: string; status: string; total_cents: number; checkout: string;
   expires: number; payment_url: string | null; payment_claim: number | null;
   payment_id: string | null; needs_review: number; shipping_label: string;
@@ -93,6 +94,7 @@ export const optionDays = (option: Pick<ShippingOption, 'days' | 'eta' | 'kind'>
 
 export async function createOrder(
   db: D1Database, user: Customer, quoteId: string, shippingId: string, whatsapp: string | null = null, method: PaymentMethod = 'checkout',
+  provider: Provider = 'infinitepay',
 ) {
   const existing = await getOrder(db, user.id, quoteId);
   if (existing) return { id: existing.id, token: method === 'pix' ? await renewOrderLink(db, user.id, existing.id) : null };
@@ -113,14 +115,14 @@ export async function createOrder(
       db.prepare(`INSERT INTO orders(id,customer_id,number,status,total_cents,checkout,subtotal_cents,
         shipping_cents,shipping_label,delivery_days,delivery_address,expires,payment_provider,
         channel,delivery_kind,coupon_id,coupon_code,discount_cents,public_digest)
-        SELECT q.id,q.customer_id,(SELECT CAST(last + 1 AS TEXT) FROM order_counter WHERE id=1),'pending',?,q.items,?,?,?,?,q.address,?,'infinitepay',
+        SELECT q.id,q.customer_id,(SELECT CAST(last + 1 AS TEXT) FROM order_counter WHERE id=1),'pending',?,q.items,?,?,?,?,q.address,?,?,
           ?,?,?,?,?,?
         FROM checkout_quotes q JOIN customers c ON c.id=q.customer_id AND c.cart=q.cart
         LEFT JOIN addresses a ON a.id=q.address_id AND a.customer_id=q.customer_id
         WHERE q.id=? AND q.customer_id=? AND q.expires>?
           AND (q.address_id='${pickupAddress}' OR (a.id IS NOT NULL AND json_array(${addressFields})=q.address))
         ON CONFLICT(id) DO NOTHING`).bind(total, subtotal, shipping.cents, label,
-          shipping.days, vitrine ? null : now() + reservationLifetime,
+          shipping.days, vitrine ? null : now() + reservationLifetime, provider,
           vitrine ? 'vitrine' : 'checkout', shipping.kind ?? null, quote.coupon?.id ?? null, quote.coupon?.code ?? (quote.coupon ? quote.coupon.label : null),
           discount, token ? digest(token) : null, quoteId, user.id, now()),
       db.prepare(`UPDATE customers SET cart='' WHERE id=?

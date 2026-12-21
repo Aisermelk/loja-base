@@ -1,9 +1,10 @@
 ---
-// Recursos › Integrações: forma de pagamento (Pix manual OU checkout) e as chaves das contas da loja.
-// As regras de entrega ficam em Entregas; o Resend da loja só no plano Loja.
+// Recursos › Integrações: forma de pagamento (checkout, preferido, OU Pix manual, opcional) e as contas da loja.
+// Checkout usa um banco por vez: InfinitePay, Asaas ou Mercado Pago (Usar este). As regras de entrega ficam em Entregas.
 import { env } from 'cloudflare:workers';
-import { integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
-import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
+import { checkoutConfiguration, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
+import { officialStoreUrl } from '../../config/store';
+import { activeProvider, providerNames, type Provider } from '../../modules/checkout/providers';
 import MailSettings from './MailSettings.astro';
 import { payment, paymentNames, pixReady } from '../../modules/checkout/pix';
 import PixSettings from './PixSettings.astro';
@@ -12,28 +13,44 @@ import Sheet from './Sheet.astro';
 interface Props { form?: FormData; storeName: string; storeMail?: boolean }
 const { form, storeName, storeMail = false } = Astro.props;
 const { method, pix } = await payment(env.DB);
-const config = env as Env & IntegrationEnv & PaymentConfig;
-const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'shipping_contact', 'shipping_token']);
+const origin = officialStoreUrl(Astro.url)?.origin ?? Astro.url.origin;
+const config = await checkoutConfiguration(env.DB, env as Env & IntegrationEnv, origin);
+const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'asaas_key', 'asaas_sandbox',
+  'mercado_pago_token', 'shipping_contact', 'shipping_token']);
 const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
 const payForm = sent('infinitepay') ?? sent('infinitepay_remove');
 const carrierForm = sent('carrier_account') ?? sent('carrier_remove');
 const handle = String(payForm?.get('handle') ?? settings.get('infinitepay_handle') ?? config.INFINITEPAY_HANDLE ?? '');
-const payKey = settings.has('infinitepay_key') || !!config.INFINITEPAY_API_KEY;
 const carrierToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const contact = String(carrierForm?.get('contact') ?? settings.get('shipping_contact') ?? config.SHIPPING_CONTACT ?? '');
-const mercadoPago = !!config.PAYMENT_TOKEN;
+const sandbox = sent('asaas') ? sent('asaas')!.get('sandbox') === '1' : settings.get('asaas_sandbox') === '1';
+const active = activeProvider(config, config.STORE_ORIGIN ?? origin);
+// Conectado = chave cadastrada (no painel ou, nas lojas antigas, nos segredos do Worker).
+const connected: Record<Provider, boolean> = {
+  infinitepay: !!config.INFINITEPAY_API_KEY,
+  asaas: !!config.ASAAS_API_KEY,
+  mercado_pago: !!(config.PAYMENT_TOKEN && config.PAYMENT_WEBHOOK_SECRET),
+};
+const stored: Record<Provider, boolean> = {
+  infinitepay: settings.has('infinitepay_key'), asaas: settings.has('asaas_key'), mercado_pago: settings.has('mercado_pago_token'),
+};
+const banks: { id: Provider; text: string; off: string }[] = [
+  { id: 'infinitepay', text: connected.infinitepay && handle ? `Pix e cartão · ${handle}` : 'Pix e cartão, com confirmação automática.', off: 'A loja deixa de gerar links de pagamento por ela até cadastrar outra chave.' },
+  { id: 'asaas', text: connected.asaas ? 'Pix e cartão' + (sandbox ? ' · modo teste' : '') : 'Pix e cartão, com confirmação automática.', off: 'A loja deixa de receber por ele até cadastrar outra chave.' },
+  { id: 'mercado_pago', text: 'Pix e cartão, com confirmação automática.', off: 'A loja deixa de receber por ele até cadastrar outro Access Token.' },
+];
 ---
 <form method="post" class="panel tile" data-autosubmit>
   <input type="hidden" name="action" value="payment_method" />
   <div class="tile-text">
     <h2>Forma de pagamento</h2>
-    <small class="muted">{method === 'pix' ? 'O comprador paga por Pix e você confirma o pedido no painel.' : 'O comprador paga no checkout (InfinitePay ou Mercado Pago), com confirmação automática.'}</small>
+    <small class="muted">{method === 'pix' ? 'O comprador paga por Pix e você confirma o pedido no painel.' : `O comprador paga no checkout ${active === 'infinitepay' ? 'da' : 'do'} ${providerNames[active]}, com confirmação automática.`}</small>
     {!pixReady(pix) && method !== 'pix' && <small class="muted">Para usar o Pix manual, configure o Pix abaixo.</small>}
   </div>
   <div class="tile-actions">
     <fieldset class="segmented">
       <legend class="sr-only">Forma de pagamento</legend>
-      {(['pix', 'checkout'] as const).map(option => (
+      {(['checkout', 'pix'] as const).map(option => (
         <label><input type="radio" name="method" value={option} checked={method === option} disabled={option === 'pix' && !pixReady(pix) && method !== 'pix'} /><span>{paymentNames[option]}</span></label>
       ))}
     </fieldset>
@@ -45,33 +62,36 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
 <div class="tiles">
   <PixSettings {form} active={method === 'pix'} />
 
-  <section class="panel tile">
-    <div class="tile-text">
-      <h2>InfinitePay <span class:list={['pill', payKey ? 'on' : 'off']}>{payKey ? 'Conectada' : 'Não conectada'}</span></h2>
-      <small class="muted">{payKey && handle ? `Pagamentos · ${handle}` : 'Pagamentos por link, com confirmação automática.'}</small>
-    </div>
-    <div class="tile-actions">
-      <button type="button" class="secondary" data-open="sheet-infinitepay">Configurar</button>
-      {settings.has('infinitepay_key') && (
-        <details class="more">
-          <summary aria-label="Mais ações"><Icon name="more" /></summary>
-          <div>
-            <form method="post" data-confirm="Desconectar a InfinitePay? A loja deixa de gerar links de pagamento por ela até cadastrar outra chave.">
-              <input type="hidden" name="action" value="infinitepay_remove" />
-              <button class="danger">Desconectar</button>
-            </form>
-          </div>
-        </details>
-      )}
-    </div>
-  </section>
-
-  <section class="panel tile">
-    <div class="tile-text">
-      <h2>Mercado Pago <span class:list={['pill', mercadoPago ? 'on' : 'off']}>{mercadoPago ? 'Conectado' : 'Não conectado'}</span></h2>
-      <small class="muted">Configurado pelo suporte. Fale com o suporte para conectar ou trocar a conta.</small>
-    </div>
-  </section>
+  {banks.map(bank => (
+    <section class="panel tile">
+      <div class="tile-text">
+        <h2>{providerNames[bank.id]} <span class:list={['pill', connected[bank.id] ? 'on' : 'off']}>{connected[bank.id] ? 'Conectado' : 'Não conectado'}</span>
+          {connected[bank.id] && active === bank.id && method === 'checkout' && <span class="pill on">Em uso</span>}</h2>
+        <small class="muted">{bank.text}{connected[bank.id] && active === bank.id && method !== 'checkout' && ' · banco do checkout'}</small>
+      </div>
+      <div class="tile-actions">
+        {connected[bank.id] && active !== bank.id && (
+          <form method="post">
+            <input type="hidden" name="action" value="checkout_provider" />
+            <input type="hidden" name="provider" value={bank.id} />
+            <button class="secondary">Usar este</button>
+          </form>
+        )}
+        <button type="button" class="secondary" data-open={'sheet-' + bank.id}>Configurar</button>
+        {stored[bank.id] && (
+          <details class="more">
+            <summary aria-label="Mais ações"><Icon name="more" /></summary>
+            <div>
+              <form method="post" data-confirm={`Desconectar ${bank.id === 'infinitepay' ? 'a' : 'o'} ${providerNames[bank.id]}? ${bank.off}`}>
+                <input type="hidden" name="action" value={bank.id + '_remove'} />
+                <button class="danger">Desconectar</button>
+              </form>
+            </div>
+          </details>
+        )}
+      </div>
+    </section>
+  ))}
 
   <section class="panel tile">
     <div class="tile-text">
@@ -106,7 +126,37 @@ const mercadoPago = !!config.PAYMENT_TOKEN;
     </label>
     <label>Chave da API
       <input type="password" name="api_key" autocomplete="new-password" maxlength="512" />
-      <small class="muted">{payKey ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Cadastre a chave do Checkout Integrado da InfinitePay.'}</small>
+      <small class="muted">{connected.infinitepay ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'Cadastre a chave do Checkout Integrado da InfinitePay.'}</small>
+    </label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-asaas" title="Asaas" open={!!sent('asaas')}>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="asaas" />
+    <label>Chave da API
+      <input type="password" name="api_key" autocomplete="new-password" maxlength="512" />
+      <small class="muted">{connected.asaas ? 'Chave cadastrada. Deixe vazio para manter a atual.' : 'No Asaas: Integrações › Chaves de API.'}</small>
+    </label>
+    <label class="switch-row"><span>Modo teste <small class="muted">Use a chave da conta de testes (sandbox) do Asaas.</small></span>
+      <input type="checkbox" name="sandbox" value="1" checked={sandbox} role="switch" />
+    </label>
+    <p class="muted">Ao salvar, a loja cadastra no Asaas o aviso de pagamento, para os pedidos serem confirmados sozinhos. O comprador paga por Pix ou cartão.</p>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-mercado_pago" title="Mercado Pago" open={!!sent('mercado_pago')}>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="mercado_pago" />
+    <label>Access Token
+      <input type="password" name="token" autocomplete="new-password" maxlength="512" />
+      <small class="muted">{connected.mercado_pago ? 'Cadastrado. Deixe vazio para manter o atual.' : 'No Mercado Pago: Suas integrações › Credenciais de produção.'}</small>
+    </label>
+    <label>Assinatura secreta
+      <input type="password" name="secret" autocomplete="new-password" maxlength="256" />
+      <small class="muted">Em Suas integrações › Webhooks, cadastre o endereço <code>{origin}/api/webhooks/mercado-pago</code> com o evento Pagamentos e copie a assinatura secreta.</small>
     </label>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>

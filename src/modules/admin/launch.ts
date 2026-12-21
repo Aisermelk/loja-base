@@ -1,6 +1,6 @@
 import { store } from '../../config/store.ts';
-import { infinitePayEnabled } from '../checkout/infinitepay.ts';
-import { paymentEnabled, type PaymentConfig } from '../checkout/mercado-pago.ts';
+import type { PaymentConfig } from '../checkout/mercado-pago.ts';
+import { activeProvider, providerReady } from '../checkout/providers.ts';
 import { carrierConfiguration, type ShippingConfig } from '../checkout/shipping.ts';
 import { optimization } from '../shop/optimization.ts';
 import { checkoutConfiguration } from './integrations.ts';
@@ -34,7 +34,7 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
   const manual = method.method === 'pix';
   const { national, pickup, area } = delivery;
   const storeOrigin = payment.STORE_ORIGIN ?? origin;
-  const paid = infinitePayEnabled(payment, storeOrigin) || paymentEnabled({ ...runtime, STORE_ORIGIN: storeOrigin }, storeOrigin);
+  const paid = providerReady(payment, activeProvider(payment, storeOrigin), storeOrigin);
   // Cada forma ligada precisa estar completa; pelo menos uma precisa estar ligada.
   const shippingProblems = [
     national === 'fixed' && !(freight ?? 0) ? 'Marque os estados atendidos na Tabela por estado em Entregas.' : '',
@@ -59,7 +59,7 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
     ...(!plan.orders ? [] : [
       manual
         ? { label: 'Pix', hint: 'Cadastre a chave Pix, o nome e a cidade em Recursos › Integrações.', href: '/admin/?view=integrations', done: pixReady(method.pix) }
-        : { label: 'Pagamento', hint: 'Conecte a InfinitePay em Recursos › Integrações (o Mercado Pago é ligado pelo suporte).', href: '/admin/?view=integrations', done: paid },
+        : { label: 'Pagamento', hint: 'Conecte um banco (InfinitePay, Asaas ou Mercado Pago) em Recursos › Integrações, ou use o Pix manual.', href: '/admin/?view=integrations', done: paid },
       ...(national === 'carrier' ? [{ label: 'Origem e embalagem do frete', hint: 'Salve o CEP de origem e as medidas da embalagem em Entregas › Melhor Envio.',
         href: '/admin/?view=delivery&abrir=sheet-national', done: (parcel ?? 0) > 0 }] : []),
       { label: 'Entrega', hint: shippingProblems[0] ?? 'Formas de entrega prontas.',

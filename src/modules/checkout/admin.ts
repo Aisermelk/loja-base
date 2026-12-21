@@ -1,3 +1,4 @@
+import type { Provider } from './providers.ts';
 import { CatalogError } from '../catalog/input.ts';
 import { statusNames } from '../customer/account.ts';
 import { canIssueLabel } from './shipping-labels.ts';
@@ -85,7 +86,7 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
       id: string; number: string; status: keyof typeof statusNames; total_cents: number;
       created_at: string; tracking: string | null; needs_review: number; shipping_label: string;
       label_state: string | null; label_price: number | null; label_id: string | null;
-      delivery_address: string; payment_id: string | null; payment_provider: 'infinitepay' | 'mercado_pago'; seq: number;
+      delivery_address: string; payment_id: string | null; payment_provider: Provider; seq: number;
       name: string; email: string; phone: string | null; channel: 'checkout' | 'vitrine'; delivery_kind: Kind;
       discount_cents: number; coupon_code: string | null; shipping_cents: number | null;
       paid_notice_at: number | null; help_at: number | null; items: string; notifications: string;

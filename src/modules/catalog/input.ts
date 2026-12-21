@@ -19,6 +19,16 @@ export function priceInCents(input: string) {
   return price;
 }
 
+/** Custo opcional: vazio = não informado (null); zero é aceito. */
+export function costInCents(input: string) {
+  const text = input.trim();
+  if (!text) return null;
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text))
+    throw new CatalogError('Informe o custo sem separador de milhar, como 25,00.');
+  const [whole, fraction = ''] = text.split(/[.,]/);
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
 export function readDraft(form: FormData) {
   const name = field(form.get('name'), 120, 'nome');
   const price = priceInCents(field(form.get('price'), 9, 'preço'));

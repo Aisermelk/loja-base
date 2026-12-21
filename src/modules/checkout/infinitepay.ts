@@ -121,8 +121,8 @@ export async function confirmInfinitePay(
 }
 
 export async function expireInfinitePay(db: D1Database) {
-  // The provider only checks payment status with the transaction and invoice identifiers.
-  // Leave time for callbacks after the single-use link expires.
-  await db.prepare(`UPDATE orders SET status='cancelled' WHERE payment_provider='infinitepay'
+  // InfinitePay and Asaas only confirm through callbacks tied to a link with an expiry date.
+  // Leave time for callbacks after the link expires; a late payment then needs review.
+  await db.prepare(`UPDATE orders SET status='cancelled' WHERE payment_provider IN ('infinitepay','asaas')
     AND status='pending' AND needs_review=0 AND expires<=?`).bind(now() - 300).run();
 }

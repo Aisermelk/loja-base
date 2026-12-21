@@ -11,6 +11,7 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('name', ('Cópia de ' + product.name).slice(0, 120));
   form.set('price', price(product.compare_at_cents ?? product.price_cents));
   form.set('promotion_price', product.compare_at_cents ? price(product.price_cents) : '');
+  form.set('cost', product.cost_cents == null ? '' : price(product.cost_cents));
   form.set('status', 'draft');
   form.set('shopee_url', product.shopee_url ?? '');
   form.set('collection_position', '');

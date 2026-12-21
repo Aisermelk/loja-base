@@ -17,7 +17,7 @@ export function fixture(t) {
         first(key) { const row = query.get(...values) ?? null; return key ? row?.[key] : row; },
         all() { return { results: query.all(...values) }; },
         run() { return { meta: query.run(...values) }; },
-        reader: /^\s*SELECT/i.test(sql),
+        reader: /^\s*(SELECT|WITH)/i.test(sql),
       };
     },
     batch(statements) {

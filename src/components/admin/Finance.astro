@@ -1,12 +1,14 @@
 ---
 import { env } from 'cloudflare:workers';
+import { providerNames, type Provider } from '../../modules/checkout/providers';
 import { finance, paymentLabels } from '../../modules/checkout/finance';
 import { money } from '../../modules/shop/catalog';
 import Filters from './Filters.astro';
 const { manual = false } = Astro.props as { manual?: boolean };
 
-const { rows, totals, from, to, status, order } = await finance(env.DB, Astro.url.searchParams);
+const { rows, totals, from, to, status, order, cost } = await finance(env.DB, Astro.url.searchParams);
 const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short' });
+const revenue = totals.find(item => item.payment_status === 'received');
 const next = new URLSearchParams(Astro.url.searchParams);
 if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
 ---
@@ -15,11 +17,14 @@ if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
   period={{ from, to, note: 'O período usa a data de criação do pedido (UTC).' }} />
 
 <dl class="finance-totals">
-  {Object.entries(paymentLabels).filter(([key]) => ['pending', 'received'].includes(key) || totals.some(item => item.payment_status === key && item.count > 0)).map(([key, label]) => {
+  <div class="panel main"><dt>Faturamento <small class="muted">{revenue?.count ?? 0}</small></dt><dd>{money(revenue?.cents ?? 0)}</dd></div>
+  <div class="panel main"><dt>Custo</dt><dd>{money(cost.cents)}</dd></div>
+  {Object.entries(paymentLabels).filter(([key]) => key !== 'received').filter(([key]) => key === 'pending' || totals.some(item => item.payment_status === key && item.count > 0)).map(([key, label]) => {
     const total = totals.find(item => item.payment_status === key);
     return <div class="panel"><dt>{label} <small class="muted">{total?.count ?? 0}</small></dt><dd>{money(total?.cents ?? 0)}</dd></div>;
   })}
 </dl>
+<p class="muted">Faturamento: pedidos confirmados, com frete. Custo: custo dos produtos desses pedidos, informado no cadastro.{cost.missing > 0 && ` ${cost.missing} ${cost.missing === 1 ? 'pedido tem' : 'pedidos têm'} produto sem custo informado.`}</p>
 <p class="muted">{manual ? 'Valores dos pedidos marcados como pagos pela loja. Confira os Pix recebidos no app do banco.' : 'Valores brutos dos pedidos. Consulte taxas e repasses no provedor.'}</p>
 
 {rows.length === 0 ? <p class="empty muted">Nenhum pagamento encontrado.</p> : (
@@ -28,7 +33,7 @@ if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
       <li class="link">
         <div class="main">
           <a href={'?view=orders&pedido=' + encodeURIComponent(row.id)}>Pedido {row.number}</a>
-          <small class="muted">{date.format(new Date(row.created_at.replace(' ', 'T') + 'Z'))} · {row.channel === 'vitrine' ? 'Pix manual' : row.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago'}</small>
+          <small class="muted">{date.format(new Date(row.created_at.replace(' ', 'T') + 'Z'))} · {row.channel === 'vitrine' ? 'Pix manual' : providerNames[row.payment_provider as Provider] ?? row.payment_provider}</small>
         </div>
         <div class="side">
           <span class="pill">{paymentLabels[row.payment_status]}</span>
@@ -44,6 +49,8 @@ if (rows.length > 30) next.set('antes', String(rows[29]?.seq));
   .finance-totals .panel { padding: 12px 14px; }
   dt { font-size: 13px; color: var(--muted); }
   dd { margin: 4px 0 0; font-weight: 700; font-size: 16px; }
+  .finance-totals .main { border-color: var(--line-strong, var(--line)); }
+  .finance-totals .main dd { font-size: 18px; }
   @media (max-width: 640px) {
     .finance-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .finance-totals .panel { padding: 10px 12px; }

@@ -30,6 +30,24 @@ const category = field('category_id', product?.category_id ?? '');
 
 ---
 
+<script is:inline>
+  // Margem ao lado do custo: preço de venda (promocional, se houver) menos o custo.
+  document.addEventListener('input', event => {
+    const form = event.target.closest && event.target.closest('#editor');
+    if (form && ['price', 'promotion_price', 'cost'].includes(event.target.name)) showMargin(form);
+  });
+  function showMargin(form) {
+    const read = name => { const text = form.elements[name]?.value.trim().replace(',', '.') ?? ''; return /^\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null; };
+    const note = form.querySelector('[data-margin]');
+    const sale = read('promotion_price') ?? read('price');
+    const cost = read('cost');
+    if (!note) return;
+    if (sale === null || cost === null) { note.textContent = 'Só aparece no painel.'; return; }
+    const brl = cents => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    note.textContent = 'Margem ' + brl(sale - cost) + ' · ' + Math.round((sale - cost) / sale * 100) + '%';
+  }
+  addEventListener('DOMContentLoaded', () => { const form = document.getElementById('editor'); if (form) showMargin(form); });
+</script>
 <form method="post" enctype="multipart/form-data" class="stack" id="editor">
   <input type="hidden" name="revision" value={field('revision', product?.revision ?? 0)} />
   <section class="panel stack">
@@ -54,6 +72,12 @@ const category = field('category_id', product?.category_id ?? '');
         Preço promocional (R$)
         <input name="promotion_price" inputmode="decimal" maxlength="9"
           value={field('promotion_price', product?.compare_at_cents ? (product.price_cents / 100).toFixed(2).replace('.', ',') : '')} />
+      </label>
+      <label>
+        Custo (R$)
+        <input name="cost" inputmode="decimal" maxlength="9" placeholder="Opcional"
+          value={field('cost', product?.cost_cents == null ? '' : (product.cost_cents / 100).toFixed(2).replace('.', ','))} />
+        <small class="muted" data-margin>Só aparece no painel.</small>
       </label>
       <label>
         Situação

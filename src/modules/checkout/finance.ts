@@ -36,15 +36,20 @@ export async function finance(db: D1Database, params: URLSearchParams) {
       AND (?='' OR o.id=?)
   )`;
   const filters = [from, from, to, to, order, order];
-  const [totals, records] = await db.batch([
+  const [totals, records, costs] = await db.batch([
     db.prepare(source + ` SELECT payment_status, SUM(total_cents) AS cents, COUNT(*) AS count
       FROM payments GROUP BY payment_status`).bind(...filters),
     db.prepare(source + ` SELECT * FROM payments
       WHERE (?='' OR payment_status=?) AND (?=0 OR seq<?)
       ORDER BY seq DESC LIMIT 31`).bind(...filters, status, status, before, before),
+    // Custo dos pedidos confirmados, gravado no momento da compra; pedidos com item sem custo são contados à parte.
+    db.prepare(source + ` SELECT COALESCE(SUM(i.quantity * i.cost_cents), 0) AS cents,
+      COUNT(DISTINCT CASE WHEN i.cost_cents IS NULL THEN p.id END) AS missing
+      FROM payments p JOIN order_items i ON i.order_id=p.id WHERE p.payment_status='received'`).bind(...filters),
   ]);
+  const cost = (costs?.results?.[0] ?? { cents: 0, missing: 0 }) as { cents: number; missing: number };
   return {
-    from, to, status, order,
+    from, to, status, order, cost,
     totals: (totals?.results ?? []) as { payment_status: PaymentStatus; cents: number; count: number }[],
     rows: (records?.results ?? []) as {
       id: string; number: string; total_cents: number; created_at: string; payment_status: PaymentStatus;

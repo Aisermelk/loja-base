@@ -15,8 +15,7 @@ import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 import { buyerWhatsAppEnabled, whatsappContact, type WhatsAppConfig } from '../modules/checkout/notifications';
 import { createOrder, getOrder, getQuote, makeQuote, optionDays, pickupAddress, renewOrderLink } from '../modules/checkout/orders';
 import { deliverySettings, districts, postalOptional, shipsToAddress as shipsTo } from '../modules/checkout/delivery';
-import { paymentEnabled, paymentLink, type PaymentConfig } from '../modules/checkout/mercado-pago';
-import { infinitePayEnabled, infinitePayLink, type InfinitePayConfig } from '../modules/checkout/infinitepay';
+import { activeProvider, providerLink, providerNames, providerReady, type CheckoutConfig } from '../modules/checkout/providers';
 import { payment, pixReady } from '../modules/checkout/pix';
 import '../styles/account.css';
 
@@ -26,7 +25,7 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
 if (!acceptsRequest(url, request)) return new Response(null, { status: 403 });
 const db = env.DB;
 // Pix manual: o pedido é criado sem pagamento online e segue para a página do pedido (QR do Pix e WhatsApp).
-// Checkout: o pedido segue para a InfinitePay (ou o Mercado Pago). As duas formas nunca ficam ligadas juntas.
+// Checkout: o pedido segue para o banco em uso (InfinitePay, Asaas ou Mercado Pago). Pix manual e checkout nunca ficam ligados juntos.
 const { method, pix } = await payment(db);
 const manual = method === 'pix';
 const accounts = locals.mode === 'loja';
@@ -47,12 +46,12 @@ if (id && user) {
 }
 const visitorBag = parseBag(cookies.get(key)?.value);
 const visitorCart = encodeBag(visitorBag);
-const runtime = env as Env & PaymentConfig & InfinitePayConfig & Parameters<typeof makeQuote>[1];
+const runtime = env as Env & CheckoutConfig & Parameters<typeof makeQuote>[1];
 const config = { ...runtime, ...await checkoutConfiguration(db, runtime, url.origin) };
-const payEnabled = infinitePayEnabled(config, url.origin);
+const provider = activeProvider(config, url.origin);
+const payEnabled = providerReady(config, provider, url.origin);
 const enabled = manual ? pixReady(pix) : payEnabled;
 const whatsappEnabled = !manual && buyerWhatsAppEnabled(runtime as Env & WhatsAppConfig);
-const legacyEnabled = paymentEnabled(config, url.origin);
 const delivery = await deliverySettings(db);
 const localDistricts = delivery.area.enabled ? await districts(db) : [];
 const noPostal = postalOptional(delivery);
@@ -117,11 +116,10 @@ if (request.method === 'POST') {
     if (action === 'pay' && !manual) {
       const order = await getOrder(db, user.id, id);
       if (!order) return new Response(null, { status: 404 });
-      if (order.payment_provider === 'mercado_pago' && legacyEnabled && order.payment_url)
-        return Astro.redirect(await paymentLink(db, config, order), 303);
-      if (!payEnabled || order.payment_provider !== 'infinitepay')
+      // O pedido termina no banco em que foi criado, mesmo que a loja tenha trocado depois.
+      if (!providerReady(config, order.payment_provider, url.origin))
         throw new AccountError('O pagamento não está disponível. Confira o status do pedido.');
-      return Astro.redirect(await infinitePayLink(db, config, order), 303);
+      return Astro.redirect(await providerLink(db, config, order), 303);
     }
     if (!enabled) throw new AccountError('O checkout ainda não está disponível.');
     if (action === 'quote') {
@@ -135,7 +133,7 @@ if (request.method === 'POST') {
       if (guest && !existing && user.cart !== visitorCart)
         throw new AccountError('A sacola mudou. Calcule o frete novamente.');
       const order = await createOrder(db, user, quoteID, String(form.get('shipping') ?? ''),
-        whatsappContact(form, whatsappEnabled), method);
+        whatsappContact(form, whatsappEnabled), method, provider);
       if (guest && !existing) writeBag(cookies, new Map(), url);
       if (order.token) return Astro.redirect('/pedido/?t=' + order.token, 303);
       return Astro.redirect('/checkout/?pedido=' + order.id, 303);
@@ -182,10 +180,10 @@ const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
         {order.tracking && <p>Rastreio: <strong>{order.tracking}</strong></p>}
         <p>Total <strong>{money(order.total_cents)}</strong></p>
         {order.status === 'pending' && (order.expires > now() && !order.needs_review &&
-          (order.payment_provider === 'infinitepay' ? payEnabled : legacyEnabled && order.payment_url) ? (
+          providerReady(config, order.payment_provider, url.origin) ? (
           <form method="post">
             <button class="cta" name="action" value="pay">Pagar com Pix ou cartão</button>
-            {order.payment_provider === 'infinitepay' && <p>Pagamento no checkout da InfinitePay.</p>}
+            <p>Pagamento no checkout {order.payment_provider === 'infinitepay' ? 'da' : 'do'} {providerNames[order.payment_provider]}. Se você já pagou, a confirmação aparece aqui em instantes.</p>
           </form>
         ) : <p>Aguardando a atualização do status do pagamento.</p>)}
       </div>

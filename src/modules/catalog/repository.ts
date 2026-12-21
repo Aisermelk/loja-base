@@ -1,4 +1,4 @@
-import { CatalogError, maxProductPhotos, priceInCents, readDraft } from './input.ts';
+import { CatalogError, costInCents, maxProductPhotos, priceInCents, readDraft } from './input.ts';
 import { searchMetadata } from '../shop/optimization.ts';
 import { collectionOrder } from './order.ts';
 import { approvedHttpsLink, socialChannels, value } from '../admin/settings.ts';
@@ -14,6 +14,8 @@ export type Product = {
   status: keyof typeof labels;
   price_cents: number;
   compare_at_cents: number | null;
+  /** Custo (só no painel). */
+  cost_cents?: number | null;
   category_id: string | null;
   video_id: string | null;
   revision: number;
@@ -105,6 +107,7 @@ export async function saveProduct(
   if (promotion && price >= draft.price)
     throw new CatalogError('O preço promocional deve ser menor que o preço normal.');
   const regularPrice = promotion ? draft.price : null;
+  const cost = costInCents(value(form, 'cost'));
   const productId = id ?? crypto.randomUUID();
   const status = value(form, 'status');
   const description = value(form, 'description');
@@ -156,15 +159,16 @@ export async function saveProduct(
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
         shopee_url=CASE WHEN ? THEN ? ELSE shopee_url END,
+        cost_cents=CASE WHEN ? THEN ? ELSE cost_cents END,
         updated_at=CURRENT_TIMESTAMP,revision=? WHERE id=?`,
           )
-          .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl, Number(revision) + 1, id)
+          .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl, Number(form.has('cost')), cost, Number(revision) + 1, id)
       : db
           .prepare(
-            `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+            `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
-          .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, productId),
+          .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, cost, productId),
   ];
   if (id) {
     changes.push(db.prepare('DELETE FROM product_images WHERE product_id=?').bind(id));

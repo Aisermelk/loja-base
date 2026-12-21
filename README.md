@@ -51,8 +51,8 @@ A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Work
 - **Painel** (visão geral e checklist de lançamento)
 - **Vitrine**: Produtos | Categorias | Estoque
 - **Extras**: Destaques | Avisos | Blocos | Cupons
-- **Vendas**: Pedidos | Clientes | Financeiro (só o resumo dos pagamentos). Pedidos e Clientes ficam em lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
-- **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Entregas | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
+- **Vendas**: Pedidos | Clientes | Financeiro (faturamento, custo e resumo dos pagamentos). Pedidos e Clientes ficam em lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
+- **Recursos**: Integrações (forma de pagamento, Pix manual, InfinitePay, Asaas, Mercado Pago, Melhor Envio e, na Loja, o Resend da loja) | Entregas | Otimização (SEO editável, Meta Pixel, Google Tag Manager e GA4)
 - No rodapé: **Ver loja**, **Controle** (só com a chave de suporte: Acesso | Modelo) e **Configurações**: Dados (contatos, endereço oficial, "Aparecer no Google", mensagens do WhatsApp e, na Loja, o link do Google Maps) | Aparência (logo, parcelas no cartão e favoritos) | Mídia | Páginas
 
 No Catálogo o menu fica só com Painel, Vitrine e Extras (Destaques, Avisos e Blocos, sem o cadastro de novidades); Vendas e Recursos somem.
@@ -90,10 +90,10 @@ O plano é escolhido em **Controle › Modelo** e só a chave de suporte pode mu
 | Google Maps no rodapé, Resend da loja | — | — | sim |
 
 - **Catálogo**: a sacola mostra **Enviar pedido pelo WhatsApp**, que abre o WhatsApp da loja com a frase de abertura (editável em Dados), os itens, as observações e o total. Nenhum pedido fica salvo; `/checkout`, `/pedido` e `/conta` respondem 404.
-- **Pagamento** (Vitrine e Loja), em **Recursos › Integrações**: **Pix manual** ou **Checkout** (InfinitePay ou Mercado Pago). Ligar um desliga o outro. Com Pix manual, o comprador preenche nome, WhatsApp, e-mail opcional e entrega, e vai para `/pedido/?t=…`, um link secreto que o site não indexa, com o QR Code e o Pix copia e cola no valor exato (gerados sem banco e sem API). Dois botões abrem o WhatsApp da loja: **Já paguei, enviar comprovante** e **Falar com um atendente**. A loja marca o pedido como pago em **Vendas › Pedidos**. Na Loja, quem tem conta entra e acompanha o pedido em **Minha conta**.
+- **Pagamento** (Vitrine e Loja), em **Recursos › Integrações**: **Checkout** (o padrão, com um banco por vez: InfinitePay, Asaas ou Mercado Pago) ou **Pix manual** (opcional). Ligar um desliga o outro. Com Pix manual, o comprador preenche nome, WhatsApp, e-mail opcional e entrega, e vai para `/pedido/?t=…`, um link secreto que o site não indexa, com o QR Code e o Pix copia e cola no valor exato (gerados sem banco e sem API). Dois botões abrem o WhatsApp da loja: **Já paguei, enviar comprovante** e **Falar com um atendente**. A loja marca o pedido como pago em **Vendas › Pedidos**. Na Loja, quem tem conta entra e acompanha o pedido em **Minha conta**.
 - **Estoque com Pix manual**: o estoque não fica reservado. O pedido só é aceito se houver saldo. O estoque baixa quando a loja marca como pago e volta quando ela cancela.
 
-No banco, `orders.channel = 'vitrine'` continua significando "pago por Pix manual" (nome histórico); `'checkout'` é InfinitePay ou Mercado Pago.
+No banco, `orders.channel = 'vitrine'` continua significando "pago por Pix manual" (nome histórico); `'checkout'` é InfinitePay, Asaas ou Mercado Pago (`orders.payment_provider`).
 
 ## Entregas
 
@@ -210,6 +210,8 @@ Abra `http://127.0.0.1:4321/admin/` e use o e-mail e a chave. O servidor funcion
 | `/carrinho/` | Sacola com subtotal calculado no servidor |
 | `/checkout/` | Endereço, frete, resumo e detalhe do pedido |
 | `/api/webhooks/infinitepay` | Recebe notificações de pagamento e confirma a transação na InfinitePay |
+| `/api/webhooks/asaas` | Recebe os avisos do Asaas (token no cabeçalho `asaas-access-token`) e confirma consultando a cobrança |
+| `/api/webhooks/mercado-pago` | Recebe os avisos assinados do Mercado Pago e consulta o pagamento |
 | `/conta/` | Cadastro, acesso, recuperação, perfil, endereços e histórico de pedidos |
 | `/api/sacola` | Alterações por POST com verificação de origem e estoque |
 | `/admin/` | Painel após login, ou 404 se o verificador não estiver configurado |
@@ -306,7 +308,18 @@ A migração `0005_checkout.sql` acrescenta cotações, reservas e histórico de
 
 Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes locais simulam a InfinitePay. O provedor não oferece sandbox. A validação com a conta da loja exige uma compra real de valor baixo, a partir de R$ 1,00, e pode ser seguida de estorno no aplicativo ou na Conta Web, conforme autorização da loja.
 
-A cliente conecta as contas pelo painel, em **Recursos › Integrações**: forma de pagamento, Pix manual, InfinitePay (InfiniteTag e chave), Melhor Envio (token e e-mail de contato) e, na Loja, o Resend da loja. As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Entregas**. As variáveis abaixo são alternativas no Worker; o Mercado Pago só é ligado por elas.
+### Checkout: um banco por vez
+
+Em **Recursos › Integrações**, cada banco tem **Configurar**, e os conectados ganham **Usar este**; o que está ativo mostra **Em uso**. Sem escolha, vale o primeiro conectado (InfinitePay, Asaas, Mercado Pago). O pedido guarda o banco em que foi criado (`orders.payment_provider`) e termina nele, mesmo que a loja troque depois. O Pix manual é opcional em Vitrine e Loja; para vender, basta um banco conectado ou o Pix.
+
+- **Asaas**: a cliente cola só a chave da API (Integrações › Chaves de API, no Asaas) e escolhe **Modo teste** para a conta sandbox. Ao salvar, a loja cadastra o aviso `/api/webhooks/asaas` na conta do Asaas com um token gerado aqui (troca o aviso antigo do mesmo endereço) e usa o e-mail de **Configurações › Dados** como contato do aviso. O pedido abre um Checkout do Asaas (`POST /v3/checkouts`, Pix e cartão à vista, sem boleto) que vence junto com a reserva; `orders.payment_ref` guarda o id do checkout. O aviso só aponta a cobrança: a loja consulta `GET /v3/payments/{id}` e confere o checkout e o valor antes de marcar como pago. Valor diferente ou pagamento depois do vencimento ficam em revisão; estorno e chargeback marcam o pedido como estornado. A migração `0037_asaas_checkout.sql` recria a tabela de pedidos para aceitar `asaas`. Antes de vender, faça uma compra no modo teste.
+- **Mercado Pago**: Access Token e a assinatura secreta (Suas integrações › Webhooks, com o endereço `/api/webhooks/mercado-pago` e o evento Pagamentos), criptografados no D1.
+
+### Custo e faturamento
+
+O produto tem o campo opcional **Custo (R$)**, que só aparece no painel; o editor mostra a margem ao lado. O custo é gravado em `order_items.cost_cents` no momento da compra (migração `0036_product_cost.sql`), então mudar o custo depois não altera pedidos antigos. **Vendas › Financeiro** mostra **Faturamento** (pedidos confirmados, com frete) e **Custo** (custo dos produtos desses pedidos) no período, e avisa quantos pedidos têm produto sem custo informado. Taxas dos bancos não entram na conta.
+
+A cliente conecta as contas pelo painel, em **Recursos › Integrações**: forma de pagamento, Pix manual, InfinitePay (InfiniteTag e chave), Asaas (chave da API e modo teste), Mercado Pago (Access Token e assinatura secreta), Melhor Envio (token e e-mail de contato) e, na Loja, o Resend da loja. As chaves ficam criptografadas no D1 com `INTEGRATION_ENCRYPTION_KEY`. As regras de frete (serviços, CEP de origem, embalagem, frete por estado) continuam em **Entregas**. As variáveis abaixo são alternativas no Worker; `PAYMENT_TOKEN` e `PAYMENT_WEBHOOK_SECRET` do Mercado Pago valem enquanto não houver chave no painel.
 
 | Configuração | Uso |
 | --- | --- |

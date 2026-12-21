@@ -1,5 +1,6 @@
 ---
 // Vendas › Pedidos: lista com busca, período e status em chips; o clique abre o detalhe com as ações no topo.
+import { providerNames } from '../../modules/checkout/providers';
 import { env } from 'cloudflare:workers';
 import { adminOrders, orderCounts, orderFilters } from '../../modules/checkout/admin';
 import { money } from '../../modules/shop/catalog';
@@ -49,7 +50,7 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
     const notifications = JSON.parse(order.notifications) as Partial<Record<keyof typeof notificationRecipients, string>>;
     const address = JSON.parse(order.delivery_address) as string[];
     const manual = order.channel === 'vitrine';
-    const provider = manual ? 'Pix manual' : order.payment_provider === 'infinitepay' ? 'InfinitePay' : 'Mercado Pago';
+    const provider = manual ? 'Pix manual' : providerNames[order.payment_provider];
     const steps = order.needs_review ? [] : nextSteps(order.status, order.delivery_kind);
     const carrier = canIssueLabel(order.shipping_label);
     const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;

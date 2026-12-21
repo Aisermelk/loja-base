@@ -34,7 +34,7 @@ import { saveLocal, saveLocalEnabled, saveNationalSettings, savePickup, savePick
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
-import { removeIntegrationKey, saveCarrierAccount, saveCheckout } from '../../modules/admin/integrations';
+import { removeIntegrationKey, saveAsaas, saveCarrierAccount, saveCheckout, saveMercadoPago, saveProvider } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder, type Group as OrderGroup } from '../../modules/catalog/order';
 import { taxonomy } from '../../modules/catalog/taxonomy';
@@ -274,14 +274,18 @@ if (request.method === 'POST') {
         else if (view === 'integrations') {
           const action = String(form.get('action') ?? '');
           if ((action === 'mail_remove' || action === 'mail_save' || action === 'mail_test') && !plan.storeMail) return new Response(null, { status: 404 });
-          if (action === 'mail_remove' || action === 'infinitepay_remove' || action === 'carrier_remove') {
+          if (['mail_remove', 'infinitepay_remove', 'carrier_remove', 'asaas_remove', 'mercado_pago_remove'].includes(action)) {
             if (action === 'mail_remove') await removeMailKey(env.DB);
-            else await removeIntegrationKey(env.DB, action === 'infinitepay_remove' ? 'infinitepay' : 'carrier');
+            else await removeIntegrationKey(env.DB, action.replace('_remove', '') as 'infinitepay' | 'carrier' | 'asaas' | 'mercado_pago');
             return Astro.redirect('/admin/?view=integrations&saved=' + action.replace('_remove', '-off'), 303);
           }
+          const payOrigin = officialStoreUrl(url)?.origin ?? url.origin;
           if (action === 'payment_method') await savePaymentMethod(env.DB, form);
           else if (action === 'pix') await savePix(env.DB, form);
-          else if (action === 'infinitepay') await saveCheckout(env, form, officialStoreUrl(url)?.origin ?? url.origin);
+          else if (action === 'infinitepay') await saveCheckout(env, form, payOrigin);
+          else if (action === 'asaas') await saveAsaas(env, form, payOrigin, (await settings(env.DB)).details?.email ?? '');
+          else if (action === 'mercado_pago') await saveMercadoPago(env, form, payOrigin);
+          else if (action === 'checkout_provider') await saveProvider(env, form, payOrigin);
           else if (action === 'carrier_account') await saveCarrierAccount(env, form);
           else if (action === 'mail_save' || action === 'mail_test') {
             const result = await saveMail(env, form);
@@ -433,6 +437,8 @@ const notices: Record<string, string> = {
   integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
     : url.searchParams.get('saved') === 'mail-off' ? 'Resend da loja desconectado.'
     : url.searchParams.get('saved') === 'infinitepay-off' ? 'InfinitePay desconectada.'
+    : url.searchParams.get('saved') === 'asaas-off' ? 'Asaas desconectado.'
+    : url.searchParams.get('saved') === 'mercado_pago-off' ? 'Mercado Pago desconectado.'
     : url.searchParams.get('saved') === 'carrier-off' ? 'Melhor Envio desconectado.' : 'Integração salva.',
 };
 const accessList = view === 'access' ? await accesses(env.DB) : [];

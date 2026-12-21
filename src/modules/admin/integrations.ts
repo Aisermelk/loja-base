@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { CatalogError } from '../catalog/input.ts';
-import type { InfinitePayConfig } from '../checkout/infinitepay.ts';
+import { asaasEvents, asaasRequest, type AsaasConfig } from '../checkout/asaas.ts';
+import { isProvider, providerNames, providerReady, type CheckoutConfig } from '../checkout/providers.ts';
 import { shippingSettingsUpdate } from '../checkout/shipping-settings.ts';
 import { value } from './settings.ts';
 
@@ -8,7 +9,7 @@ export type IntegrationEnv = {
   INTEGRATION_ENCRYPTION_KEY?: string;
   SHIPPING_TOKEN?: string;
   SHIPPING_CONTACT?: string;
-} & InfinitePayConfig;
+} & CheckoutConfig;
 type Setting = { name: string; value: string };
 export const carrierServices = ['PAC', 'SEDEX'] as const;
 
@@ -54,14 +55,21 @@ export async function decryptSetting(config: IntegrationEnv, name: string, store
 }
 
 export async function checkoutConfiguration(db: D1Database, config: IntegrationEnv, origin: string) {
-  const fields = await integrationSettings(db, ['infinitepay_key','infinitepay_handle','infinitepay_callback','store_origin']);
+  const fields = await integrationSettings(db, ['infinitepay_key','infinitepay_handle','infinitepay_callback','store_origin',
+    'asaas_key','asaas_callback','asaas_sandbox','mercado_pago_token','mercado_pago_secret','checkout_provider']);
+  const secret = (name: string) => decryptSetting(config, name, fields.get(name));
   return {
     ...config,
     INFINITEPAY_HANDLE: fields.get('infinitepay_handle') ?? config.INFINITEPAY_HANDLE,
-    INFINITEPAY_API_KEY: fields.has('infinitepay_key')
-      ? await decryptSetting(config, 'infinitepay_key', fields.get('infinitepay_key')) : config.INFINITEPAY_API_KEY,
-    INFINITEPAY_WEBHOOK_SECRET: config.INFINITEPAY_WEBHOOK_SECRET ??
-      await decryptSetting(config, 'infinitepay_callback', fields.get('infinitepay_callback')),
+    INFINITEPAY_API_KEY: fields.has('infinitepay_key') ? await secret('infinitepay_key') : config.INFINITEPAY_API_KEY,
+    INFINITEPAY_WEBHOOK_SECRET: config.INFINITEPAY_WEBHOOK_SECRET ?? await secret('infinitepay_callback'),
+    ASAAS_API_KEY: fields.has('asaas_key') ? await secret('asaas_key') : undefined,
+    ASAAS_CALLBACK: fields.has('asaas_key') ? await secret('asaas_callback') : undefined,
+    ASAAS_SANDBOX: fields.get('asaas_sandbox') === '1' ? '1' : undefined,
+    // Mercado Pago: chaves do painel; lojas antigas seguem com os segredos do Worker.
+    PAYMENT_TOKEN: fields.has('mercado_pago_token') ? await secret('mercado_pago_token') : config.PAYMENT_TOKEN,
+    PAYMENT_WEBHOOK_SECRET: fields.has('mercado_pago_token') ? await secret('mercado_pago_secret') : config.PAYMENT_WEBHOOK_SECRET,
+    CHECKOUT_PROVIDER: fields.get('checkout_provider'),
     STORE_ORIGIN: config.STORE_ORIGIN ?? fields.get('store_origin') ?? origin,
   };
 }
@@ -106,7 +114,74 @@ export async function saveCarrierAccount(env: Env & IntegrationEnv, form: FormDa
 }
 
 /** Disconnects an account: removes only the stored key; rules and history stay. */
-export async function removeIntegrationKey(db: D1Database, name: 'infinitepay' | 'carrier') {
-  const keys = name === 'infinitepay' ? ['infinitepay_key'] : ['shipping_token'];
+export async function removeIntegrationKey(db: D1Database, name: 'infinitepay' | 'carrier' | 'asaas' | 'mercado_pago') {
+  const keys = { infinitepay: ['infinitepay_key'], carrier: ['shipping_token'], asaas: ['asaas_key', 'asaas_callback'],
+    mercado_pago: ['mercado_pago_token', 'mercado_pago_secret'] }[name];
   await db.prepare('DELETE FROM integration_settings WHERE name IN (SELECT value FROM json_each(?))').bind(JSON.stringify(keys)).run();
+}
+
+const secretText = (text: string, min: number, max: number) => text.length >= min && text.length <= max && !/\s/.test(text);
+
+/**
+ * Asaas: guarda a chave e registra na conta do Asaas o aviso de pagamento desta loja, com um token
+ * gerado aqui. Avisos antigos para o mesmo endereço são trocados, para não acumular (o Asaas permite 10).
+ */
+export async function saveAsaas(env: Env & IntegrationEnv, form: FormData, origin: string, email: string) {
+  const apiKey = value(form, 'api_key');
+  const sandbox = form.get('sandbox') === '1';
+  const current = await integrationSettings(env.DB, ['asaas_key', 'asaas_sandbox']);
+  if (!apiKey && (!current.has('asaas_key') || (current.get('asaas_sandbox') === '1') !== sandbox))
+    throw new CatalogError(current.has('asaas_key') ? 'Cole a chave do ambiente escolhido (teste ou produção).' : 'Cole a chave da API do Asaas.');
+  if (!apiKey) return;
+  if (!secretText(apiKey, 20, 512)) throw new CatalogError('Confira a chave da API do Asaas.');
+  if (!origin.startsWith('https://')) throw new CatalogError('Informe o endereço oficial HTTPS da loja em Configurações › Dados antes de conectar o Asaas.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    throw new CatalogError('Informe o e-mail da loja em Configurações › Dados: o Asaas avisa nele se os avisos de pagamento falharem.');
+  const callback = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+  const account: AsaasConfig = { ASAAS_API_KEY: apiKey, ASAAS_SANDBOX: sandbox ? '1' : undefined };
+  const url = origin + '/api/webhooks/asaas';
+  try {
+    const existing = await asaasRequest<{ data?: { id: string; url: string }[] }>(account, 'GET', '/webhooks?limit=100');
+    for (const hook of existing.data ?? []) {
+      if (hook.url === url) await asaasRequest(account, 'DELETE', '/webhooks/' + encodeURIComponent(hook.id));
+    }
+    await asaasRequest(account, 'POST', '/webhooks', {
+      name: 'Loja · pagamentos', url, email, enabled: true, interrupted: false, apiVersion: 3,
+      authToken: callback, sendType: 'SEQUENTIALLY', events: asaasEvents,
+    });
+  } catch {
+    throw new CatalogError('O Asaas recusou a conexão. Confira a chave e se ela é do ambiente escolhido (teste ou produção).');
+  }
+  await env.DB.batch([
+    save(env.DB, 'asaas_key', await encryptSetting(env, 'asaas_key', apiKey)),
+    save(env.DB, 'asaas_callback', await encryptSetting(env, 'asaas_callback', callback)),
+    save(env.DB, 'asaas_sandbox', sandbox ? '1' : '0'),
+    save(env.DB, 'store_origin', origin),
+  ]);
+}
+
+/** Mercado Pago: Access Token e a assinatura secreta dos avisos (Suas integrações › Webhooks). */
+export async function saveMercadoPago(env: Env & IntegrationEnv, form: FormData, origin: string) {
+  const token = value(form, 'token');
+  const secret = value(form, 'secret');
+  const current = await integrationSettings(env.DB, ['mercado_pago_token']);
+  if (!current.has('mercado_pago_token') && (!token || !secret))
+    throw new CatalogError('Cole o Access Token e a assinatura secreta do Mercado Pago.');
+  if (token && !secretText(token, 20, 512)) throw new CatalogError('Confira o Access Token do Mercado Pago.');
+  if (secret && !secretText(secret, 16, 256)) throw new CatalogError('Confira a assinatura secreta do Mercado Pago.');
+  const changes = [save(env.DB, 'store_origin', origin)];
+  if (token) changes.push(save(env.DB, 'mercado_pago_token', await encryptSetting(env, 'mercado_pago_token', token)));
+  if (secret) changes.push(save(env.DB, 'mercado_pago_secret', await encryptSetting(env, 'mercado_pago_secret', secret)));
+  await env.DB.batch(changes);
+}
+
+/** Usar este: o banco precisa estar conectado. Pedidos abertos continuam no banco em que foram criados. */
+export async function saveProvider(env: Env & IntegrationEnv, form: FormData, origin: string) {
+  const provider = value(form, 'provider');
+  if (!isProvider(provider)) throw new CatalogError('Escolha um banco.');
+  const config = await checkoutConfiguration(env.DB, env, origin);
+  if (!providerReady(config, provider, config.STORE_ORIGIN ?? origin))
+    throw new CatalogError(`Conecte o ${providerNames[provider]} antes de usá-lo.`);
+  await save(env.DB, 'checkout_provider', provider).run();
+  return provider;
 }
