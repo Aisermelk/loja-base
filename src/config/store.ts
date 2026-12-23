@@ -26,7 +26,7 @@ export const features = {
 const officialStore = new URL(store.url);
 const aliases = new Set([
   'www.' + officialStore.hostname,
-  ...config.aliases.map(host => host.trim().toLowerCase()).filter(Boolean),
+  ...(config.aliases as string[]).map(host => host.trim().toLowerCase()).filter(Boolean),
 ]);
 
 export function officialStoreUrl(url: URL) {
