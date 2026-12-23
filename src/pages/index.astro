@@ -47,6 +47,10 @@ if (page > 1 && !q && !size && !color && !tag && !category) canonicalParams.set(
 const canIndex = [...params.keys()].every(key => key === 'categoria' || key === 'pagina') &&
   (!params.has('categoria') || !!currentCategory) && (!params.has('pagina') || params.get('pagina') === String(page));
 const featuredCategories = isHome ? categoriesList.filter(term => term.is_featured) : [];
+// Modelo Joias e Acessórios: página inicial em seções (banner, categorias, Lançamentos, Sobre, Destaques, faixas de preço).
+const jewel = display.template === 'joias';
+const launches = jewel && isHome ? (await collection(env.DB, new URLSearchParams('ordem=recentes'))).items.slice(0, 4) : [];
+const showCircles = featuredCategories.length > 0 && (display.circles || jewel);
 const link = (n: number) => {
   const values = new URLSearchParams(params);
   values.set('pagina', String(n));
@@ -63,8 +67,8 @@ const link = (n: number) => {
 }}>
   <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
   <HeroBanner slides={highlights.hero} />
-  {highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
-  {display.circles && featuredCategories.length > 0 && (
+  {!jewel && highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
+  {showCircles && (
     <section class="wrap category-circles" aria-labelledby="circles-title">
       <h2 id="circles-title">Compre por categoria</h2>
       <nav aria-label="Categorias em destaque">
@@ -79,6 +83,17 @@ const link = (n: number) => {
       </nav>
     </section>
   )}
+  {jewel && launches.length > 0 && (
+    <section class="wrap jw-row" aria-labelledby="launches-title">
+      <div class="between">
+        <h2 id="launches-title">Lançamentos</h2>
+        <a class="jw-more" href="/?ordem=recentes#colecao">Ver tudo</a>
+      </div>
+      <div class="grid">{launches.map((p, i) => <ProductCard product={p} eager={i < 2} {display} />)}</div>
+    </section>
+  )}
+  {jewel && blocks && <HomeBlocks {blocks} part="about" />}
+  {jewel && highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
   <Showcase items={offers} />
   {blocks && <HomeBlocks {blocks} part="ranges" />}
   <section class="wrap collection" id="colecao" aria-labelledby="title">
@@ -94,7 +109,7 @@ const link = (n: number) => {
         </button>
       )}
     </div>
-    {!display.circles && featuredCategories.length > 0 && (
+    {!showCircles && featuredCategories.length > 0 && (
       <nav class="featured-categories" aria-label="Categorias em destaque">
         {featuredCategories.map(term => (
           <a href={'/?categoria=' + encodeURIComponent(term.slug) + '#colecao'}>{term.name}</a>
@@ -223,7 +238,7 @@ const link = (n: number) => {
     )}
   </section>
   {blocks && <>
-    <HomeBlocks {blocks} part="about" />
+    {!jewel && <HomeBlocks {blocks} part="about" />}
     <HomeBlocks {blocks} part="benefits" />
     <HomeBlocks {blocks} part="newsletter" />
   </>}

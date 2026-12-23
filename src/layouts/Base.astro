@@ -4,6 +4,7 @@ interface Props {
   title: string;
   brand?: string;
   icon?: string;
+  bodyClass?: string;
   seo?: { index: boolean; canonical: string; title: string; description: string; image: string; product?: object };
 }
 const { seo } = Astro.props;
@@ -28,7 +29,7 @@ const { seo } = Astro.props;
     <link rel="icon" type={Astro.props.icon ? undefined : 'image/svg+xml'} href={Astro.props.icon ?? store.logo} />
     <title>{seo?.title ?? (Astro.props.title + ' · ' + (Astro.props.brand ?? store.name))}</title>
   </head>
-  <body><slot /></body>
+  <body class={Astro.props.bodyClass}><slot /></body>
 </html>
 <style is:global>
   * { box-sizing: border-box; }

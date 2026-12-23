@@ -18,6 +18,7 @@ import { readFavorites } from '../modules/shop/favorites';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
 import '../styles/shop.css';
+import '../styles/jewelry.css';
 interface Props {
   title: string;
   config?: Settings;
@@ -76,40 +77,77 @@ const links = [
     label: channel.label, icon: key as keyof typeof socialChannels, href: details?.[key as keyof typeof socialChannels],
   })),
 ].filter(link => link.href);
+// Modelo Joias e Acessórios (Aparência): topo com logo no centro e menu de categorias, rodapé em colunas.
+const jewel = display.template === 'joias';
+const topCategories = categories.filter(term => !term.parent_id);
+const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug) + '#colecao';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined}>
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={jewel ? 'tpl-joias' : undefined}>
   <a class="skip" href="#conteudo">
     Pular para o conteúdo
   </a>
-  <header class="mast">
-    <div class="wrap top">
-      <div class="mast-links">
-        <button class="bare" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="nav-dialog" data-open="nav-dialog">
-          <Icon name="menu" />
-        </button>
-      </div>
-      <a class="mark" href="/">
-        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="128" height="128" />
-      </a>
-      <div class="tools">
-        <button class="bare" aria-label="Buscar produtos" data-open="search-dialog">
-          <Icon name="search" />
-        </button>
-        {favorites && <a class="bare fav-link" href="/favoritos/" aria-label={'Favoritos, ' + favorites.length + ' itens'}>
-          <Icon name="heart" />
-          <span class="count" data-fav-count hidden={!favorites.length}>{favorites.length}</span>
-        </a>}
-        <a class="bag-link" href="/carrinho/" aria-label={'Sacola, ' + cart.count + ' itens'}>
-          <Icon name="bag" />
-          <span class="desktop">Sacola</span>
-          <span class="count">{cart.count}</span>
+  {jewel ? <>
+    <NoticeBar items={activeNotices} />
+    <header class="jw-head">
+      <div class="jw-bar">
+        <div class="jw-side">
+          <button class="bare jw-mobile" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="nav-dialog" data-open="nav-dialog"><Icon name="menu" /></button>
+          <form class="jw-search" action="/#colecao" role="search">
+            <Icon name="search" size={18} />
+            <input type="search" name="q" maxlength="100" placeholder={store.searchPlaceholder} aria-label="Buscar produtos" required />
+          </form>
+        </div>
+        <a class="jw-logo" href="/">
+          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="220" height="56" />
         </a>
+        <div class="jw-side jw-end">
+          <button class="bare jw-mobile" aria-label="Buscar produtos" data-open="search-dialog"><Icon name="search" /></button>
+          {accounts && <a class="bare jw-desk" href="/conta/" aria-label={firstName ? 'Minha conta, ' + firstName : 'Entrar na minha conta'}><Icon name="user" /></a>}
+          {favorites && <a class="bare fav-link jw-desk" href="/favoritos/" aria-label={'Favoritos, ' + favorites.length + ' itens'}>
+            <Icon name="heart" />
+            <span class="count" data-fav-count hidden={!favorites.length}>{favorites.length}</span>
+          </a>}
+          <a class="bare bag-link" href="/carrinho/" aria-label={'Sacola, ' + cart.count + ' itens'}>
+            <Icon name="bag" />
+            <span class="count">{cart.count}</span>
+          </a>
+        </div>
       </div>
-    </div>
-  </header>
-  <NoticeBar items={activeNotices} />
+      {topCategories.length > 0 && <nav class="jw-nav" aria-label="Categorias">
+        {topCategories.map(term => <a href={categoryHref(term.slug)}>{term.name}</a>)}
+      </nav>}
+    </header>
+  </> : <>
+    <header class="mast">
+      <div class="wrap top">
+        <div class="mast-links">
+          <button class="bare" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="nav-dialog" data-open="nav-dialog">
+            <Icon name="menu" />
+          </button>
+        </div>
+        <a class="mark" href="/">
+          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="128" height="128" />
+        </a>
+        <div class="tools">
+          <button class="bare" aria-label="Buscar produtos" data-open="search-dialog">
+            <Icon name="search" />
+          </button>
+          {favorites && <a class="bare fav-link" href="/favoritos/" aria-label={'Favoritos, ' + favorites.length + ' itens'}>
+            <Icon name="heart" />
+            <span class="count" data-fav-count hidden={!favorites.length}>{favorites.length}</span>
+          </a>}
+          <a class="bag-link" href="/carrinho/" aria-label={'Sacola, ' + cart.count + ' itens'}>
+            <Icon name="bag" />
+            <span class="desktop">Sacola</span>
+            <span class="count">{cart.count}</span>
+          </a>
+        </div>
+      </div>
+    </header>
+    <NoticeBar items={activeNotices} />
+  </>}
   <dialog class="drawer" id="nav-dialog" aria-label="Menu principal">
     <div class="drawer-header">
       <button class="bare" data-close aria-label="Fechar menu">
@@ -164,40 +202,90 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   <main id="conteudo">
     <slot />
   </main>
-  <footer>
-    <div class="wrap foot">
-      <a class="mark" href="/">
-        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="128" height="128" loading="lazy" alt={config.name} />
-      </a>
-      <nav aria-label="Rodapé">
-        <a href="/#colecao">Coleção</a>
-        <a href="/carrinho/">Sacola</a>
-        {pages.map(page => <a href={'/pagina/' + page.slug + '/'}>{page.title}</a>)}
-        {favorites && <a href="/favoritos/">Favoritos</a>}
-        <a href="/politica-de-privacidade/">Política de Privacidade</a>
-        {plan.maps && details?.maps && <a href={details.maps} target="_blank" rel="noopener">Como chegar</a>}
-      </nav>
-      {links.length > 0 && (
-        <nav id="contatos" class="contact-links" aria-label="Contatos">
-          {links.map(({ label, href, icon }) => (
-            <a class="contact-button" href={href} aria-label={label} title={label}
-              target={icon === 'mail' ? undefined : '_blank'} rel="noopener">
-              <Icon name={icon} size={21} />
-            </a>
-          ))}
-        </nav>
-      )}
-      {(details?.business_name || details?.tax_id) && (
-        <div class="business-details">
-          {details.business_name && <p>{details.business_name}</p>}
-          {details.tax_id && <p>CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</p>}
+  {jewel ? (
+    <footer class="jw-foot">
+      <div class="wrap jw-foot-grid">
+        <div class="jw-foot-brand">
+          <a class="jw-foot-logo" href="/"><img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="180" height="46" loading="lazy" alt={config.name} /></a>
+          {config.slogan && <p>{config.slogan}</p>}
+          {links.length > 0 && (
+            <nav id="contatos" class="contact-links" aria-label="Contatos">
+              {links.map(({ label, href, icon }) => (
+                <a class="contact-button" href={href} aria-label={label} title={label} target={icon === 'mail' ? undefined : '_blank'} rel="noopener">
+                  <Icon name={icon} size={19} />
+                </a>
+              ))}
+            </nav>
+          )}
         </div>
-      )}
-    </div>
+        {topCategories.length > 0 && <details class="jw-foot-col" open>
+          <summary>Categorias</summary>
+          <ul>{topCategories.map(term => <li><a href={categoryHref(term.slug)}>{term.name}</a></li>)}</ul>
+        </details>}
+        {pages.length > 0 && <details class="jw-foot-col" open>
+          <summary>Atendimento</summary>
+          <ul>
+            {pages.map(page => <li><a href={'/pagina/' + page.slug + '/'}>{page.title}</a></li>)}
+            {whatsappLink && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
+          </ul>
+        </details>}
+        <details class="jw-foot-col" open>
+          <summary>Loja</summary>
+          <ul>
+            <li><a href="/#colecao">Coleção</a></li>
+            <li><a href="/carrinho/">Sacola</a></li>
+            {favorites && <li><a href="/favoritos/">Favoritos</a></li>}
+            {accounts && <li><a href="/conta/">Minha conta</a></li>}
+            {!pages.length && whatsappLink && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
+            {plan.maps && details?.maps && <li><a href={details.maps} target="_blank" rel="noopener">Como chegar</a></li>}
+            <li><a href="/politica-de-privacidade/">Política de Privacidade</a></li>
+          </ul>
+        </details>
+      </div>
+      <p class="wrap jw-legal">
+        © {new Date().getFullYear()} {details?.business_name || config.name}
+        {details?.tax_id && <> · CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</>}
+      </p>
     {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
       <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
     )}
-  </footer>
+    </footer>
+  ) : (
+    <footer>
+      <div class="wrap foot">
+        <a class="mark" href="/">
+          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="128" height="128" loading="lazy" alt={config.name} />
+        </a>
+        <nav aria-label="Rodapé">
+          <a href="/#colecao">Coleção</a>
+          <a href="/carrinho/">Sacola</a>
+          {pages.map(page => <a href={'/pagina/' + page.slug + '/'}>{page.title}</a>)}
+          {favorites && <a href="/favoritos/">Favoritos</a>}
+          <a href="/politica-de-privacidade/">Política de Privacidade</a>
+          {plan.maps && details?.maps && <a href={details.maps} target="_blank" rel="noopener">Como chegar</a>}
+        </nav>
+        {links.length > 0 && (
+          <nav id="contatos" class="contact-links" aria-label="Contatos">
+            {links.map(({ label, href, icon }) => (
+              <a class="contact-button" href={href} aria-label={label} title={label}
+                target={icon === 'mail' ? undefined : '_blank'} rel="noopener">
+                <Icon name={icon} size={21} />
+              </a>
+            ))}
+          </nav>
+        )}
+        {(details?.business_name || details?.tax_id) && (
+          <div class="business-details">
+            {details.business_name && <p>{details.business_name}</p>}
+            {details.tax_id && <p>CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</p>}
+          </div>
+        )}
+      </div>
+      {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
+        <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
+      )}
+    </footer>
+  )}
   {favorites && (
     <script is:inline define:vars={{ saved: favorites }}>
       // Marca os corações já salvos antes de a página aparecer (sem piscar).
@@ -220,6 +308,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         dialog.close();
     });
   }
+  // Modelo Joias e Acessórios: colunas do rodapé abertas no computador, em sanfona no celular.
+  if (matchMedia('(max-width: 760px)').matches)
+    document.querySelectorAll<HTMLDetailsElement>('.jw-foot-col').forEach(col => { col.open = false; });
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();
   });

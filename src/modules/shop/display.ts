@@ -1,14 +1,20 @@
 import { CatalogError } from '../catalog/input.ts';
 
 // Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
-// Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão e sem coração de favoritos.
-export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean };
-export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false };
+// Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão, sem coração de favoritos e modelo Padrão.
+/** Modelo da loja (Aparência): Padrão ou Joias e Acessórios (topo, rodapé e página inicial no estilo Tierra). */
+export const templates = { padrao: 'Padrão', joias: 'Joias e Acessórios' } as const;
+export type Template = keyof typeof templates;
+export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao' };
 
 export async function display(db: D1Database): Promise<Display> {
   const row = await db.prepare("SELECT value FROM integration_settings WHERE name='storefront_display'").first<{ value: string }>();
   if (!row) return defaultDisplay;
-  try { return { ...defaultDisplay, ...JSON.parse(row.value) as Partial<Display> }; }
+  try {
+    const saved = { ...defaultDisplay, ...JSON.parse(row.value) as Partial<Display> };
+    return Object.hasOwn(templates, saved.template) ? saved : { ...saved, template: 'padrao' };
+  }
   catch { return defaultDisplay; }
 }
 
@@ -19,6 +25,12 @@ async function store(db: D1Database, value: Display) {
 
 export async function saveCircles(db: D1Database, form: FormData) {
   await store(db, { ...await display(db), circles: form.get('circles') === '1' });
+}
+
+export async function saveTemplate(db: D1Database, form: FormData) {
+  const template = String(form.get('template') ?? '');
+  if (!Object.hasOwn(templates, template)) throw new CatalogError('Escolha um modelo da loja.');
+  await store(db, { ...await display(db), template: template as Template });
 }
 
 export async function saveFavoritesOption(db: D1Database, form: FormData) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDisplay, display, installmentsFor, saveCircles, saveInstallments } from '../src/modules/shop/display.ts';
+import { defaultDisplay, display, installmentsFor, saveCircles, saveInstallments, saveTemplate } from '../src/modules/shop/display.ts';
 import { saveTerm, taxonomy } from '../src/modules/catalog/taxonomy.ts';
 import { collection } from '../src/modules/shop/catalog.ts';
 import { orderItems, saveOrder } from '../src/modules/catalog/order.ts';
@@ -66,4 +66,16 @@ test('tags podem ser ordenadas e a etiqueta segue essa ordem', async (t) => {
   sqlite.exec(`INSERT INTO products(id,name,price_cents,status) VALUES('p','Anel',9900,'published');
     INSERT INTO product_tags(product_id,tag_id) SELECT 'p', id FROM tags;`);
   assert.equal((await collection(db, new URLSearchParams())).items[0].badges, 'Novo|Exclusivo');
+});
+
+test('modelo da loja: Padrão por padrão, Joias e Acessórios ao escolher, valor desconhecido recusado', async t => {
+  const { db } = fixture(t);
+  assert.equal((await display(db)).template, 'padrao');
+  await saveTemplate(db, form({ template: 'joias' }));
+  assert.equal((await display(db)).template, 'joias');
+  await assert.rejects(saveTemplate(db, form({ template: 'outro' })), /modelo/);
+  await saveCircles(db, form({ circles: '1' }));
+  assert.deepEqual([(await display(db)).template, (await display(db)).circles], ['joias', true]);
+  await db.prepare("UPDATE integration_settings SET value=json_set(value,'$.template','x') WHERE name='storefront_display'").run();
+  assert.equal((await display(db)).template, 'padrao');
 });

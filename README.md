@@ -116,6 +116,16 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 
 Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
 
+## Modelo da loja: Joias e Acessórios
+
+Em **Configurações › Aparência › Modelo da loja**, escolha **Padrão** ou **Joias e Acessórios** (desligado por padrão, vale em todos os planos). O Joias e Acessórios, feito a partir do Tierra, vale para a loja inteira:
+
+- **Topo:** faixa de avisos em cima, busca à esquerda, logo no centro, conta, favoritos e sacola à direita, e o menu com as categorias principais embaixo (no celular, menu e busca nos ícones).
+- **Página inicial:** banner, categorias em círculo (as marcadas como destaque), **Lançamentos** (as 4 peças mais novas), bloco Sobre, Destaques, Ofertas, faixas de preço, a coleção com filtros, vantagens e novidades.
+- **Rodapé em colunas:** logo, frase e contatos; Categorias; Atendimento (Páginas) e Loja. No celular, as colunas viram sanfona.
+- Produto, sacola, conta e checkout continuam os mesmos, com títulos em serifa e botões retos.
+- **Cores** em `src/styles/theme.css`, nas variáveis `--jewel-*` (topo, faixa de avisos, dourado, fundo suave, rodapé). Estilos em `src/styles/jewelry.css`.
+
 ## Modelos de vitrine
 
 Modelos para mostrar a clientes ficam em `/modelos/...`, fora do menu, sem indexação (`noindex`) e sem usar o tema nem os dados da loja:

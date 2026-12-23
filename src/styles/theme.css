@@ -48,6 +48,18 @@
   --color-error: #802d20;
   --color-error-bg: #fcf0ec;
 
+  /* Modelo Joias e Acessórios (Configurações › Aparência › Modelo da loja) */
+  --jewel-serif: 'Cormorant Garamond', 'Didot', 'Bodoni 72', Georgia, 'Times New Roman', serif;
+  --jewel-head-bg: #ffffff;
+  --jewel-head-ink: #1c1814;
+  --jewel-notice-bg: #1c1814;
+  --jewel-notice-ink: #efe6d8;
+  --jewel-gold: #a9834b;
+  --jewel-soft: #f4eee4;
+  --jewel-dark: #14110d;
+  --jewel-on-dark: #cfc6b9;
+  --jewel-on-dark-accent: #cfae77;
+
   /* Formas */
   --radius-control: 0px;
   --radius-card: 0px;
