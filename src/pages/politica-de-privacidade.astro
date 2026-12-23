@@ -37,7 +37,7 @@ const email = config.details?.email || store.privacyEmail;
     <p>Guardamos os dados pelo tempo necessário para cumprir as finalidades descritas nesta política. Registros de pedidos podem ser conservados pelos prazos exigidos por lei e quando forem necessários para resolver contestações.</p>
 
     <h2>Seus direitos e contato</h2>
-    <p>Você pode solicitar confirmação do uso dos seus dados, acesso, correção ou exclusão, conforme a LGPD, e pode revogar o consentimento quando ele se aplicar. Envie sua solicitação para <a class="under" href={'mailto:' + email}>{email}</a>.</p>
+    <p>Você pode solicitar confirmação do uso dos seus dados, acesso, correção ou exclusão, conforme a LGPD, e pode revogar o consentimento quando ele se aplicar. {email ? <>Envie sua solicitação para <a class="under" href={'mailto:' + email}>{email}</a>.</> : <>Envie sua solicitação pelos <a class="under" href="#contatos">contatos da loja</a>.</>}</p>
   </article>
 </Shop>
 
