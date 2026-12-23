@@ -9,3 +9,6 @@ worker-configuration.d.ts
 .dev.vars.*
 *.log
 .DS_Store
+
+# Pacotes baixados por engano
+*.whl
