@@ -8,7 +8,7 @@ Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers co
 | --- | --- |
 | `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `notes`) |
 | `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
-| `src/brand/` | Logo padrão (usada até a lojista enviar a sua) e imagem de compartilhamento padrão |
+| `src/brand/` | Logo padrão (usada até a lojista enviar a sua), ícone da aba (`icon.svg`) e imagem de compartilhamento padrão |
 | `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
 
 Nome, frase, logo, contatos e redes sociais também podem ser trocados depois no painel, em **Configurações**.
@@ -124,7 +124,7 @@ Em **Configurações › Aparência › Modelo da loja**, escolha **Padrão** ou
 - **Página inicial:** banner, categorias em círculo (as marcadas como destaque), **Lançamentos** (as 4 peças mais novas), bloco Sobre, Destaques, Ofertas, faixas de preço, a coleção com filtros, vantagens e novidades.
 - **Rodapé em colunas:** logo, frase e contatos; Categorias; Atendimento (Páginas) e Loja. No celular, as colunas viram sanfona.
 - Produto, sacola, conta e checkout continuam os mesmos, com títulos em serifa e botões retos.
-- **Cores** em `src/styles/theme.css`, nas variáveis `--jewel-*` (topo, faixa de avisos, dourado, fundo suave, rodapé). Estilos em `src/styles/jewelry.css`.
+- **Cores** em `src/styles/theme.css`, nas variáveis `--jewel-*` (topo, faixa de avisos, dourado, fundo suave, rodapé). `--jewel-logo-filter` e `--jewel-foot-logo-filter` deixam a logo branca sobre fundo escuro (`brightness(0) invert(1)`). Estilos em `src/styles/jewelry.css`.
 
 ## Modelos de vitrine
 

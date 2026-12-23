@@ -26,7 +26,7 @@ const { seo } = Astro.props;
       <meta name="twitter:card" content="summary_large_image" />
       {seo.product && <script type="application/ld+json" set:html={JSON.stringify(seo.product).replace(/</g, '\\u003c')} />}
     </>}
-    <link rel="icon" type={Astro.props.icon ? undefined : 'image/svg+xml'} href={Astro.props.icon ?? store.logo} />
+    <link rel="icon" type={Astro.props.icon ? undefined : 'image/svg+xml'} href={Astro.props.icon ?? store.icon} />
     <title>{seo?.title ?? (Astro.props.title + ' · ' + (Astro.props.brand ?? store.name))}</title>
   </head>
   <body class={Astro.props.bodyClass}><slot /></body>

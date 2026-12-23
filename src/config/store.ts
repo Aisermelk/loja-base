@@ -7,6 +7,8 @@ export const store = {
   url: config.url,
   slogan: config.slogan,
   logo: '/brand/logo.svg',
+  /** Ícone da aba e do celular (src/brand/icon.svg); sem um próprio, é uma cópia da logo. */
+  icon: '/brand/icon.svg',
   banner: '/brand/banner.svg',
   instagram: config.instagram,
   privacyEmail: config.privacyEmail,

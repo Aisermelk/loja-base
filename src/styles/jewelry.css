@@ -25,7 +25,7 @@ body.tpl-joias .notice-bar a, body.tpl-joias .notice-bar span, body.tpl-joias .n
 .jw-search input::placeholder { color: color-mix(in srgb, var(--jewel-head-ink) 62%, transparent); }
 .jw-search:focus-within { border-color: var(--jewel-gold); }
 .jw-logo { display: block; line-height: 0; }
-.jw-logo img { display: block; height: 52px; width: auto; max-width: min(240px, 46vw); object-fit: contain; }
+.jw-logo img { filter: var(--jewel-logo-filter, none); display: block; height: 52px; width: auto; max-width: min(240px, 46vw); object-fit: contain; }
 .jw-nav { display: flex; justify-content: center; gap: 34px; padding: 4px 20px 12px; overflow-x: auto; scrollbar-width: none; }
 .jw-nav::-webkit-scrollbar { display: none; }
 .jw-nav a { flex: none; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; color: inherit; padding-bottom: 3px; border-bottom: 1px solid transparent; }
@@ -64,7 +64,7 @@ body.tpl-joias .card-badges span { letter-spacing: .14em; text-transform: upperc
 .jw-foot a:hover { color: #fff; }
 .jw-foot-grid { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 32px; }
 .jw-foot-brand { display: grid; align-content: start; justify-items: start; gap: 14px; }
-.jw-foot-logo img { display: block; height: 44px; width: auto; max-width: 200px; object-fit: contain; }
+.jw-foot-logo img { filter: var(--jewel-foot-logo-filter, none); display: block; height: 44px; width: auto; max-width: 200px; object-fit: contain; }
 .jw-foot-brand p { max-width: 30ch; }
 .jw-foot .contact-links { display: flex; gap: 8px; flex-wrap: wrap; }
 .jw-foot .contact-button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid color-mix(in srgb, var(--jewel-on-dark) 40%, transparent); border-radius: 50%; }

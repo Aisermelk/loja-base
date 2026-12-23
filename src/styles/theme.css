@@ -59,6 +59,9 @@
   --jewel-dark: #14110d;
   --jewel-on-dark: #cfc6b9;
   --jewel-on-dark-accent: #cfae77;
+  /* Logo no topo e no rodapé: none (como é) ou brightness(0) invert(1) (branca, para fundo escuro) */
+  --jewel-logo-filter: none;
+  --jewel-foot-logo-filter: brightness(0) invert(1);
 
   /* Formas */
   --radius-control: 0px;
