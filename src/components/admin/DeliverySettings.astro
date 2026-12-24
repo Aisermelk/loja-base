@@ -3,24 +3,26 @@
 // Retirada e entrega local ligam no switch e combinam com a entrega para outras cidades (uma opção só).
 import { env } from 'cloudflare:workers';
 import { carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
-import { nationalModes, deliverySettings, districts } from '../../modules/checkout/delivery';
+import { nationalModes, deliverySettings, districts, freeScopes, freeShipping } from '../../modules/checkout/delivery';
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
 import { states } from '../../modules/customer/fields';
 import Sheet from './Sheet.astro';
 const config = env as Env & IntegrationEnv & ShippingDefaults;
 const { form, shippingTest } = Astro.props as { form?: FormData; shippingTest?: string };
-const [settings, rates, delivery, list, parcel] = await Promise.all([
+const [settings, rates, delivery, list, parcel, free] = await Promise.all([
   integrationSettings(env.DB, ['shipping_services', 'shipping_token']),
   env.DB.prepare('SELECT state,cents,days FROM state_freight').all<{ state: string; cents: number; days: number | null }>(),
   deliverySettings(env.DB),
   districts(env.DB),
   shippingSettings(env.DB, config),
+  freeShipping(env.DB),
 ]);
 const { national, pickup, area } = delivery;
 const sent = (action: string) => (form?.get('action') === action ? form : undefined);
 const pickupForm = sent('pickup');
 const localForm = sent('local');
 const nationalForm = sent('national_settings');
+const freeForm = sent('free_shipping');
 const testing = form?.get('action') === 'test_carrier';
 const hasToken = settings.has('shipping_token') || !!config.SHIPPING_TOKEN;
 const services = nationalForm ? nationalForm.getAll('service').map(String) : (settings.get('shipping_services') ?? 'PAC,SEDEX').split(',');
@@ -42,6 +44,7 @@ const rows = localForm
     price: String(localForm.getAll('price')[i] ?? ''), eta: String(localForm.getAll('eta')[i] ?? '') }))
   : list.map(d => ({ id: d.id, name: d.name, price: reais(d.cents), eta: d.eta }));
 const val = (f: FormData | undefined, key: string, fallback: string) => String(f?.get(key) ?? fallback);
+const freeScopeValue = val(freeForm, 'scope', free.scope);
 const summary = {
   pickup: pickup.address ? [pickup.address, pickup.hours].filter(Boolean).join(' · ') : 'Endereço não configurado',
   local: area.city ? plural(list.length, 'bairro', 'bairros') + ' em ' + area.city + '–' + area.state : 'Cidade e bairros não configurados',
@@ -91,6 +94,17 @@ const buyerSees = [
 
   <section class="panel tile">
     <div class="tile-text">
+      <h2>Frete grátis</h2>
+      <small class="muted">{free.cents ? 'A partir de R$ ' + reais(free.cents) + ' · ' + freeScopes[free.scope] : 'Desligado'}</small>
+    </div>
+    <div class="tile-actions">
+      {free.cents > 0 && <span class="pill on">Ligado</span>}
+      <button type="button" class="secondary" data-open="sheet-free">Configurar</button>
+    </div>
+  </section>
+
+  <section class="panel tile">
+    <div class="tile-text">
       <h2>Outras cidades {national === 'carrier' && !hasToken && <span class="pill pending">Conta não conectada</span>}</h2>
       <small class="muted">{summary.national}</small>
     </div>
@@ -99,6 +113,31 @@ const buyerSees = [
     </div>
   </section>
 </div>
+
+<Sheet id="sheet-free" title="Frete grátis" open={!!freeForm}>
+  <form method="post" class="stack free-form">
+    <input type="hidden" name="action" value="free_shipping" />
+    <div class="switch-row">
+      <span><strong>Frete grátis acima de um valor</strong><small class="muted">Vale para a soma dos produtos, já com o cupom.</small></span>
+      <label class="switch"><input type="checkbox" name="enabled" value="1" checked={freeForm ? freeForm.get('enabled') === '1' : !!free.cents} /><span class="sr-only">Ligar frete grátis</span></label>
+    </div>
+    <div class="stack free-fields">
+      <label>A partir de R$
+        <input name="min" inputmode="decimal" maxlength="9" placeholder="299,00" value={val(freeForm, 'min', free.cents ? reais(free.cents) : '')} />
+      </label>
+      <div class="field"><span class="field-label">Vale para</span>
+        <fieldset class="segmented">
+          <legend class="sr-only">Vale para</legend>
+          {Object.entries(freeScopes).map(([key, label]) => (
+            <label><input type="radio" name="scope" value={key} checked={freeScopeValue === key} /><span>{label}</span></label>
+          ))}
+        </fieldset>
+      </div>
+      <p class="muted hint">Na sacola aparece quanto falta para o frete grátis. No checkout, a entrega escolhida sai por R$ 0,00.</p>
+    </div>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
 
 <Sheet id="sheet-pickup" title="Retirada no local" open={!!pickupForm}>
   <form method="post">
@@ -270,6 +309,8 @@ const buyerSees = [
   }
 </script>
 <style>
+  .free-form:not(:has(input[name=enabled]:checked)) .free-fields { display: none; }
+  .free-form .switch-row small { display: block; font-weight: 400; }
   .buyer-sees { margin: 0; }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: 10px; }
   .triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

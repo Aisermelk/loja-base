@@ -9,6 +9,7 @@ import { features } from '../modules/admin/mode';
 import { settings } from '../modules/admin/settings';
 import { cartSummary, orderMessages, whatsappLink } from '../modules/checkout/whatsapp-order';
 import { officialStoreUrl } from '../config/store';
+import { freeShipping } from '../modules/checkout/delivery';
 const cart = await readCart(env.DB, Astro.cookies, Astro.locals.customer);
 const plan = features(Astro.locals.mode ?? 'loja');
 // Catálogo: sem pedido salvo; a sacola vira uma mensagem para o WhatsApp da loja.
@@ -17,6 +18,12 @@ const couponCode = plan.coupons ? readCouponCode(Astro.cookies) : '';
 const { coupon, message: couponMessage, nudge, accepted } = plan.coupons
   ? await cartCoupon(env.DB, couponCode, cart)
   : { coupon: null, message: '', nudge: '', accepted: false };
+// Frete grátis acima de um valor (Entregas): mostra quanto falta, olhando os produtos já com o cupom.
+const free = plan.orders && cart.count ? await freeShipping(env.DB) : null;
+const goods = cart.subtotal - (coupon?.discount_cents ?? 0);
+const freeWhere = free?.scope === 'local' ? ' na entrega local' : free?.scope === 'national' ? ' para outras cidades' : '';
+const freeNote = !free?.cents ? '' : goods >= free.cents ? 'Você ganhou frete grátis' + freeWhere + '.'
+  : 'Faltam ' + money(free.cents - goods) + ' para o frete grátis' + freeWhere + '.';
 let sendLink = '';
 if (catalog && cart.count) {
   const [config, messages] = await Promise.all([settings(env.DB), orderMessages(env.DB)]);
@@ -124,6 +131,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
             <div class="between"><p>Total sem frete</p><strong>{money(cart.subtotal - coupon.discount_cents)}</strong></div>
           )}
           {nudge && <p class="notice">{nudge}</p>}
+          {freeNote && <p class="notice">{freeNote}</p>}
           {plan.coupons && <form id="cupom" class="coupon" method="post" action="/api/cupom">
             <label for="coupon-code">Cupom de desconto</label>
             {couponCode && accepted ? (

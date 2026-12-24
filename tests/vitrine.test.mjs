@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { crc16, payment, pixKey, pixPayload, savePaymentMethod, savePix } from '../src/modules/checkout/pix.ts';
 import { cartCoupon, couponDiscount, removeCoupon, saveCoupon } from '../src/modules/shop/coupons.ts';
 import { makeQuote, createOrder, orderByToken, pickupAddress } from '../src/modules/checkout/orders.ts';
-import { deliverySettings, districtKey, quoteDelivery, removeDistrict, saveDistrict, saveLocalArea, saveLocalEnabled, saveNational, savePickup, saveStateTable } from '../src/modules/checkout/delivery.ts';
+import { applyFreeShipping, deliverySettings, districtKey, freeShipping, saveFreeShipping, quoteDelivery, removeDistrict, saveDistrict, saveLocalArea, saveLocalEnabled, saveNational, savePickup, saveStateTable } from '../src/modules/checkout/delivery.ts';
 import { updateOrder } from '../src/modules/checkout/admin.ts';
 import { features, saveMode, storeMode } from '../src/modules/admin/mode.ts';
 import { nextSteps, statusLabel } from '../src/modules/checkout/status.ts';
@@ -286,4 +286,34 @@ test('desconto por quantidade: faixas somam, só a categoria conta, mínimo de p
   const kept = await cartCoupon(db, 'LEVE2', cart(line('p', 6990, 3)));
   assert.equal(kept.coupon.label, 'Oversized');
   assert.match(kept.message, /Mantivemos a promoção/);
+});
+
+test('frete grátis a partir de um valor: desligado por padrão, olha o total com cupom e respeita o tipo de entrega', async t => {
+  const { db, sqlite } = fixture(t);
+  assert.deepEqual(await freeShipping(db), { cents: 0, scope: 'all' });
+  await assert.rejects(saveFreeShipping(db, form({ enabled: '1', min: '' })), /a partir de qual valor/);
+  await saveFreeShipping(db, form({ enabled: '1', min: '299,00', scope: 'national' }));
+  assert.deepEqual(await freeShipping(db), { cents: 29900, scope: 'national' });
+  const options = [
+    { id: 'local-1', kind: 'local', label: 'Entrega local', cents: 800, days: null },
+    { id: 'pac', kind: 'national', label: 'PAC', cents: 2500, days: 5 },
+    { id: 'retirada', kind: 'pickup', label: 'Retirada', cents: 0, days: null },
+  ];
+  const free = await freeShipping(db);
+  assert.deepEqual(applyFreeShipping(options, free, 29899).map(o => o.cents), [800, 2500, 0]);
+  assert.deepEqual(applyFreeShipping(options, free, 29900).map(o => o.cents), [800, 0, 0]);
+  assert.deepEqual(applyFreeShipping(options, { ...free, scope: 'all' }, 30000).map(o => o.cents), [0, 0, 0]);
+
+  // No pedido: tabela por estado de R$ 20; com 7 camisetas de R$ 50 (R$ 350) o frete sai grátis,
+  // mas um cupom de 50% derruba os produtos para R$ 175 e o frete volta.
+  sqlite.exec("UPDATE variants SET stock=10");
+  await saveStateTable(db, form({ state: ['RS'], price_RS: '20' }));
+  await saveNational(db, form({ mode: 'fixed' }));
+  const user = { id: 'b', name: 'Bia', cart: variant + '_7' };
+  const quote = async code => (await db.prepare('SELECT options FROM checkout_quotes WHERE id=?').bind(await makeQuote(db, {}, user, 'bb', code)).first()).options;
+  assert.equal(JSON.parse(await quote(''))[0].cents, 0);
+  await saveCoupon(db, form({ type: 'code', code: 'METADE', kind: 'percent', amount: '50', active: '1' }));
+  assert.equal(JSON.parse(await quote('METADE'))[0].cents, 2000);
+  await saveFreeShipping(db, form({}));
+  assert.equal((await freeShipping(db)).cents, 0);
 });

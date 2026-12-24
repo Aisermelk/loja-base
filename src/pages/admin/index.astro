@@ -30,7 +30,7 @@ import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupo
 import { features, modeNames, saveMode, storeMode } from '../../modules/admin/mode';
 import { payment, savePaymentMethod, savePix } from '../../modules/checkout/pix';
 import { orderMessages, parseMessages, saveMessages } from '../../modules/checkout/whatsapp-order';
-import { saveLocal, saveLocalEnabled, saveNationalSettings, savePickup, savePickupEnabled } from '../../modules/checkout/delivery';
+import { saveFreeShipping, saveLocal, saveLocalEnabled, saveNationalSettings, savePickup, savePickupEnabled } from '../../modules/checkout/delivery';
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
@@ -308,6 +308,7 @@ if (request.method === 'POST') {
           else if (action === 'local') await saveLocal(env.DB, form);
           else if (action === 'local_enabled') await saveLocalEnabled(env.DB, form);
           else if (action === 'national_settings') await saveNationalSettings(env, form);
+          else if (action === 'free_shipping') await saveFreeShipping(env.DB, form);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'stock') await changeStock(env.DB, form);

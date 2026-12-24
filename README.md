@@ -194,7 +194,7 @@ No desconto por quantidade, as peças mais caras entram nas faixas e as faixas s
 
 Vale um cupom por pedido. Se o código digitado der menos desconto que o automático, a sacola mantém o automático e avisa o comprador. Quando um cupom automático tem compra mínima, a sacola mostra quanto falta para alcançá-la ("Faltam R$ X…").
 
-O uso é reservado quando o pedido é criado, confirmado quando o pedido é pago e devolvido se o pedido for cancelado. O painel mostra, por exemplo, "8 de 15 usados". Triggers do D1 fazem esse controle, e um cupom esgotado, vencido ou pausado é recusado na criação do pedido. Um cupom que já foi usado não pode ser excluído, só pausado. Não há cupom de frete.
+O uso é reservado quando o pedido é criado, confirmado quando o pedido é pago e devolvido se o pedido for cancelado. O painel mostra, por exemplo, "8 de 15 usados". Triggers do D1 fazem esse controle, e um cupom esgotado, vencido ou pausado é recusado na criação do pedido. Um cupom que já foi usado não pode ser excluído, só pausado. Não há cupom de frete: o frete grátis fica em **Entregas › Frete grátis**, a partir de um valor (por exemplo, R$ 299,00), para todas as entregas, só a local ou só a de outras cidades. Ele olha a soma dos produtos já com o cupom; a sacola mostra quanto falta ("Faltam R$ X para o frete grátis") e, no checkout, a entrega sai por R$ 0,00. A retirada já é grátis.
 
 ## Recursos do painel
 

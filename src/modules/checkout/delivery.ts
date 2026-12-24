@@ -19,6 +19,11 @@ export type DeliverySettings = { national: NationalMode; pickup: Pickup; area: L
 type DeliveryAddress = { postal_code: string; state: string; district: string };
 type Item = { id: string; quantity: number; price_cents: number };
 
+/** Frete grátis a partir de um valor (Entregas › Frete grátis). cents 0 = desligado. */
+export const freeScopes = { all: 'Todas as entregas', local: 'Só entrega local', national: 'Só outras cidades' } as const;
+export type FreeShipping = { cents: number; scope: keyof typeof freeScopes };
+const noFree: FreeShipping = { cents: 0, scope: 'all' };
+
 const emptyPickup: Pickup = { enabled: false, address: '', hours: '', notes: '' };
 const emptyArea: LocalArea = { enabled: false, city: '', state: '', notes: '' };
 
@@ -155,6 +160,28 @@ export async function removeDistrict(db: D1Database, form: FormData) {
   await db.prepare('DELETE FROM delivery_districts WHERE id=?').bind(value(form, 'district_id')).run();
 }
 
+export async function freeShipping(db: D1Database): Promise<FreeShipping> {
+  const saved = parseJson((await integrationSettings(db, ['free_shipping'])).get('free_shipping'), noFree);
+  const cents = Number.isInteger(saved.cents) && saved.cents > 0 ? saved.cents : 0;
+  return { cents, scope: Object.hasOwn(freeScopes, saved.scope) ? saved.scope : 'all' };
+}
+
+export async function saveFreeShipping(db: D1Database, form: FormData) {
+  if (form.get('enabled') !== '1') return void await save(db, 'free_shipping', JSON.stringify(noFree)).run();
+  const raw = value(form, 'min');
+  const cents = raw ? priceInCents(raw) : 0;
+  if (!cents) throw new CatalogError('Informe a partir de qual valor o frete é grátis.');
+  const scope = value(form, 'scope');
+  await save(db, 'free_shipping', JSON.stringify({ cents, scope: Object.hasOwn(freeScopes, scope) ? scope : 'all' })).run();
+}
+
+/** Zera o frete das opções que entram no frete grátis quando os produtos (já com cupom) chegam ao valor. */
+export function applyFreeShipping(options: ShippingOption[], free: FreeShipping, subtotal: number) {
+  if (!free.cents || subtotal < free.cents) return options;
+  return options.map(option => option.kind !== 'pickup' && (free.scope === 'all' || free.scope === option.kind) && option.cents
+    ? { ...option, cents: 0 } : option);
+}
+
 /** Liga ou desliga a retirada sem mexer no endereço salvo. */
 export async function savePickupEnabled(db: D1Database, form: FormData) {
   const current = await deliverySettings(db);
@@ -248,8 +275,8 @@ export const shipsToAddress = (settings: DeliverySettings) => settings.national 
  * Opções de entrega para um endereço. Sem endereço (retirada), só a retirada.
  * Entrega local: o valor vem do bairro escolhido na lista. A nacional cota pelo CEP e combina com a local.
  */
-export async function quoteDelivery(db: D1Database, config: ShippingConfig, address: DeliveryAddress | null, items: Item[]) {
-  const { national, pickup, area } = await deliverySettings(db);
+export async function quoteDelivery(db: D1Database, config: ShippingConfig, address: DeliveryAddress | null, items: Item[], subtotal?: number) {
+  const [{ national, pickup, area }, free] = await Promise.all([deliverySettings(db), subtotal === undefined ? noFree : freeShipping(db)]);
   const options: ShippingOption[] = [];
   if (address && area.enabled) {
     const key = districtKey(address.district);
@@ -259,5 +286,5 @@ export async function quoteDelivery(db: D1Database, config: ShippingConfig, addr
   if (address && national !== 'none' && (national === 'fixed' || address.postal_code))
     options.push(...await quoteShipping(db, config, address.postal_code, items, address.state));
   if (pickup.enabled) options.push(pickupOption(pickup));
-  return options;
+  return applyFreeShipping(options, free, subtotal ?? 0);
 }

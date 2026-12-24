@@ -41,7 +41,10 @@ export async function makeQuote(db: D1Database, config: ShippingConfig, user: Cu
     throw new AccountError('A disponibilidade mudou. Confira sua sacola antes de continuar.');
   const settings = pickup ? await deliverySettings(db) : null;
   if (pickup && !settings?.pickup.enabled) throw new AccountError('A retirada no local não está disponível.');
-  const options = (await quoteDelivery(db, config, address ?? null, cart.items)).filter(option => !pickup || option.kind === 'pickup');
+  // O cupom vem antes: o frete grátis olha o valor dos produtos já com desconto.
+  const { coupon } = await cartCoupon(db, couponCode, cart);
+  const options = (await quoteDelivery(db, config, address ?? null, cart.items, cart.subtotal - (coupon?.discount_cents ?? 0)))
+    .filter(option => !pickup || option.kind === 'pickup');
   if (!options.length) {
     const { national, area } = await deliverySettings(db);
     throw new AccountError(area.enabled && national === 'none'
@@ -51,7 +54,6 @@ export async function makeQuote(db: D1Database, config: ShippingConfig, user: Cu
   }
   const items = cart.items.map(({ id, name, quantity, price_cents, note }) =>
     ({ id, name, quantity, price_cents, ...(note ? { note } : {}) }));
-  const { coupon } = await cartCoupon(db, couponCode, cart);
   const place = pickup
     ? [user.name, '', settings!.pickup.address, '', settings!.pickup.hours, '', '', '']
     : addressKeys.map(key => address![key]);
