@@ -1,4 +1,4 @@
-import { randomBytes, createHash, timingSafeEqual, pbkdf2Sync } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual, pbkdf2Sync, scryptSync } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 export const digest = (v: string) => createHash('sha256').update(v).digest('hex');
 export const now = () => Math.floor(Date.now() / 1000);
@@ -10,12 +10,22 @@ const scheme = 'pbkdf2-sha256';
 function derive(password: string, salt: string, rounds: number) {
   return pbkdf2Sync(password, salt, rounds, 32, 'sha256');
 }
+// Senhas antigas (scrypt-v1, das primeiras lojas, ~170 ms) ainda são aceitas e trocadas
+// pelo formato leve no próximo login da cliente.
+const legacy = (password: string, salt: string) => scryptSync(password, salt, 32, { N: 16384, r: 8, p: 5 });
+/** True when the stored hash is the old, heavy format and should be replaced after a successful login. */
+export const needsUpgrade = (encoded?: string) => !!encoded?.startsWith('scrypt-v1$');
 export function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');
   return [scheme, passwordRounds, salt, derive(password, salt, passwordRounds).toString('hex')].join('$');
 }
 export function verify(password: string, encoded?: string) {
-  const [name, roundsText, salt, hash] = encoded?.split('$') ?? [];
+  const parts = encoded?.split('$') ?? [];
+  if (parts[0] === 'scrypt-v1') {
+    const [, oldSalt, oldHash] = parts;
+    return /^[a-f0-9]{64}$/.test(oldHash ?? '') && timingSafeEqual(legacy(password, oldSalt ?? ''), Buffer.from(oldHash!, 'hex'));
+  }
+  const [name, roundsText, salt, hash] = parts;
   const rounds = Number(roundsText);
   const valid =
     name === scheme &&

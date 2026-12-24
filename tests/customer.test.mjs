@@ -183,6 +183,35 @@ test('Troca de senha logada não gera código e invalida link pendente', async (
   await assert.rejects(resetPassword(d1, new URL(made.link).searchParams.get('t'), form({ password: 'x'.repeat(12), confirm: 'x'.repeat(12) })), AccountError);
 });
 
+test('Senha antiga (scrypt) entra uma última vez e é convertida para o formato leve', async (t) => {
+  const { scryptSync, randomBytes } = await import('node:crypto');
+  const { signIn } = await import('../src/modules/customer/auth.ts');
+  const { hashPassword, passwordRounds } = await import('../src/modules/customer/credentials.ts');
+  const { db, d1 } = fixture(t);
+  const password = 'senha antiga da ana';
+  const salt = randomBytes(16).toString('hex');
+  const old = ['scrypt-v1', salt, scryptSync(password, salt, 32, { N: 16384, r: 8, p: 5 }).toString('hex')].join('$');
+  db.prepare("UPDATE customers SET password_hash=? WHERE id='a'").run(old);
+  const jar = new Map();
+  const cookies = { get: (n) => (jar.has(n) ? { value: jar.get(n) } : undefined), set: (n, v) => jar.set(n, v), delete: (n) => jar.delete(n) };
+  const login = (pass) => signIn(d1, cookies, url, form({ email: 'ana@example.test', password: pass }), false);
+  await assert.rejects(login('senha errada qualquer'), AccountError);
+  assert.equal(db.prepare("SELECT password_hash FROM customers WHERE id='a'").get().password_hash, old, 'senha errada não converte');
+  const first = await login(password);
+  assert.equal(first.account.id, 'a');
+  const converted = db.prepare("SELECT password_hash FROM customers WHERE id='a'").get().password_hash;
+  assert.ok(converted.startsWith(`pbkdf2-sha256$${passwordRounds}$`), converted.slice(0, 20));
+  assert.ok(verify(password, converted));
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM customer_sessions WHERE customer_id='a'").get().n, 1, 'a sessão nova fica valendo');
+  assert.equal((await customer(d1, cookies, url)).id, 'a');
+  const second = await login(password);
+  assert.equal(second.account.id, 'a');
+  // Novas senhas já usam o formato leve e cabem no limite de CPU.
+  let spent = Infinity;
+  for (let i = 0; i < 3; i++) { const s = performance.now(); hashPassword('x'.repeat(12)); spent = Math.min(spent, performance.now() - s); }
+  assert.ok(spent < 10, `levou ${spent.toFixed(1)} ms`);
+});
+
 test('Sacola soma itens de visitante e limita ao saldo disponível', () => {
   const saved = new Map([['a', 4]]);
   const merged = mergeBags(

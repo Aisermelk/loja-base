@@ -1,6 +1,6 @@
 import type { AstroCookies } from 'astro';
 import { randomBytes } from 'node:crypto';
-import { digest, now, hashPassword, verify } from './credentials.ts';
+import { digest, now, hashPassword, verify, needsUpgrade } from './credentials.ts';
 import { linkEmail, type Mailer } from '../mail.ts';
 import { AccountError, profile, newPassword, emailField } from './fields.ts';
 import { mergeBags, parseBag, encodeBag, choices, reconcile, key, writeBag } from '../shop/cart.ts';
@@ -95,6 +95,15 @@ export async function signIn(
     if (password.length > 128 || !verify(password, found?.password_hash) || !found)
       throw new AccountError('E-mail ou senha incorretos.');
     record = found;
+    if (needsUpgrade(found.password_hash)) {
+      // Converts the old, heavy hash once. It runs first in the batch so the cart and
+      // session steps below check against the new hash.
+      const upgraded = hashPassword(password);
+      batch.push(
+        db.prepare('UPDATE customers SET password_hash=? WHERE id=? AND password_hash=?').bind(upgraded, found.id, found.password_hash),
+      );
+      record = { ...found, password_hash: upgraded };
+    }
   }
   const guest = parseBag(cookies.get(key)?.value);
   const merged = mergeBags(parseBag(record.cart), guest);
