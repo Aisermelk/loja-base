@@ -102,7 +102,13 @@ body.tpl-joias .benefit-cards strong, body.tpl-joias .benefit-cards svg { color:
   body.tpl-joias .category-circles a { flex-basis: 96px; font-size: 11px; }
   .jw-row { padding-top: 40px; }
   .jw-foot-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
-  .jw-foot-brand { margin-bottom: 20px; }
+  /* Celular: marca, frase e redes centralizadas; © e CNPJ também. */
+  .jw-foot-brand { margin-bottom: 24px; justify-items: center; text-align: center; }
+  .jw-foot-brand p { margin-inline: auto; }
+  .jw-foot .contact-links { justify-content: center; }
+  .jw-legal { text-align: center; line-height: 1.7; }
+  .jw-tax { display: block; }
+  .jw-tax .sep { display: none; }
   .jw-foot-col { border-top: 1px solid color-mix(in srgb, var(--jewel-on-dark) 22%, transparent); padding: 14px 0; }
   .jw-foot-col summary { margin: 0; cursor: pointer; display: flex; justify-content: space-between; }
   .jw-foot-col summary::after { content: '+'; color: var(--jewel-on-dark-accent); }

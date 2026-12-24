@@ -267,7 +267,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       {display.seal && <div class="wrap foot-seal"><span class="seal-badge"><Icon name="lock" size={18} /><span><strong>Site seguro</strong><small>Conexão protegida · SSL</small></span></span></div>}
       <p class="wrap jw-legal">
         © {new Date().getFullYear()} {details?.business_name || config.name}
-        {details?.tax_id && <> · CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</>}
+        {details?.tax_id && <span class="jw-tax"><span class="sep"> · </span>CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</span>}
       </p>
     {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
       <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
