@@ -73,7 +73,7 @@ const full = list.length >= max;
 <Sheet id="sheet-access-new" title="Novo acesso" open={creating} size="small">
   <form method="post" class="stack">
     <input type="hidden" name="action" value="create" />
-    <label>Nome <input name="label" maxlength="60" placeholder="Ex.: Maria (dona)" value={field('label')} /></label>
+    <label>Nome <input name="label" maxlength="60" placeholder="Ex.: Maria (proprietário)" value={field('label')} /></label>
     <label>E-mail <input type="email" name="email" required maxlength="254" autocomplete="off" value={field('email')} /></label>
     <label>Validade do acesso
       <select name="days" data-until>
