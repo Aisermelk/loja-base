@@ -104,7 +104,7 @@ body.tpl-joias .benefit-cards strong, body.tpl-joias .benefit-cards svg { color:
   .jw-foot-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
   /* Celular: marca, frase e redes centralizadas; © e CNPJ também. */
   .jw-foot-brand { margin-bottom: 24px; justify-items: center; text-align: center; }
-  .jw-foot-brand p { margin-inline: auto; }
+  .jw-foot-brand p { margin-inline: auto; max-width: none; text-wrap: balance; }
   .jw-foot .contact-links { justify-content: center; }
   .jw-legal { text-align: center; line-height: 1.7; }
   .jw-tax { display: block; }
