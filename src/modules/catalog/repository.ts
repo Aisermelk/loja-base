@@ -2,6 +2,7 @@ import { CatalogError, costInCents, maxProductPhotos, priceInCents, readDraft } 
 import { searchMetadata } from '../shop/optimization.ts';
 import { collectionOrder } from './order.ts';
 import { approvedHttpsLink, socialChannels, value } from '../admin/settings.ts';
+import { maxDescription, readContent, type ProductContent } from './content.ts';
 
 export const labels = { draft: 'Rascunho', published: 'Ativo', archived: 'Arquivado' };
 export type Product = {
@@ -24,7 +25,7 @@ export type Product = {
   cover_id: string | null;
   units: number;
   variants: number;
-};
+} & Partial<ProductContent>;
 export type Variant = {
   id: string;
   product_id: string;
@@ -125,7 +126,10 @@ export async function saveProduct(
   const collectionPosition = position ? Number(position) : null;
   const tags = [...new Set(form.getAll('tag').map(String))];
   if (tags.length > 20) throw new CatalogError('Selecione até 20 tags por produto.');
-  if (!Object.hasOwn(labels, status) || description.length > 4000)
+  const content = readContent(form);
+  if (content.sizes_image_id && !await db.prepare('SELECT 1 FROM media WHERE id=?').bind(content.sizes_image_id).first())
+    throw new CatalogError('Selecione uma imagem de medidas da biblioteca.');
+  if (!Object.hasOwn(labels, status) || description.length > maxDescription)
     throw new CatalogError('Confira a descrição e a situação.');
   const gallery = [...new Set(form.getAll('gallery').map(String))].filter((key) => key !== cover);
   if (!cover && !gallery.length) throw new CatalogError('Adicione pelo menos uma foto ao produto.');
@@ -148,13 +152,16 @@ export async function saveProduct(
   }
   const revision = value(form, 'revision');
   if (id && !/^\d+$/.test(revision)) throw new CatalogError('Reabra o produto antes de salvar.');
-  const fields = [draft.name, price, status, description, material, cover, regularPrice, category];
+  const fields = [draft.name, price, status, description, material, cover, regularPrice, category,
+    content.summary, content.specs, content.sizes, content.sizes_image_id, content.care, content.returns,
+    content.weight_g, content.length_cm, content.width_cm, content.height_cm];
   const changes = [
     ...imageInserts,
     id
       ? db
           .prepare(
             `UPDATE products SET name=?,price_cents=?,status=?,description=?,material=?,cover_id=?,compare_at_cents=?,category_id=?,
+        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,
         seo_title=coalesce(?,seo_title),seo_description=coalesce(?,seo_description),
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
@@ -165,8 +172,10 @@ export async function saveProduct(
           .bind(...fields, form.has('seo_title') ? seo.title : null, form.has('seo_description') ? seo.description : null, Number(video !== undefined), video ?? null, Number(form.has('collection_position')), collectionPosition, Number(form.has('shopee_url')), shopeeUrl, Number(form.has('cost')), cost, Number(revision) + 1, id)
       : db
           .prepare(
-            `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+            `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,
+        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,
+        seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
           .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, cost, productId),
   ];

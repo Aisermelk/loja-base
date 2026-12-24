@@ -8,7 +8,8 @@ import { optimization } from '../../modules/shop/optimization';
 import Sheet from './Sheet.astro';
 interface Props { form?: FormData; maps: boolean; orders: boolean; kinds: ('cart' | 'paid' | 'help')[] }
 const { form, maps, orders, kinds } = Astro.props;
-const [config, seo, messages] = await Promise.all([settings(env.DB), optimization(env.DB), orderMessages(env.DB)]);
+const [config, seo, messages, returns] = await Promise.all([settings(env.DB), optimization(env.DB), orderMessages(env.DB),
+  env.DB.prepare("SELECT value FROM integration_settings WHERE name='product_returns'").first<string>('value')]);
 const details = config.details ?? {};
 const get = (name: string, saved: unknown) => (form ? value(form, name) : String(saved ?? ''));
 const failed = form ? String(form.get('section') ?? '') : '';
@@ -49,6 +50,14 @@ const indexing = form ? form.get('indexing') === '1' : !!seo.indexing;
     </div>
   </section>
 
+  <section class="panel tile">
+    <div class="tile-text">
+      <h2>Textos dos produtos</h2>
+      <small class="muted">{returns ? 'Trocas e garantia: texto padrão definido' : 'Trocas e garantia: sem texto padrão'}</small>
+    </div>
+    <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-product-texts">Configurar</button></div>
+  </section>
+
   {kinds.length > 0 && (
     <section class="panel tile">
       <div class="tile-text">
@@ -78,6 +87,10 @@ const indexing = form ? form.get('indexing') === '1' : !!seo.indexing;
     <p class="muted">Os canais preenchidos aparecem no rodapé da vitrine.</p>
     <label>E-mail de atendimento <input form="settings-form" name="email" type="email" maxlength="254" value={get('email', details.email)} /></label>
     <label>WhatsApp com DDD <input form="settings-form" name="whatsapp" type="tel" maxlength="24" value={get('whatsapp', details.whatsapp)} /></label>
+    <label>Endereço da loja (opcional)
+      <input form="settings-form" name="address" maxlength="200" placeholder="Av. das Américas, 500 · Lj. 116 · Barra da Tijuca, Rio de Janeiro – RJ" value={get('address', details.address)} />
+      <small class="muted">Aparece por escrito no rodapé, junto com WhatsApp e e-mail.</small>
+    </label>
     <label>Usuário do Instagram <input form="settings-form" name="instagram" maxlength="31" value={get('instagram', config.instagram)} /></label>
     {Object.entries(socialChannels).map(([key, channel]) => (
       <label>Link do {channel.label}
@@ -102,6 +115,16 @@ const indexing = form ? form.get('indexing') === '1' : !!seo.indexing;
     </label>
     <p class="muted">Ligue "Aparecer no Google" no cartão quando a loja estiver pronta para abrir.</p>
     <div class="sheet-foot"><button form="settings-form" name="section" value="origin">Salvar</button></div>
+  </div>
+</Sheet>
+
+<Sheet id="sheet-product-texts" title="Textos dos produtos" open={failed === 'product_texts'} size="small">
+  <div class="stack">
+    <label>Trocas e garantia
+      <textarea form="settings-form" name="product_returns" rows="5" maxlength="1000" placeholder="Ex.: Troca em até 7 dias após o recebimento. Garantia de 1 ano no banho.">{get('product_returns', returns)}</textarea>
+      <small class="muted">Aparece em "Trocas e garantia" na página de todos os produtos. Um produto pode ter o próprio texto (aba Mais do cadastro).</small>
+    </label>
+    <div class="sheet-foot"><button form="settings-form" name="section" value="product_texts">Salvar</button></div>
   </div>
 </Sheet>
 

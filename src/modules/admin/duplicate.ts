@@ -1,4 +1,5 @@
 import type { Product, Variant } from '../catalog/repository.ts';
+import { specsOf } from '../catalog/content.ts';
 
 const price = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
@@ -18,6 +19,12 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('category_id', product.category_id ?? '');
   for (const tag of tags) form.append('tag', tag);
   form.set('description', product.description);
+  form.set('material', product.material ?? '');
+  // Conteúdo extra (descrição curta, ficha técnica, medidas, cuidados, trocas e pacote) também é copiado.
+  form.set('summary', product.summary ?? '');
+  for (const [name, value] of specsOf(product.specs)) { form.append('spec_name', name); form.append('spec_value', value); }
+  for (const key of ['sizes', 'sizes_image_id', 'care', 'returns'] as const) form.set(key, product[key] ?? '');
+  for (const key of ['weight_g', 'length_cm', 'width_cm', 'height_cm'] as const) form.set(key, product[key] == null ? '' : String(product[key]));
   form.set('seo_title', '');
   form.set('seo_description', '');
   const photos = [...new Set([product.cover_id, ...gallery].filter((id): id is string => !!id))];

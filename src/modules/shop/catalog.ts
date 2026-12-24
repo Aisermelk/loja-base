@@ -154,7 +154,8 @@ export async function showcaseAvailability(db: D1Database) {
 export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
-      `SELECT id,name,description,material,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url FROM products
+      `SELECT id,name,description,material,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
+      summary,specs,sizes,sizes_image_id,care,returns FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -170,9 +171,10 @@ export async function product(db: D1Database, id: string) {
       compare_at_cents: number | null;
       cover_id: string | null;
       shopee_url: string | null;
+      summary: string; specs: string | null; sizes: string; sizes_image_id: string | null; care: string; returns: string;
     }>();
   if (!item) return null;
-  const [options, extra, terms] = await Promise.all([
+  const [options, extra, terms, storeReturns] = await Promise.all([
     db
       .prepare('SELECT id,color,size,stock-reserved AS stock FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color')
       .bind(id)
@@ -184,9 +186,12 @@ export async function product(db: D1Database, id: string) {
     db.prepare(`SELECT name,slug FROM tags WHERE id IN
       (SELECT tag_id FROM product_tags WHERE product_id=?) ORDER BY name`)
       .bind(id).all<{name:string;slug:string}>(),
+    // Trocas e garantia: o texto do produto ou, se vazio, o padrão da loja.
+    item.returns ? null : db.prepare("SELECT value FROM integration_settings WHERE name='product_returns'").first<string>('value'),
   ]);
   return {
     ...item,
+    returns: item.returns || storeReturns || '',
     tags: terms.results,
     options: options.results.sort((a, b) => sizeOrder(a.size, b.size)),
     images: [...(item.cover_id ? [item.cover_id] : []), ...extra.results.map((m) => m.media_id)],

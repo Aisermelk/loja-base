@@ -2,11 +2,12 @@
 export type Benefit = { id: string; icon: BenefitIcon; title: string; text: string; position: number; active: number };
 export type PriceRange = { id: string; label: string; min_cents: number; max_cents: number | null; image_id: string | null; position: number };
 export type About = { enabled: number; kicker: string; title: string; text: string; cta: string; link: string | null; image_id: string | null; video_id?: string | null };
-export type HomeOptions = { rangesTitle: string; newsletter: boolean; newsletterTitle: string; newsletterText: string };
+export type HomeOptions = { rangesTitle: string; newsletter: boolean; newsletterTitle: string; newsletterText: string; benefitsStyle: 'strip' | 'cards' };
 
 export const benefitIcons = {
   truck: 'Entrega', card: 'Cartão', swap: 'Troca', seal: 'Garantia', gift: 'Presente',
   shield: 'Segurança', star: 'Estrela', whatsapp: 'WhatsApp', pin: 'Local', tag: 'Etiqueta',
+  sparkle: 'Brilho', moon: 'Lua', diamond: 'Diamante', heart: 'Coração', leaf: 'Folha',
 } as const;
 export type BenefitIcon = keyof typeof benefitIcons;
 
@@ -15,6 +16,7 @@ export const defaultHome: HomeOptions = {
   newsletter: false,
   newsletterTitle: 'Receba as novidades',
   newsletterText: 'Lançamentos e ofertas direto no seu e-mail.',
+  benefitsStyle: 'strip',
 };
 export const emptyAbout: About = { enabled: 0, kicker: '', title: '', text: '', cta: '', link: null, image_id: null };
 export const benefitOrder = 'position, rowid';

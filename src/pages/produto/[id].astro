@@ -8,6 +8,7 @@ import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
 import { maxNote, messages as cartMessages, readCart, variantQuantity } from '../../modules/shop/cart';
 import { features } from '../../config/store';
 import { display as displayOptions, installmentsFor } from '../../modules/shop/display';
+import { richText, specsOf } from '../../modules/catalog/content';
 const [item, cart, display] = await Promise.all([
   product(env.DB, Astro.params.id ?? ''),
   readCart(env.DB, Astro.cookies, Astro.locals.customer),
@@ -24,11 +25,20 @@ const options = (item?.options ?? []).map((v) => ({
 }));
 const start = options.find((v) => v.left > 0)?.color ?? colors[0];
 const available = options.some((v) => v.stock > 0);
+// Conteúdo abaixo da compra: descrição longa, ficha técnica (material primeiro), medidas, cuidados e trocas.
+const specs = item ? [...(item.material ? [['Material', item.material]] : []), ...specsOf(item.specs)] : [];
+const sections = item ? [
+  { key: 'description', title: 'Descrição do produto', show: !!item.description.trim() },
+  { key: 'specs', title: 'Especificações', show: specs.length > 0 },
+  { key: 'sizes', title: 'Medidas e tamanhos', show: !!(item.sizes || item.sizes_image_id) },
+  { key: 'care', title: 'Cuidados', show: !!item.care },
+  { key: 'returns', title: 'Trocas e garantia', show: !!item.returns },
+].filter(section => section.show) : [];
 ---
 
 <Shop title={item?.name ?? 'Produto indisponível'} cart={cart} publicPage={item ? {
   path: '/produto/' + encodeURIComponent(item.id) + '/',
-  index: true, title: item.seo_title, description: (Astro.locals.mode === 'loja' && item.seo_description) || item.description.trim().slice(0, 180) || item.name,
+  index: true, title: item.seo_title, description: (Astro.locals.mode === 'loja' && item.seo_description) || item.summary || item.description.replace(/[#*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180) || item.name,
   image: first ? photo(first) : undefined,
   product: { name: item.name, price: item.price_cents / 100, available },
 } : undefined}>
@@ -96,7 +106,7 @@ const available = options.some((v) => v.stock > 0);
           {item.tags.length > 0 && <nav class="collection-tabs" aria-label="Tags do produto">
             {item.tags.map(tag => <a href={'/?tag=' + encodeURIComponent(tag.slug) + '#colecao'}>{tag.name}</a>)}
           </nav>}
-          {item.description && <p class="description">{item.description}</p>}
+          {item.summary && <p class="summary">{item.summary}</p>}
           {available ? (
             <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
               <input name="action" value="add" type="hidden" />
@@ -172,6 +182,29 @@ const available = options.some((v) => v.stock > 0);
             </a>
           )}
         </section>
+        {sections.length > 0 && (
+          <section class="product-content" aria-label="Detalhes do produto">
+            {sections.map((section, index) => (
+              <details class="content-block" open={index === 0}>
+                <summary><h2>{section.title}</h2><Icon name="plus" size={16} /></summary>
+                <div class="content-body">
+                  {section.key === 'description' && <div class="rich" set:html={richText(item.description)} />}
+                  {section.key === 'specs' && (
+                    <dl class="spec-table">
+                      {specs.map(([name, value]) => <div><dt>{name}</dt><dd>{value}</dd></div>)}
+                    </dl>
+                  )}
+                  {section.key === 'sizes' && <>
+                    {item.sizes && <p class="pre">{item.sizes}</p>}
+                    {item.sizes_image_id && <img class="sizes-image" src={photo(item.sizes_image_id)} alt={'Tabela de medidas de ' + item.name} loading="lazy" />}
+                  </>}
+                  {section.key === 'care' && <p class="pre">{item.care}</p>}
+                  {section.key === 'returns' && <p class="pre">{item.returns}</p>}
+                </div>
+              </details>
+            ))}
+          </section>
+        )}
       </div>
     )}
   </div>
@@ -281,4 +314,25 @@ const available = options.some((v) => v.stock > 0);
   .material { color: var(--color-text-muted); font-size: 14px; margin-top: 4px; }
   .installments { color: var(--color-text-muted); font-size: 13px; margin-top: -4px; }
   .product-video { display: block; width: 100%; max-height: 36rem; background: var(--color-dark); }
+  .summary { color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+  .product-content { grid-column: 1 / -1; margin-top: clamp(32px, 5vw, 56px); border-top: 1px solid var(--border); margin-bottom: clamp(40px, 6vw, 72px); }
+  .content-block { border-bottom: 1px solid var(--border); }
+  .content-block summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0; cursor: pointer; list-style: none; }
+  .content-block summary::-webkit-details-marker { display: none; }
+  .content-block summary h2 { font-size: 19px; margin: 0; }
+  .content-block summary :global(svg) { flex: none; transition: transform .2s ease; }
+  .content-block[open] summary :global(svg) { transform: rotate(45deg); }
+  .content-body { padding: 0 0 22px; max-width: 760px; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
+  .content-body .pre { white-space: pre-line; }
+  .rich :global(h3) { color: var(--ink, inherit); font-size: 17px; margin: 18px 0 6px; }
+  .rich :global(p) { margin: 0 0 12px; }
+  .rich :global(ul) { margin: 0 0 12px; padding-left: 20px; }
+  .rich :global(strong) { color: var(--ink, inherit); }
+  .spec-table { margin: 0; display: grid; }
+  .spec-table div { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .spec-table div:last-child { border-bottom: 0; }
+  .spec-table dt { font-weight: 600; color: var(--ink, inherit); }
+  .spec-table dd { margin: 0; }
+  .sizes-image { display: block; max-width: 100%; height: auto; margin-top: 12px; }
+  @media (prefers-reduced-motion: reduce) { .content-block summary :global(svg) { transition: none; } }
 </style>

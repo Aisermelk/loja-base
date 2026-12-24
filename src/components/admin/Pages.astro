@@ -2,18 +2,22 @@
 // Configurações › Páginas: Trocas, Guia de tamanhos… Cada página ligada vira um link no rodapé da loja.
 import { env } from 'cloudflare:workers';
 import { adminPages } from '../../modules/admin/pages';
+import { footerColumns } from '../../modules/shop/pages';
 import Icon from './Icon.astro';
 import Sheet from './Sheet.astro';
 import SortSheet from './SortSheet.astro';
 interface Props { form?: FormData }
 const { form } = Astro.props;
-const rows = await adminPages(env.DB);
+const [rows, columns] = await Promise.all([adminPages(env.DB), footerColumns(env.DB)]);
+const columnName = (n: number) => n === 2 ? columns.second : columns.first;
 const action = form?.get('action');
-const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.get('id') ?? '') : null;
+const columnsSent = action === 'columns' ? form : undefined;
+const sentId = form && action !== 'delete' && action !== 'toggle' && action !== 'columns' ? String(form.get('id') ?? '') : null;
 ---
 <div class="list-head">
   <p class="muted">{rows.length ? `${rows.filter(row => row.active).length} de ${rows.length} no rodapé` : 'Páginas com link no rodapé da loja'}</p>
   <div class="row">
+    <button type="button" class="secondary" data-open="sheet-columns">Colunas do rodapé</button>
     {rows.length > 1 && <button type="button" class="secondary" data-open="sheet-order">Ordenar</button>}
     <button type="button" data-open="sheet-page-new">+ Nova página</button>
   </div>
@@ -25,7 +29,7 @@ const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.
       <li>
         <div class="main">
           <strong>{row.title}</strong>
-          <small class="muted">/pagina/{row.slug}/</small>
+          <small class="muted">/pagina/{row.slug}/ · {columnName(row.footer_column)}</small>
         </div>
         <div class="side">
           <form method="post" data-autosubmit>
@@ -52,6 +56,16 @@ const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.
   </ul>
 )}
 
+<Sheet id="sheet-columns" title="Colunas do rodapé" open={!!columnsSent} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="columns" />
+    <p class="muted">No modelo Joias e Acessórios, as páginas ficam em duas colunas no rodapé. Ex.: "Informações" e "Links úteis".</p>
+    <label>Coluna 1 <input name="first" maxlength="30" required value={String(columnsSent?.get('first') ?? columns.first)} /></label>
+    <label>Coluna 2 <input name="second" maxlength="30" required value={String(columnsSent?.get('second') ?? columns.second)} /></label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
 <SortSheet id="sheet-order" title="Ordenar páginas" group="pages" items={rows.map(row => ({ id: row.id, name: row.title }))} />
 
 {[undefined, ...rows].map(editing => {
@@ -68,6 +82,14 @@ const sentId = form && action !== 'delete' && action !== 'toggle' ? String(form.
           <input name="slug" maxlength="60" value={String(sent?.get('slug') ?? editing?.slug ?? '')} placeholder="trocas" />
           <small class="muted">Fica /pagina/endereço/. Em branco, usa o título.</small>
         </label>
+        <div class="field"><span class="field-label">Coluna do rodapé</span>
+          <fieldset class="segmented">
+            <legend class="sr-only">Coluna do rodapé</legend>
+            {([1, 2] as const).map(n => (
+              <label><input type="radio" name="footer_column" value={n} checked={String(sent?.get('footer_column') ?? editing?.footer_column ?? 1) === String(n)} /><span>{columnName(n)}</span></label>
+            ))}
+          </fieldset>
+        </div>
         <label>Texto
           <textarea name="body" rows="14" maxlength="20000">{String(sent?.get('body') ?? editing?.body ?? '')}</textarea>
           <small class="muted">Deixe uma linha em branco entre parágrafos. "## " no começo da linha vira subtítulo; "- " vira item de lista.</small>

@@ -43,7 +43,19 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
   </section>
 )}
 
-{part === 'benefits' && benefits.length > 0 && (
+{part === 'benefits' && benefits.length > 0 && (options.benefitsStyle === 'cards' ? (
+  <section class="benefit-cards" aria-label="Vantagens">
+    <ul class="wrap">
+      {benefits.map(benefit => (
+        <li>
+          <strong>{benefit.title}</strong>
+          {benefit.text && <p>{benefit.text}</p>}
+          <Icon name={benefit.icon} size={30} />
+        </li>
+      ))}
+    </ul>
+  </section>
+) : (
   <section class="home-benefits" aria-label="Vantagens">
     <ul class="wrap">
       {benefits.map(benefit => (
@@ -54,7 +66,7 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
       ))}
     </ul>
   </section>
-)}
+))}
 
 {part === 'newsletter' && options.newsletter && (
   <section class="wrap home-news" aria-labelledby="news-title">
@@ -120,6 +132,14 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
   .home-benefits li { display: flex; align-items: center; gap: 12px; color: var(--color-accent-text); }
   .home-benefits strong { display: block; color: var(--color-text); font-size: 14px; font-weight: 600; }
   .home-benefits small { color: var(--color-text-muted); font-size: 12px; }
+  /* Vantagens em cartões: título na cor da marca, frase centralizada e um enfeite fino embaixo. */
+  .benefit-cards { margin-top: 56px; }
+  .benefit-cards ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; list-style: none; padding: 0; }
+  .benefit-cards li { display: grid; justify-items: center; align-content: start; gap: 12px; padding: 30px 24px 26px; text-align: center;
+    background: var(--color-soft-2); border-radius: 10px; }
+  .benefit-cards strong { color: var(--color-accent-text); font-family: var(--font-display); font-size: clamp(21px, 2.2vw, 25px); font-weight: 500; letter-spacing: .01em; }
+  .benefit-cards p { margin: 0; color: var(--color-text-muted); line-height: 1.75; white-space: pre-line; max-width: 34ch; }
+  .benefit-cards :global(svg) { margin-top: 6px; color: var(--color-accent-text); opacity: .55; stroke-width: 1.1; }
   .home-news { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-block: 56px; text-align: center; }
   .home-news p { color: var(--color-text-muted); }
   .home-news form { display: flex; gap: 8px; width: min(460px, 100%); margin-top: 8px; }

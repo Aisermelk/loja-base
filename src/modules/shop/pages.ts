@@ -1,10 +1,19 @@
 // Páginas próprias da loja (Trocas, Guia de tamanhos…): link no rodapé, endereço /pagina/<slug>/.
-export type StorePage = { id: string; slug: string; title: string; body: string; position: number | null; active: number };
+export type StorePage = { id: string; slug: string; title: string; body: string; position: number | null; active: number; footer_column: 1 | 2 };
+/** Nomes das duas colunas de páginas no rodapé (Configurações › Páginas › Colunas do rodapé). */
+export type FooterColumns = { first: string; second: string };
+export const defaultColumns: FooterColumns = { first: 'Atendimento', second: 'Informações' };
+
+export async function footerColumns(db: D1Database): Promise<FooterColumns> {
+  const raw = await db.prepare("SELECT value FROM integration_settings WHERE name='footer_columns'").first<string>('value');
+  try { const saved = raw ? JSON.parse(raw) as Partial<FooterColumns> : {}; return { first: saved.first || defaultColumns.first, second: saved.second || defaultColumns.second }; }
+  catch { return defaultColumns; }
+}
 export const pageOrder = 'position ASC NULLS LAST, rowid';
 
 export async function footerPages(db: D1Database) {
-  return (await db.prepare(`SELECT slug,title FROM store_pages WHERE active=1 ORDER BY ${pageOrder} LIMIT 12`)
-    .all<Pick<StorePage, 'slug' | 'title'>>()).results;
+  return (await db.prepare(`SELECT slug,title,footer_column FROM store_pages WHERE active=1 ORDER BY ${pageOrder} LIMIT 12`)
+    .all<Pick<StorePage, 'slug' | 'title' | 'footer_column'>>()).results;
 }
 
 export async function pageBySlug(db: D1Database, slug: string) {

@@ -11,7 +11,7 @@ import { showcaseAvailability } from '../modules/shop/catalog';
 import { notices } from '../modules/shop/notices';
 import NoticeBar from '../components/shop/NoticeBar.astro';
 import CartDrawer from '../components/shop/CartDrawer.astro';
-import { footerPages } from '../modules/shop/pages';
+import { footerColumns, footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
 import { display as displayOptions } from '../modules/shop/display';
 import { readFavorites } from '../modules/shop/favorites';
@@ -32,7 +32,7 @@ interface Props {
   };
 }
 const { publicPage } = Astro.props;
-const [config, cart, optimize, showcase, categories, activeNotices, display, pages] = await Promise.all([
+const [config, cart, optimize, showcase, categories, activeNotices, display, pages, columns] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
@@ -41,6 +41,7 @@ const [config, cart, optimize, showcase, categories, activeNotices, display, pag
   notices(env.DB, true),
   displayOptions(env.DB),
   footerPages(env.DB),
+  footerColumns(env.DB),
 ]);
 // Coração: lista do aparelho ou da conta; o script abaixo marca os corações já salvos.
 const favorites = display.favorites ? await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer) : null;
@@ -70,6 +71,11 @@ const seo = publicPage && optimize ? {
 const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
 const details = config.details;
 const whatsappLink = features.whatsapp && details?.whatsapp ? 'https://wa.me/' + details.whatsapp : undefined;
+// Telefone por extenso no rodapé: 5521971112425 → (21) 97111-2425.
+const phone = details?.whatsapp?.replace(/^55/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+const firstPages = pages.filter(page => page.footer_column !== 2);
+const secondPages = pages.filter(page => page.footer_column === 2);
+const hasContact = !!(whatsappLink || details?.email || details?.address);
 const links = [
   { label: 'E-mail', icon: 'mail' as const, href: details?.email && 'mailto:' + encodeURIComponent(details.email).replace('%40', '@') },
   { label: 'WhatsApp', icon: 'whatsapp' as const, href: whatsappLink },
@@ -223,12 +229,16 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           <summary>Categorias</summary>
           <ul>{topCategories.map(term => <li><a href={categoryHref(term.slug)}>{term.name}</a></li>)}</ul>
         </details>}
-        {pages.length > 0 && <details class="jw-foot-col" open>
-          <summary>Atendimento</summary>
+        {firstPages.length > 0 && <details class="jw-foot-col" open>
+          <summary>{columns.first}</summary>
           <ul>
-            {pages.map(page => <li><a href={'/pagina/' + page.slug + '/'}>{page.title}</a></li>)}
-            {whatsappLink && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
+            {firstPages.map(page => <li><a href={'/pagina/' + page.slug + '/'}>{page.title}</a></li>)}
+            {whatsappLink && !hasContact && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
           </ul>
+        </details>}
+        {secondPages.length > 0 && <details class="jw-foot-col" open>
+          <summary>{columns.second}</summary>
+          <ul>{secondPages.map(page => <li><a href={'/pagina/' + page.slug + '/'}>{page.title}</a></li>)}</ul>
         </details>}
         <details class="jw-foot-col" open>
           <summary>Loja</summary>
@@ -237,12 +247,24 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
             <li><a href="/carrinho/">Sacola</a></li>
             {favorites && <li><a href="/favoritos/">Favoritos</a></li>}
             {accounts && <li><a href="/conta/">Minha conta</a></li>}
-            {!pages.length && whatsappLink && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
+            {accounts && plan.orders && <li><a href="/conta/?aba=pedidos">Rastreie seu pedido</a></li>}
+            {!pages.length && whatsappLink && !hasContact && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Fale conosco</a></li>}
             {plan.maps && details?.maps && <li><a href={details.maps} target="_blank" rel="noopener">Como chegar</a></li>}
             <li><a href="/politica-de-privacidade/">Política de Privacidade</a></li>
           </ul>
         </details>
+        {hasContact && <details class="jw-foot-col jw-contact" open>
+          <summary>Entre em contato</summary>
+          <ul>
+            {whatsappLink && <li><a href={whatsappLink} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={17} /> {phone}</a></li>}
+            {details?.email && <li><a href={'mailto:' + details.email}><Icon name="mail" size={17} /> {details.email}</a></li>}
+            {details?.address && <li>{plan.maps && details.maps
+              ? <a href={details.maps} target="_blank" rel="noopener"><Icon name="pin" size={17} /> {details.address}</a>
+              : <span><Icon name="pin" size={17} /> {details.address}</span>}</li>}
+          </ul>
+        </details>}
       </div>
+      {display.seal && <div class="wrap foot-seal"><span class="seal-badge"><Icon name="lock" size={18} /><span><strong>Site seguro</strong><small>Conexão protegida · SSL</small></span></span></div>}
       <p class="wrap jw-legal">
         © {new Date().getFullYear()} {details?.business_name || config.name}
         {details?.tax_id && <> · CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</>}
@@ -275,6 +297,12 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
             ))}
           </nav>
         )}
+        {(details?.address || display.seal) && (
+          <div class="foot-extra">
+            {details?.address && <p class="foot-address"><Icon name="pin" size={16} /> {details.address}</p>}
+            {display.seal && <span class="seal-badge"><Icon name="lock" size={18} /><span><strong>Site seguro</strong><small>Conexão protegida · SSL</small></span></span>}
+          </div>
+        )}
         {(details?.business_name || details?.tax_id) && (
           <div class="business-details">
             {details.business_name && <p>{details.business_name}</p>}
@@ -286,6 +314,11 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
       )}
     </footer>
+  )}
+  {display.whatsappButton && whatsappLink && (
+    <a class="wa-float" href={whatsappLink} target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp" title="Falar no WhatsApp">
+      <Icon name="whatsapp" size={28} />
+    </a>
   )}
   {favorites && (
     <script is:inline define:vars={{ saved: favorites }}>

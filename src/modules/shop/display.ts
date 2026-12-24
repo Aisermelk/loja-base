@@ -5,8 +5,10 @@ import { CatalogError } from '../catalog/input.ts';
 /** Modelo da loja (Aparência): Padrão, Moda e Vestuário (estilo Bendito Seja) ou Joias e Acessórios (estilo Tierra). */
 export const templates = { padrao: 'Padrão', moda: 'Moda e Vestuário', joias: 'Joias e Acessórios' } as const;
 export type Template = keyof typeof templates;
-export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template };
-export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao' };
+export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template;
+  /** Selo "Site seguro" no rodapé e botão flutuante do WhatsApp (Aparência). */
+  seal: boolean; whatsappButton: boolean };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao', seal: false, whatsappButton: false };
 
 export async function display(db: D1Database): Promise<Display> {
   const row = await db.prepare("SELECT value FROM integration_settings WHERE name='storefront_display'").first<{ value: string }>();
@@ -31,6 +33,14 @@ export async function saveTemplate(db: D1Database, form: FormData) {
   const template = String(form.get('template') ?? '');
   if (!Object.hasOwn(templates, template)) throw new CatalogError('Escolha um modelo da loja.');
   await store(db, { ...await display(db), template: template as Template });
+}
+
+export async function saveSeal(db: D1Database, form: FormData) {
+  await store(db, { ...await display(db), seal: form.get('seal') === '1' });
+}
+
+export async function saveWhatsappButton(db: D1Database, form: FormData) {
+  await store(db, { ...await display(db), whatsappButton: form.get('whatsapp_button') === '1' });
 }
 
 export async function saveFavoritesOption(db: D1Database, form: FormData) {

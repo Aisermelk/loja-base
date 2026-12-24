@@ -2,6 +2,9 @@
 import { labels, type Product, type Variant } from '../../modules/catalog/repository';
 import type { Media } from '../../modules/admin/media';
 import { features } from '../../config/store';
+import { env } from 'cloudflare:workers';
+import { display } from '../../modules/shop/display';
+import { maxDescription, maxSpecs, specSuggestions, specsOf, type Spec } from '../../modules/catalog/content';
 interface Props {
   product?: Product;
   variants: Variant[];
@@ -27,6 +30,13 @@ const photos = [...new Set([cover, ...selected])].flatMap(id => {
 });
 const tagIds = form ? form.getAll('tag').map(String) : productTags;
 const category = field('category_id', product?.category_id ?? '');
+const [storeDisplay, storeReturns] = await Promise.all([
+  display(env.DB),
+  env.DB.prepare("SELECT value FROM integration_settings WHERE name='product_returns'").first<string>('value'),
+]);
+const suggestions = specSuggestions[storeDisplay.template] ?? specSuggestions.padrao!;
+const savedSpecs: Spec[] = form ? form.getAll('spec_name').map((name, i) => [String(name), String(form.getAll('spec_value')[i] ?? '')]) : specsOf(product?.specs);
+const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
 
 ---
 
@@ -50,8 +60,16 @@ const category = field('category_id', product?.category_id ?? '');
 </script>
 <form method="post" enctype="multipart/form-data" class="stack" id="editor">
   <input type="hidden" name="revision" value={field('revision', product?.revision ?? 0)} />
-  <section class="panel stack">
+  <section class="panel stack product-info">
     <h2>Informações do produto</h2>
+    <fieldset class="segmented editor-tabs">
+      <legend class="sr-only">Parte do cadastro</legend>
+      {([['basic', 'Básico'], ['text', 'Descrição'], ['specs', 'Especificações'], ['more', 'Mais']] as const).map(([key, label], i) => (
+        <label><input type="radio" name="_tab" value={key} checked={i === 0} /><span>{label}</span></label>
+      ))}
+    </fieldset>
+
+    <div class="tab stack" data-tab="basic">
     <label>
       Nome do produto
       <input name="name" value={field('name', product?.name)} required maxlength="120" />
@@ -112,28 +130,85 @@ const category = field('category_id', product?.category_id ?? '');
         <span>{tag.name}</span>
       </label>)}
     </fieldset>}
-    <label>
-      Material <span class="muted">(opcional)</span>
-      <input name="material" maxlength="120" placeholder="Ex.: Ouro amarelo 18k e diamante" value={field('material', product?.material)} />
-      <small class="muted">Aparece embaixo do nome, no cartão e na página do produto.</small>
-    </label>
-    <label>
-      Descrição
-      <textarea
-        rows="4"
-        name="description"
-        maxlength="4000"
-      >{field('description',product?.description)}</textarea>
-    </label>
-    {seo && <details class="stack">
-      <summary>SEO do produto</summary>
-      <label>Título para buscadores <input name="seo_title" maxlength="70" value={field('seo_title', product?.seo_title)} /></label>
-      <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{field('seo_description', product?.seo_description)}</textarea></label>
-    </details>}
-    <p class="muted">
-      Cada produto precisa de pelo menos uma foto. Ao salvar como Ativo, ele aparece na loja. Para ocultá-lo, use
-      Rascunho ou Arquivado.
-    </p>
+      <label>
+        Descrição curta <span class="muted">(opcional)</span>
+        <textarea name="summary" rows="2" maxlength="200" placeholder="Ex.: Colar banhado a ouro 18k com pingente de zircônia. Leve e delicado.">{field('summary', product?.summary)}</textarea>
+        <small class="muted">Até 200 caracteres. Aparece logo abaixo do preço e no Google, quando o SEO estiver vazio.</small>
+      </label>
+      <p class="muted">
+        Cada produto precisa de pelo menos uma foto. Ao salvar como Ativo, ele aparece na loja. Para ocultá-lo, use
+        Rascunho ou Arquivado.
+      </p>
+    </div>
+
+    <div class="tab stack" data-tab="text">
+      <div class="field">
+        <span class="field-label">Descrição do produto</span>
+        <div class="format-bar" role="toolbar" aria-label="Formatação da descrição">
+          <button type="button" class="secondary" data-format="bold" title="Negrito"><strong>N</strong></button>
+          <button type="button" class="secondary" data-format="title" title="Subtítulo">Subtítulo</button>
+          <button type="button" class="secondary" data-format="list" title="Lista">• Lista</button>
+        </div>
+        <textarea rows="12" name="description" maxlength={maxDescription} aria-label="Descrição do produto">{field('description', product?.description)}</textarea>
+        <small class="muted">Linha em branco separa parágrafos. Na loja, aparece em "Descrição do produto", abaixo da compra.</small>
+      </div>
+    </div>
+
+    <div class="tab stack" data-tab="specs">
+      <p class="muted">Ficha técnica, como na Shopee. Aparece em uma tabela na página do produto.</p>
+      <label>
+        Material <span class="muted">(opcional)</span>
+        <input name="material" maxlength="120" placeholder="Ex.: Prata 925" value={field('material', product?.material)} />
+        <small class="muted">Primeira linha da ficha. Também aparece embaixo do nome e no cartão do produto.</small>
+      </label>
+      <datalist id="spec-names">{suggestions.map(name => <option value={name} />)}</datalist>
+      <div class="spec-rows" data-spec-rows>
+        {specRows.map(([name, value]) => (
+          <div class="spec-row">
+            <input name="spec_name" maxlength="40" list="spec-names" placeholder="Nome, ex.: Banho" aria-label="Nome da especificação" value={name} />
+            <input name="spec_value" maxlength="120" placeholder="Valor, ex.: Ouro 18k" aria-label="Valor da especificação" value={value} />
+            <button type="button" class="bare remove-spec" aria-label="Remover especificação" title="Remover">×</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" class="secondary small-button" data-add-spec>+ Especificação</button>
+      <small class="muted">Até {maxSpecs}. Sugestões: {suggestions.slice(0, 5).join(', ')}…</small>
+    </div>
+
+    <div class="tab stack" data-tab="more">
+      <label>Medidas e tamanhos <span class="muted">(opcional)</span>
+        <textarea name="sizes" rows="3" maxlength="2000" placeholder="Ex.: P: busto 96 cm · M: busto 100 cm">{field('sizes', product?.sizes)}</textarea>
+      </label>
+      <label>Imagem da tabela de medidas <span class="muted">(opcional)</span>
+        <select name="sizes_image_id">
+          <option value="">Sem imagem</option>
+          {media.map(image => <option value={image.id} selected={image.id === field('sizes_image_id', product?.sizes_image_id ?? '')}>{image.name}</option>)}
+        </select>
+        <small class="muted">Escolha da biblioteca (Mídia).</small>
+      </label>
+      <label>Cuidados <span class="muted">(opcional)</span>
+        <textarea name="care" rows="3" maxlength="1000" placeholder="Ex.: Evite contato com perfume e água do mar. Guarde em local seco.">{field('care', product?.care)}</textarea>
+      </label>
+      <label>Trocas e garantia <span class="muted">(opcional)</span>
+        <textarea name="returns" rows="3" maxlength="1000" placeholder={storeReturns ? 'Vazio: usa o texto da loja' : 'Ex.: Troca em até 7 dias. Garantia de 1 ano no banho.'}>{field('returns', product?.returns)}</textarea>
+        <small class="muted">{storeReturns ? 'Vazio usa o texto padrão da loja (Configurações › Dados › Textos dos produtos).' : 'Dica: crie um texto padrão em Configurações › Dados › Textos dos produtos.'}</small>
+      </label>
+      <div class="field">
+        <span class="field-label">Pacote para o frete <span class="muted">(opcional)</span></span>
+        <div class="package">
+          <label>Peso (g)<input name="weight_g" type="number" min="1" max="100000" placeholder="300" value={field('weight_g', product?.weight_g ?? '')} /></label>
+          <label>Compr. (cm)<input name="length_cm" type="number" min="1" max="200" placeholder="16" value={field('length_cm', product?.length_cm ?? '')} /></label>
+          <label>Largura (cm)<input name="width_cm" type="number" min="1" max="200" placeholder="11" value={field('width_cm', product?.width_cm ?? '')} /></label>
+          <label>Altura (cm)<input name="height_cm" type="number" min="1" max="200" placeholder="4" value={field('height_cm', product?.height_cm ?? '')} /></label>
+        </div>
+        <small class="muted">Com o pacote preenchido, o Melhor Envio cota este produto com estas medidas. Vazio usa a embalagem padrão da loja.</small>
+      </div>
+      {seo && <details class="stack">
+        <summary>SEO do produto</summary>
+        <label>Título para buscadores <input name="seo_title" maxlength="70" value={field('seo_title', product?.seo_title)} /></label>
+        <label>Descrição para buscadores <textarea name="seo_description" maxlength="180" rows="2">{field('seo_description', product?.seo_description)}</textarea></label>
+      </details>}
+    </div>
   </section>
   <section class="panel stack dropzone" data-dropzone="image-upload">
     <h2>Fotos do produto</h2>
@@ -273,6 +348,19 @@ const category = field('category_id', product?.category_id ?? '');
   </div>
 </form>
 <style>
+  .editor-tabs { flex-wrap: wrap; }
+  .product-info:has(input[name=_tab][value=basic]:checked) .tab:not([data-tab=basic]),
+  .product-info:has(input[name=_tab][value=text]:checked) .tab:not([data-tab=text]),
+  .product-info:has(input[name=_tab][value=specs]:checked) .tab:not([data-tab=specs]),
+  .product-info:has(input[name=_tab][value=more]:checked) .tab:not([data-tab=more]) { display: none; }
+  .format-bar { display: flex; gap: 6px; margin-bottom: 6px; }
+  .format-bar button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+  .spec-rows { display: grid; gap: 8px; }
+  .spec-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 32px; gap: 8px; align-items: center; }
+  .remove-spec { display: grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); }
+  .remove-spec:hover { color: var(--danger, #b42318); background: none; }
+  .small-button { justify-self: start; min-height: 34px; padding: 0 12px; font-size: 13px; }
+  .package { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
   #image-source { width: min(24rem, calc(100% - 2rem)); }
   #product-library { width: min(46rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; }
   .feature-preview { max-width: 100%; max-height: 12rem; object-fit: contain; object-position: left; }
@@ -298,6 +386,47 @@ const category = field('category_id', product?.category_id ?? '');
 </style>
 <script>
   const editor = document.querySelector<HTMLFormElement>('#editor')!;
+  // Descrição: botões pequenos que escrevem a marcação simples (negrito, subtítulo, lista).
+  const description = editor.querySelector<HTMLTextAreaElement>('textarea[name=description]');
+  for (const button of editor.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+    button.addEventListener('click', () => {
+      if (!description) return;
+      const { selectionStart: start, selectionEnd: end, value } = description;
+      const chosen = value.slice(start, end);
+      const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+      let next = value, cursor = end;
+      if (button.dataset.format === 'bold') {
+        const text = chosen || 'texto';
+        next = value.slice(0, start) + '**' + text + '**' + value.slice(end);
+        cursor = start + text.length + 4;
+      } else {
+        const mark = button.dataset.format === 'title' ? '## ' : '- ';
+        const block = value.slice(lineStart, end).split('\n').map(line => line.replace(/^(## |- )/, '')).map(line => mark + line).join('\n');
+        next = value.slice(0, lineStart) + block + value.slice(end);
+        cursor = lineStart + block.length;
+      }
+      if (next.length > description.maxLength) return;
+      description.value = next;
+      description.focus();
+      description.setSelectionRange(cursor, cursor);
+    });
+  }
+  // Especificações: adicionar e remover linhas (até 20).
+  const specList = editor.querySelector<HTMLElement>('[data-spec-rows]');
+  editor.querySelector('[data-add-spec]')?.addEventListener('click', () => {
+    if (!specList || specList.children.length >= 20) return;
+    const row = specList.firstElementChild!.cloneNode(true) as HTMLElement;
+    for (const input of row.querySelectorAll('input')) input.value = '';
+    specList.appendChild(row);
+    row.querySelector('input')!.focus();
+  });
+  specList?.addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest('.remove-spec');
+    if (!button) return;
+    const row = button.closest('.spec-row')!;
+    if (specList.children.length > 1) row.remove();
+    else for (const input of row.querySelectorAll('input')) input.value = '';
+  });
   const addImages = document.querySelector<HTMLButtonElement>('#add-images')!;
   const source = document.querySelector<HTMLDialogElement>('#image-source')!;
   const upload = document.querySelector<HTMLInputElement>('#image-upload')!;

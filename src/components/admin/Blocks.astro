@@ -53,7 +53,17 @@ const rangesTitleSent = sentFor('ranges_title');
   </div>
 </section>
 
-<div class="block-title"><h2>Vantagens</h2></div>
+<div class="block-title"><h2>Vantagens</h2>
+  <form method="post" data-autosubmit class="style-choice">
+    <input type="hidden" name="action" value="benefits_style" />
+    <fieldset class="segmented">
+      <legend class="sr-only">Estilo das vantagens</legend>
+      <label><input type="radio" name="style" value="strip" checked={options.benefitsStyle !== 'cards'} /><span>Faixa</span></label>
+      <label><input type="radio" name="style" value="cards" checked={options.benefitsStyle === 'cards'} /><span>Cartões</span></label>
+    </fieldset>
+    <noscript><button class="secondary">Salvar</button></noscript>
+  </form>
+</div>
 <div class="list-head">
   <p class="muted">{benefits.length ? `${activeBenefits} de ${benefits.length} ligadas` : 'Faixa com ícones: frete, parcelas, troca…'}</p>
   <div class="row">
@@ -186,8 +196,9 @@ const rangesTitleSent = sentFor('ranges_title');
             {Object.entries(benefitIcons).map(([key, label]) => <option value={key} selected={key === field(sent, 'icon', item?.icon ?? 'truck')}>{label}</option>)}
           </select>
         </label>
-        <label>Título <input name="title" required maxlength="40" placeholder="Frete grátis" value={field(sent, 'title', item?.title)} /></label>
-        <label>Frase (opcional) <input name="text" maxlength="80" placeholder="Acima de R$ 299" value={field(sent, 'text', item?.text)} /></label>
+        <label>Título <input name="title" required maxlength="60" placeholder="Frete grátis" value={field(sent, 'title', item?.title)} /></label>
+        <label>Frase (opcional) <textarea name="text" maxlength="160" rows="2" placeholder="Acima de R$ 299">{field(sent, 'text', item?.text)}</textarea>
+          <small class="muted">No estilo Cartões cabe uma frase maior (até 160 caracteres).</small></label>
         <div class="sheet-foot"><button>Salvar</button></div>
       </form>
     </Sheet>
@@ -224,5 +235,6 @@ const rangesTitleSent = sentFor('ranges_title');
 <style>
   .block-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; }
   .block-title h2 { margin: 0; font-size: 1.05rem; }
+  .style-choice { margin-left: auto; }
   .block-title button { min-height: 0; padding: 4px 10px; font-size: .8rem; }
 </style>

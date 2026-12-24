@@ -62,12 +62,27 @@ body.tpl-joias .card-badges span { letter-spacing: .14em; text-transform: upperc
 .jw-foot { background: var(--jewel-dark); color: var(--jewel-on-dark); padding-top: 48px; font-size: 13px; }
 .jw-foot a { color: inherit; text-decoration: none; }
 .jw-foot a:hover { color: #fff; }
-.jw-foot-grid { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 32px; }
+.jw-foot-grid { display: flex; flex-wrap: wrap; gap: 32px; }
+.jw-foot-grid > * { flex: 1 1 120px; min-width: 0; }
+.jw-foot-grid > .jw-foot-brand { flex: 1.5 1 200px; }
+.jw-foot-grid > .jw-contact { flex: 1.6 1 180px; }
 .jw-foot-brand { display: grid; align-content: start; justify-items: start; gap: 14px; }
 .jw-foot-logo img { filter: var(--jewel-foot-logo-filter, none); display: block; height: 44px; width: auto; max-width: 200px; object-fit: contain; }
 .jw-foot-brand p { max-width: 30ch; }
 .jw-foot .contact-links { display: flex; gap: 8px; flex-wrap: wrap; }
-.jw-foot .contact-button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid color-mix(in srgb, var(--jewel-on-dark) 40%, transparent); border-radius: 50%; }
+.jw-foot .contact-links { gap: 14px; }
+/* Ícones das redes maiores, sem círculo, na cor dourada da marca. */
+.jw-foot .contact-button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 0; color: var(--jewel-on-dark-accent); background: none; }
+.jw-foot .contact-button:hover, .jw-foot .contact-button:focus-visible { background: none; color: #fff; }
+.jw-foot .contact-button svg { width: 27px; height: 27px; }
+.jw-contact a, .jw-contact span { display: inline-flex; align-items: flex-start; gap: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.jw-contact svg { flex: none; margin-top: 1px; color: var(--jewel-on-dark-accent); }
+.jw-foot .seal-badge { color: var(--jewel-on-dark); }
+.jw-foot .seal-badge svg { color: var(--jewel-on-dark-accent); }
+/* Vantagens em cartões no modelo de joias: fundo creme e título dourado. */
+body.tpl-joias .benefit-cards { margin-top: 64px; }
+body.tpl-joias .benefit-cards li { background: var(--jewel-soft); }
+body.tpl-joias .benefit-cards strong, body.tpl-joias .benefit-cards svg { color: var(--jewel-gold); }
 .jw-foot-col summary { list-style: none; color: #fff; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; margin-bottom: 14px; cursor: default; }
 .jw-foot-col summary::-webkit-details-marker { display: none; }
 .jw-foot-col ul { display: grid; gap: 9px; list-style: none; margin: 0; padding: 0; }
@@ -75,7 +90,7 @@ body.tpl-joias .card-badges span { letter-spacing: .14em; text-transform: upperc
 
 @media (max-width: 960px) {
   .jw-nav { justify-content: flex-start; gap: 22px; }
-  .jw-foot-grid { grid-template-columns: 1fr 1fr; }
+  .jw-foot-grid > * { flex-basis: 40%; }
 }
 @media (max-width: 760px) {
   .jw-bar { width: calc(100% - 24px); padding: 6px 0; gap: 8px; }
@@ -86,7 +101,7 @@ body.tpl-joias .card-badges span { letter-spacing: .14em; text-transform: upperc
   body.tpl-joias .category-circles .circle { width: 96px; }
   body.tpl-joias .category-circles a { flex-basis: 96px; font-size: 11px; }
   .jw-row { padding-top: 40px; }
-  .jw-foot-grid { grid-template-columns: 1fr; gap: 0; }
+  .jw-foot-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
   .jw-foot-brand { margin-bottom: 20px; }
   .jw-foot-col { border-top: 1px solid color-mix(in srgb, var(--jewel-on-dark) 22%, transparent); padding: 14px 0; }
   .jw-foot-col summary { margin: 0; cursor: pointer; display: flex; justify-content: space-between; }

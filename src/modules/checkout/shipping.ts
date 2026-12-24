@@ -77,6 +77,18 @@ async function carrierQuote(db: D1Database, config: ShippingConfig, destination:
     width: settings.width_cm, height: settings.height_cm,
     length: settings.length_cm, weight: settings.weight_grams / 1000,
   };
+  // Pacote do produto (aba Mais do cadastro); o que faltar usa a embalagem padrão da loja.
+  const own = new Map((await db.prepare(`SELECT v.id,p.weight_g,p.length_cm,p.width_cm,p.height_cm FROM variants v
+    JOIN products p ON p.id=v.product_id WHERE v.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(items.map(i => i.id))).all<{ id: string; weight_g: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null }>()).results
+    .map(row => [row.id, row]));
+  const packageOf = (id: string) => {
+    const row = own.get(id);
+    return {
+      width: row?.width_cm ?? parcel.width, height: row?.height_cm ?? parcel.height,
+      length: row?.length_cm ?? parcel.length, weight: row?.weight_g ? row.weight_g / 1000 : parcel.weight,
+    };
+  };
   const response = await fetch(`https://${host}/api/v2/me/shipment/calculate`, {
     method: 'POST',
     headers: {
@@ -88,7 +100,7 @@ async function carrierQuote(db: D1Database, config: ShippingConfig, destination:
     body: JSON.stringify({
       from: { postal_code: settings.postal_code },
       to: { postal_code: destination },
-      products: items.map(i => ({ id: i.id, ...parcel, quantity: i.quantity, insurance_value: i.price_cents / 100 })),
+      products: items.map(i => ({ id: i.id, ...packageOf(i.id), quantity: i.quantity, insurance_value: i.price_cents / 100 })),
     }),
     signal: AbortSignal.timeout(6000),
   });

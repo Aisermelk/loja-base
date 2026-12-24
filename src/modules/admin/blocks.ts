@@ -58,6 +58,8 @@ export async function saveBlocks(env: Env, form: FormData) {
     if (!title || title.length > 60 || text.length > 160) throw new CatalogError('Título até 60 e frase até 160 caracteres.');
     return storeHome(db, { ...options, newsletterTitle: title, newsletterText: text });
   }
+  if (action === 'benefits_style')
+    return storeHome(db, { ...await homeOptions(db), benefitsStyle: value(form, 'style') === 'cards' ? 'cards' : 'strip' });
   if (action === 'ranges_title') {
     const title = value(form, 'title');
     if (!title || title.length > 60) throw new CatalogError('Informe um título de até 60 caracteres.');
@@ -70,7 +72,7 @@ export async function saveBlocks(env: Env, form: FormData) {
       return changed(await db.prepare('UPDATE store_benefits SET active=? WHERE id=?').bind(Number(form.get('active') === '1'), id).run(), 'Vantagem');
     const icon = value(form, 'icon'), title = value(form, 'title'), text = value(form, 'text');
     if (!Object.hasOwn(benefitIcons, icon)) throw new CatalogError('Escolha um ícone.');
-    if (!title || title.length > 40 || text.length > 80) throw new CatalogError('Título até 40 e frase até 80 caracteres.');
+    if (!title || title.length > 60 || text.length > 160) throw new CatalogError('Título até 60 e frase até 160 caracteres.');
     return changed(id
       ? await db.prepare('UPDATE store_benefits SET icon=?,title=?,text=? WHERE id=?').bind(icon, title, text, id).run()
       : await db.prepare(`INSERT INTO store_benefits(id,icon,title,text,position) VALUES(?,?,?,?,${next('store_benefits')})`)

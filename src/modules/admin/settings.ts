@@ -5,10 +5,11 @@ export const socialChannels = {
   facebook: { label: 'Facebook', domains: ['facebook.com', 'fb.com'] },
   tiktok: { label: 'TikTok', domains: ['tiktok.com'] },
   youtube: { label: 'YouTube', domains: ['youtube.com', 'youtu.be'] },
+  pinterest: { label: 'Pinterest', domains: ['pinterest.com', 'pinterest.com.br', 'pin.it'] },
   shopee: { label: 'Shopee', domains: ['shopee.com.br', 'shp.ee'] },
 } as const;
 type SocialChannel = keyof typeof socialChannels;
-type PublicDetails = Partial<Record<SocialChannel | 'email' | 'whatsapp' | 'business_name' | 'tax_id' | 'maps', string>>;
+type PublicDetails = Partial<Record<SocialChannel | 'email' | 'whatsapp' | 'business_name' | 'tax_id' | 'maps' | 'address', string>>;
 /** Link de compartilhamento do Google Maps (plano Loja). */
 export const mapsDomains = ['google.com', 'google.com.br', 'goo.gl'] as const;
 export type Settings = { name: string; slogan: string; instagram: string; low_stock: number; logo_id?: string | null; hero_id?: string | null; details?: PublicDetails };
@@ -62,7 +63,10 @@ export function parseSettings(form: FormData): Settings {
   const tax_id = value(form, 'tax_id').replace(/[.\s/-]/g, '');
   if (business_name.length > 150 || (tax_id && !/^\d{14}$/.test(tax_id)))
     throw new CatalogError('Confira a razão social e informe um CNPJ com 14 dígitos.');
-  const details: PublicDetails = { email, whatsapp, business_name, tax_id };
+  // Endereço da loja física (opcional): aparece por escrito em "Entre em contato" no rodapé.
+  const address = value(form, 'address').replace(/\s+/g, ' ');
+  if (address.length > 200) throw new CatalogError('Escreva o endereço da loja com até 200 caracteres.');
+  const details: PublicDetails = { email, whatsapp, business_name, tax_id, ...(address ? { address } : {}) };
   for (const channel of Object.keys(socialChannels) as SocialChannel[]) {
     const raw = value(form, channel);
     if (!raw) continue;

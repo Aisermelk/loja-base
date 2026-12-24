@@ -162,7 +162,7 @@ Com "reduzir movimento" ativo no aparelho, nem o carrossel nem os avisos trocam 
 
 Em **Extras › Blocos**, todos desligados até a loja preencher:
 
-- **Vantagens**: faixa com ícone, título e frase (frete, parcelas, troca, garantia…). Cada uma tem switch; **Ordenar** muda a ordem.
+- **Vantagens**: ícone, título (até 60) e frase (até 160) — frete, parcelas, troca, garantia… Cada uma tem switch; **Ordenar** muda a ordem. O seletor **Faixa | Cartões** escolhe o estilo: faixa com ícones ou cartões grandes de fundo claro, título na cor da marca, frase centralizada e um enfeite embaixo (Brilho, Lua, Diamante, Coração, Folha…). No celular os cartões ficam empilhados.
 - **Presentes por valor** (título editável em **Renomear**): faixas como "Até R$ 300" com foto opcional. O clique abre a coleção filtrada por preço (`/?preco=0-300`, `/?preco=1000-`), com o filtro em chip removível.
 - **Sobre a loja**: chamada, título, texto, botão com link e foto ou vídeo (MP4 até 20 MB, sem som e em loop, com a foto como capa). Aparece só com o switch ligado.
 - **Cadastro de novidades** (Vitrine e Loja): campo de e-mail na página inicial. Cada e-mail vira um lead em **Vendas › Clientes** (sem repetir), com proteção contra robôs e limite de tentativas.
@@ -175,11 +175,33 @@ Tudo desligado por padrão e disponível em todos os planos:
 - **Material** do produto (ex.: "Ouro amarelo 18k"): campo no editor; aparece no cartão e na página do produto.
 - **Etiqueta**: uma tag marcada como **Mostrar como etiqueta** aparece sobre a foto do cartão (até duas, na ordem das tags).
 - **Parcelas no cartão** (Configurações › Aparência): máximo de parcelas sem juros e parcela mínima opcional. O cartão e o produto mostram "6x de R$ 21,65 sem juros". Confira se o checkout usa o mesmo parcelamento.
+- **Botão flutuante do WhatsApp** (Configurações › Aparência): botão verde no canto da tela em todas as páginas. Precisa do WhatsApp em Dados › Contatos e redes.
+- **Selo Site seguro** (Configurações › Aparência): selo "Site seguro · Conexão protegida · SSL" no rodapé, nas cores da loja (sem selo do Google).
 - **Favoritos** (Configurações › Aparência): coração no cartão e no produto, ícone com contador no topo e a página `/favoritos/`. Sem login, a lista fica num cookie do aparelho (até 60 peças, por um ano). Na Loja, com login, fica na conta (**Minha conta › Favoritos**), e ao entrar o que estava no aparelho passa para a conta.
 
 ## Páginas
 
 Em **Configurações › Páginas** a loja cria páginas próprias (Trocas e devoluções, Guia de tamanhos, Cuidados com as peças…), em `/pagina/<endereço>/`. Cada página ligada vira um link no rodapé, na ordem do **Ordenar**. O texto é simples: linha em branco separa parágrafos, `## ` no começo da linha vira subtítulo e linhas com `- ` viram lista.
+
+No pop-up de cada página, **Coluna do rodapé** escolhe em qual das duas colunas ela aparece. **Colunas do rodapé** dá nome às duas (padrão "Atendimento" e "Informações"; ex.: "Links úteis" e "Informações").
+
+### Rodapé (modelo Joias e Acessórios)
+
+- Ícones das redes maiores e sem círculo, na cor da marca. Redes: Instagram, Facebook, TikTok, YouTube, Pinterest e Shopee (Dados › Contatos e redes).
+- **Entre em contato**: telefone (do WhatsApp, por extenso), e-mail e **Endereço da loja** (campo opcional em Contatos e redes; com o link do Maps, o endereço abre o mapa).
+- **Rastreie seu pedido** na coluna Loja, quando há conta de cliente e pedidos (abre Minha conta › Meus pedidos).
+- No modelo Padrão, o endereço e o selo aparecem centralizados no rodapé.
+
+## Conteúdo do produto
+
+O editor do produto tem as abas **Básico | Descrição | Especificações | Mais**:
+
+- **Básico**: nome, preços, situação, categoria, tags e **Descrição curta** (até 200), que aparece logo abaixo do preço e serve de descrição no Google quando o SEO está vazio.
+- **Descrição**: texto longo (até 8 mil) com os botões **N** (negrito), **Subtítulo** e **• Lista**. Na loja: `**texto**` vira negrito, `## ` subtítulo, `- ` lista.
+- **Especificações**: Material e até 20 linhas nome/valor (sugestões conforme o modelo: Banho, Pedra, Fecho… em joias; Tecido, Modelagem… em moda). Aparecem em tabela.
+- **Mais**: **Medidas e tamanhos** (texto e imagem da Biblioteca, ex.: tabela de medidas), **Cuidados**, **Trocas e garantia** e **Peso e embalagem** (g e cm, usados na cotação do Melhor Envio; em branco, vale a embalagem padrão da loja).
+
+Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
 ## Cupons
 
