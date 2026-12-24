@@ -31,7 +31,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           {image ? <img class="row-thumb" src={'/admin/media/' + image + '?t=sm'} alt="" loading="lazy" /> : <span class="row-thumb" />}
           <div class="main">
             <strong>{row.title}</strong>
-            <small class="muted">{row.image_id ? 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') + (row.video_id ? ' · com vídeo' : '') : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'}</small>
+            <small class="muted">{row.image_id ? (row.placement === 'card' ? 'Cartão de promoção' : 'Banner' + (row.mobile_image_id ? ' · com versão celular' : '') + (row.video_id ? ' · com vídeo' : '')) : 'Cartão de produto'} · {productName(row.product_id) ?? 'sem produto'}</small>
           </div>
           <div class="side">
             <details class="more">
@@ -64,9 +64,19 @@ const productName = (id?: string | null) => products.find(item => item.id === id
         <label>Título
           <input name="title" maxlength="120" required value={String(sent?.get('title') ?? editing?.title ?? '')} />
         </label>
-        <p class="muted">Com imagem, o destaque vira banner da página inicial. Só com produto, aparece como cartão na faixa Destaques.</p>
+        <div class="field">
+          <span class="field-label">Onde aparece</span>
+          <fieldset class="segmented">
+            <legend class="sr-only">Onde aparece</legend>
+            {([['banner', 'Banner'], ['card', 'Cartão de promoção']] as const).map(([place, label]) => (
+              <label><input type="radio" name="placement" value={place} checked={String(sent?.get('placement') ?? editing?.placement ?? 'banner') === place} /><span>{label}</span></label>
+            ))}
+          </fieldset>
+          <small class="muted banner-only">Com imagem, vira banner no topo da página inicial. Só com produto, aparece como cartão na faixa Destaques.</small>
+          <small class="muted card-only">A arte aparece inteira, sem corte, na seção Promoções logo abaixo do banner.</small>
+        </div>
         <div class="field wide">
-          <span class="field-label">Imagem para computador</span>
+          <span class="field-label"><span class="banner-only">Imagem para computador</span><span class="card-only">Imagem do cartão</span></span>
           <select name="image_id" aria-label="Imagem para computador da biblioteca">
             <option value="">Sem imagem</option>
             {media.map(image => (
@@ -74,9 +84,10 @@ const productName = (id?: string | null) => products.find(item => item.id === id
             ))}
           </select>
           <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para computador" />
-          <small class="muted">Arte panorâmica, como 1920 × 800 px.</small>
+          <small class="muted banner-only">Arte panorâmica, como 1920 × 800 px.</small>
+          <small class="muted card-only">Qualquer formato; quadrada ou 4:3, como 1152 × 864 px, fica bem.</small>
         </div>
-        <div class="field wide">
+        <div class="field wide banner-only">
           <span class="field-label">Imagem para celular (opcional)</span>
           <select name="mobile_image_id" aria-label="Imagem para celular da biblioteca">
             <option value="">Usar a de computador</option>
@@ -87,7 +98,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
           <input name="mobile_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="2400" aria-label="Carregar imagem para celular" />
           <small class="muted">Formato 3:2, como 1536 × 1024 px.</small>
         </div>
-        <div class="field wide">
+        <div class="field wide banner-only">
           <span class="field-label">Vídeo (opcional)</span>
           <input name="video_upload" type="file" accept="video/mp4,.mp4" aria-label="Carregar vídeo do banner" />
           <small class="muted">MP4 de até 20 MB, curto e sem som. Roda em loop no banner; a imagem aparece enquanto ele carrega.</small>
@@ -95,11 +106,11 @@ const productName = (id?: string | null) => products.find(item => item.id === id
             <input type="checkbox" name="remove_video" value="1" checked={sent?.get('remove_video') === '1'} /> Remover o vídeo atual
           </label>}
         </div>
-        <div class="switch-row">
+        <div class="switch-row banner-only">
           <span><strong>Texto sobre o banner</strong><small class="muted">Usa o título acima, mais chamada, frase e botão.</small></span>
           <label class="switch"><input type="checkbox" name="show_text" value="1" checked={sent ? sent.get('show_text') === '1' : !!editing?.show_text} /><span class="sr-only">Mostrar texto sobre o banner</span></label>
         </div>
-        <div class="stack text-fields">
+        <div class="stack text-fields banner-only">
           <label>Chamada <input name="kicker" maxlength="40" placeholder="Nova coleção" value={String(sent?.get('kicker') ?? editing?.kicker ?? '')} /></label>
           <label>Frase <textarea name="body" maxlength="160" rows="2">{String(sent?.get('body') ?? editing?.body ?? '')}</textarea></label>
           <label>Texto do botão <input name="cta" maxlength="30" placeholder="Conhecer" value={String(sent?.get('cta') ?? editing?.cta ?? '')} /></label>
@@ -120,7 +131,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
               <option value={product.id} selected={product.id === (sent?.get('product_id') ?? editing?.product_id)}>{product.name}</option>
             ))}
           </select>
-          <small class="muted">No banner, o clique leva ao produto.</small>
+          <small class="muted">O clique leva ao produto; sem produto, à coleção.</small>
         </label>
         <div class="sheet-foot"><button>Salvar</button></div>
       </form>
@@ -130,5 +141,7 @@ const productName = (id?: string | null) => products.find(item => item.id === id
 
 <style>
   form:not(:has(input[name=show_text]:checked)) .text-fields { display: none; }
+  form:has(input[name=placement][value=card]:checked) .banner-only,
+  form:not(:has(input[name=placement][value=card]:checked)) .card-only { display: none; }
   .switch-row small { display: block; font-weight: 400; }
 </style>

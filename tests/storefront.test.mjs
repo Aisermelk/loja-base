@@ -73,6 +73,9 @@ test('modelo da loja: Padrão por padrão, Joias e Acessórios ao escolher, valo
   assert.equal((await display(db)).template, 'padrao');
   await saveTemplate(db, form({ template: 'joias' }));
   assert.equal((await display(db)).template, 'joias');
+  await saveTemplate(db, form({ template: 'moda' }));
+  assert.equal((await display(db)).template, 'moda');
+  await saveTemplate(db, form({ template: 'joias' }));
   await assert.rejects(saveTemplate(db, form({ template: 'outro' })), /modelo/);
   await saveCircles(db, form({ circles: '1' }));
   assert.deepEqual([(await display(db)).template, (await display(db)).circles], ['joias', true]);

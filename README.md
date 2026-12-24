@@ -116,6 +116,12 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 
 Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
 
+## Modelo da loja: Moda e Vestuário
+
+Em **Configurações › Aparência › Modelo da loja**, a opção **Moda e Vestuário** usa o estilo da Bendito Seja: topo escuro com a logo no centro, banner largo e rodapé escuro (os do Padrão), mais detalhes de loja de roupa na página do produto: tamanhos e cores em botões maiores e o botão da Shopee em linha própria. Estilos em `src/styles/fashion.css`; as cores vêm de `theme.css`.
+
+**Cartões de promoção** (todos os modelos): em **Extras › Destaques**, "Onde aparece: Cartão de promoção" mostra a arte inteira, sem corte, na seção **Promoções**, logo abaixo do banner. Serve para artes quadradas ou 4:3 que cortariam no banner largo. O clique leva ao produto vinculado ou à coleção.
+
 ## Modelo da loja: Joias e Acessórios
 
 Em **Configurações › Aparência › Modelo da loja**, escolha **Padrão** ou **Joias e Acessórios** (desligado por padrão, vale em todos os planos). O Joias e Acessórios, feito a partir do Tierra, vale para a loja inteira:

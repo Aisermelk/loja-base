@@ -19,6 +19,7 @@ import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
 import '../styles/shop.css';
 import '../styles/jewelry.css';
+import '../styles/fashion.css';
 interface Props {
   title: string;
   config?: Settings;
@@ -84,7 +85,7 @@ const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug)
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={jewel ? 'tpl-joias' : undefined}>
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={jewel ? 'tpl-joias' : display.template === 'moda' ? 'tpl-moda' : undefined}>
   <a class="skip" href="#conteudo">
     Pular para o conteúdo
   </a>

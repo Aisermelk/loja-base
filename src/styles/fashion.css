@@ -1,0 +1,26 @@
+/*
+  Modelo Moda e Vestuário (Configurações › Aparência › Modelo da loja), no estilo da Bendito Seja.
+  O topo, o banner e o rodapé são os do Padrão; as cores vêm de theme.css. Aqui ficam só os detalhes
+  de loja de roupa: tamanhos em botões maiores e o botão da Shopee em destaque, em linha própria.
+*/
+body.tpl-moda #options legend {
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+body.tpl-moda #options .choices { gap: 10px; }
+body.tpl-moda #options .choices span {
+  min-width: 56px;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 600;
+}
+body.tpl-moda #options .choices input:not(:checked):not(:disabled):hover + span {
+  border-color: var(--color-primary);
+}
+body.tpl-moda .buy-actions .cta { flex: 1 1 220px; justify-content: center; }
+body.tpl-moda .buy-actions .shopee-button {
+  flex: 1 1 100%;
+  min-height: 50px;
+  font-size: 15px;
+}

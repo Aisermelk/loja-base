@@ -47,3 +47,20 @@ test('sobre: vídeo opcional no lugar da foto', async (t) => {
   await saveBlocks(env, form({ action: 'about', title: 'Nossa história 2', remove_video: '1' }));
   assert.equal((await homeBlocks(db)).about.video_id, null);
 });
+
+test('cartão de promoção: arte inteira fora do banner, exige imagem e sem vídeo', async (t) => {
+  const { db, sqlite } = fixture(t);
+  seedImage(sqlite);
+  const env = { DB: db, MEDIA: bucket() };
+  await saveHighlight(env, form({ title: 'Banner', image_id: image }));
+  await assert.rejects(saveHighlight(env, form({ title: 'Promo sem arte', placement: 'card', product_id: '' })), /imagem/);
+  await saveHighlight(env, form({ title: '3 por R$ 180', placement: 'card', image_id: image, video_upload: mp4() }));
+  const { hero, promos } = await showcaseHighlights(db);
+  assert.deepEqual(hero.map(item => item.title), ['Banner']);
+  assert.deepEqual(promos, [{ title: '3 por R$ 180', image, product: null }]);
+  assert.equal(sqlite.prepare("SELECT video_id FROM storefront_highlights WHERE placement='card'").get().video_id, null, 'cartão não guarda vídeo');
+  assert.equal(env.MEDIA.store.size, 0, 'o vídeo enviado com o cartão não fica no R2');
+  const id = sqlite.prepare("SELECT id FROM storefront_highlights WHERE placement='card'").get().id;
+  await saveHighlight(env, form({ id, title: '3 por R$ 180', placement: 'banner', image_id: image }));
+  assert.equal((await showcaseHighlights(db)).promos.length, 0, 'volta a ser banner');
+});

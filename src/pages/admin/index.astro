@@ -735,7 +735,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                 <input type="hidden" name="action" value="template" />
                 <div class="tile-text">
                   <h2>Modelo da loja</h2>
-                  <small class="muted">{storeDisplay!.template === 'joias' ? 'Topo com a logo no centro, menu de categorias, página inicial em seções e rodapé em colunas.' : 'Visual padrão da loja.'}</small>
+                  <small class="muted">{storeDisplay!.template === 'joias' ? 'Topo com a logo no centro, menu de categorias, página inicial em seções e rodapé em colunas.' : storeDisplay!.template === 'moda' ? 'Estilo Bendito Seja: banner largo, promoções em cartões, tamanhos e Shopee em destaque no produto.' : 'Visual padrão da loja.'}</small>
                 </div>
                 <div class="tile-actions">
                   <fieldset class="segmented"><legend class="sr-only">Modelo da loja</legend>

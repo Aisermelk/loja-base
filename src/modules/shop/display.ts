@@ -2,8 +2,8 @@ import { CatalogError } from '../catalog/input.ts';
 
 // Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
 // Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão, sem coração de favoritos e modelo Padrão.
-/** Modelo da loja (Aparência): Padrão ou Joias e Acessórios (topo, rodapé e página inicial no estilo Tierra). */
-export const templates = { padrao: 'Padrão', joias: 'Joias e Acessórios' } as const;
+/** Modelo da loja (Aparência): Padrão, Moda e Vestuário (estilo Bendito Seja) ou Joias e Acessórios (estilo Tierra). */
+export const templates = { padrao: 'Padrão', moda: 'Moda e Vestuário', joias: 'Joias e Acessórios' } as const;
 export type Template = keyof typeof templates;
 export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template };
 export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao' };
