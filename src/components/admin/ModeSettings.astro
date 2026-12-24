@@ -5,7 +5,7 @@ import { display, templates } from '../../modules/shop/display';
 import Sheet from './Sheet.astro';
 import { modeImpact, modeNames, modes, storeMode } from '../../modules/admin/mode';
 const [mode, impact, look] = await Promise.all([storeMode(env.DB), modeImpact(env.DB), display(env.DB)]);
-const lookAbout = {
+const lookAbout: Record<keyof typeof templates, string> = {
   padrao: 'Visual padrão da loja.',
   moda: 'Banner largo, promoções em cartões, tamanhos e Shopee em destaque no produto.',
   joias: 'Topo com a logo no centro, menu de categorias, página inicial em seções e rodapé em colunas.',
@@ -25,21 +25,29 @@ const about = {
   <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-mode">Trocar</button></div>
 </section>
 
-<form method="post" class="panel tile" data-autosubmit>
-  <input type="hidden" name="action" value="template" />
+<section class="panel tile">
   <div class="tile-text">
-    <h2>Modelo visual</h2>
+    <h2>Modelo visual <span class="pill on">{templates[look.template]}</span></h2>
     <small class="muted">{lookAbout[look.template]}</small>
   </div>
-  <div class="tile-actions">
-    <fieldset class="segmented"><legend class="sr-only">Modelo visual</legend>
+  <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-look">Trocar</button></div>
+</section>
+
+<Sheet id="sheet-look" title="Modelo visual">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="template" />
+    <p class="muted">Vale para o site inteiro na hora. Os dados da loja não mudam.</p>
+    <div class="look-list">
       {Object.entries(templates).map(([key, label]) => (
-        <label><input type="radio" name="template" value={key} checked={look.template === key} /><span>{label}</span></label>
+        <label class="look-option">
+          <input type="radio" name="template" value={key} checked={look.template === key} />
+          <span><strong>{label}</strong><small class="muted">{lookAbout[key as keyof typeof lookAbout]}</small></span>
+        </label>
       ))}
-    </fieldset>
-    <noscript><button class="secondary">Salvar</button></noscript>
-  </div>
-</form>
+    </div>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
 
 <Sheet id="sheet-mode" title="Modelo da loja" open={!!Astro.props.form}>
 <form method="post" class="stack">
@@ -64,6 +72,11 @@ const about = {
 </form>
 </Sheet>
 <style>
+  .look-list { display: grid; gap: 10px; }
+  .look-option { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line, #e7e1d6); border-radius: 10px; cursor: pointer; }
+  .look-option:has(input:checked) { border-color: currentColor; }
+  .look-option span { display: grid; gap: 3px; }
+  .look-option input { flex: none; width: 16px; height: 16px; margin-top: 2px; }
   .plans { display: grid; gap: 8px; margin: 0; }
   .plans div { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
   .plans div.current { border-color: var(--ink); }

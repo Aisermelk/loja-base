@@ -118,7 +118,7 @@ Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ain
 
 ## Modelo da loja (só suporte)
 
-O **Modelo visual** (Padrão, Moda e Vestuário, Joias e Acessórios) fica em **Controle › Modelo**, junto do plano, e só aparece para quem entra com a chave de suporte (agência). Para o proprietário a aba não existe e o servidor recusa a troca.
+O **Modelo visual** (Padrão, Moda e Vestuário, Joias e Acessórios) fica em **Controle › Modelo**, junto do plano: o botão **Trocar** abre a lista de modelos, que cresce quando entrarem modelos novos. Ele e só aparece para quem entra com a chave de suporte (agência). Para o proprietário a aba não existe e o servidor recusa a troca.
 
 ## Modelo da loja: Moda e Vestuário
 
