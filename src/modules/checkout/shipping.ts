@@ -44,7 +44,8 @@ export async function carrierConfiguration(db: D1Database, config: ShippingConfi
 async function quoteCarrier(
   db: D1Database, config: ShippingConfig, destination: string, items: Item[], settings: Map<string, string>,
 ) {
-  return carrierQuote(db, config, destination, items, await carrierConfiguration(db, config, settings), settings.get('shipping_services'));
+  // Sem escolha salva em Entregas, vale o mesmo que o painel mostra marcado: PAC e SEDEX.
+  return carrierQuote(db, config, destination, items, await carrierConfiguration(db, config, settings), settings.get('shipping_services') || 'PAC,SEDEX');
 }
 
 export async function testCarrierQuote(db: D1Database, config: ShippingConfig, cep: string) {

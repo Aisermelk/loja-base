@@ -367,6 +367,8 @@ test('Melhor Envio: Correios só nos serviços marcados; transportadoras só com
   const labels = async () => (await quoteShipping(db, config, '01311200', [])).map(option => option.label);
   const set = services => sqlite.prepare(`INSERT INTO integration_settings(name,value) VALUES('shipping_services',?)
     ON CONFLICT(name) DO UPDATE SET value=excluded.value`).run(services);
+  // Nada salvo: igual ao painel, só PAC e SEDEX.
+  assert.deepEqual(await labels(), ['Correios · PAC', 'Correios · SEDEX']);
   set('PAC,SEDEX');
   assert.deepEqual(await labels(), ['Correios · PAC', 'Correios · SEDEX']);
   set('PAC,SEDEX,TRANSPORTADORAS');
