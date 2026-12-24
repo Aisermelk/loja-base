@@ -118,17 +118,17 @@ Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ain
 
 ## Modelo da loja (só suporte)
 
-O cartão **Modelo da loja** em **Configurações › Aparência** só aparece para quem entra com a chave de suporte (agência). O proprietário não vê o cartão e o servidor recusa a troca sem essa chave.
+O **Modelo visual** (Padrão, Moda e Vestuário, Joias e Acessórios) fica em **Controle › Modelo**, junto do plano, e só aparece para quem entra com a chave de suporte (agência). Para o proprietário a aba não existe e o servidor recusa a troca.
 
 ## Modelo da loja: Moda e Vestuário
 
-Em **Configurações › Aparência › Modelo da loja**, a opção **Moda e Vestuário** usa o estilo da Bendito Seja: topo escuro com a logo no centro, banner largo e rodapé escuro (os do Padrão), mais detalhes de loja de roupa na página do produto: tamanhos e cores em botões maiores e o botão da Shopee em linha própria. Estilos em `src/styles/fashion.css`; as cores vêm de `theme.css`.
+Em **Controle › Modelo › Modelo visual**, a opção **Moda e Vestuário** usa o estilo da Bendito Seja: topo escuro com a logo no centro, banner largo e rodapé escuro (os do Padrão), mais detalhes de loja de roupa na página do produto: tamanhos e cores em botões maiores e o botão da Shopee em linha própria. Estilos em `src/styles/fashion.css`; as cores vêm de `theme.css`.
 
 **Cartões de promoção** (todos os modelos): em **Extras › Destaques**, "Onde aparece: Cartão de promoção" mostra a arte inteira, sem corte, na seção **Promoções**, logo abaixo do banner. Serve para artes quadradas ou 4:3 que cortariam no banner largo. O clique leva ao produto vinculado ou à coleção.
 
 ## Modelo da loja: Joias e Acessórios
 
-Em **Configurações › Aparência › Modelo da loja**, escolha **Padrão** ou **Joias e Acessórios** (desligado por padrão, vale em todos os planos). O Joias e Acessórios, feito a partir do Tierra, vale para a loja inteira:
+Em **Controle › Modelo › Modelo visual**, escolha **Padrão** ou **Joias e Acessórios** (desligado por padrão, vale em todos os planos). O Joias e Acessórios, feito a partir do Tierra, vale para a loja inteira:
 
 - **Topo:** faixa de avisos em cima, busca à esquerda, logo no centro, conta, favoritos e sacola à direita, e o menu com as categorias principais embaixo (no celular, menu e busca nos ícones).
 - **Página inicial:** banner, categorias em círculo (as marcadas como destaque), **Lançamentos** (as 4 peças mais novas), bloco Sobre, Destaques, Ofertas, faixas de preço, a coleção com filtros, vantagens e novidades.

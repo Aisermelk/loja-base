@@ -1,9 +1,15 @@
 ---
-// Controle › Modelo (só a chave de suporte): Catálogo, Vitrine ou Loja.
+// Controle › Modelo (só a chave de suporte): plano (Catálogo, Vitrine ou Loja) e modelo visual (Padrão, Moda, Joias).
 import { env } from 'cloudflare:workers';
+import { display, templates } from '../../modules/shop/display';
 import Sheet from './Sheet.astro';
 import { modeImpact, modeNames, modes, storeMode } from '../../modules/admin/mode';
-const [mode, impact] = await Promise.all([storeMode(env.DB), modeImpact(env.DB)]);
+const [mode, impact, look] = await Promise.all([storeMode(env.DB), modeImpact(env.DB), display(env.DB)]);
+const lookAbout = {
+  padrao: 'Visual padrão da loja.',
+  moda: 'Banner largo, promoções em cartões, tamanhos e Shopee em destaque no produto.',
+  joias: 'Topo com a logo no centro, menu de categorias, página inicial em seções e rodapé em colunas.',
+};
 const busy = impact.pending + impact.open > 0;
 const about = {
   catalogo: 'Produtos e sacola. O comprador envia a sacola pelo WhatsApp; nenhum pedido fica salvo. Destaques e Avisos. Sem entregas, pagamento, cupons e integrações.',
@@ -18,6 +24,22 @@ const about = {
   </div>
   <div class="tile-actions"><button type="button" class="secondary" data-open="sheet-mode">Trocar</button></div>
 </section>
+
+<form method="post" class="panel tile" data-autosubmit>
+  <input type="hidden" name="action" value="template" />
+  <div class="tile-text">
+    <h2>Modelo visual</h2>
+    <small class="muted">{lookAbout[look.template]}</small>
+  </div>
+  <div class="tile-actions">
+    <fieldset class="segmented"><legend class="sr-only">Modelo visual</legend>
+      {Object.entries(templates).map(([key, label]) => (
+        <label><input type="radio" name="template" value={key} checked={look.template === key} /><span>{label}</span></label>
+      ))}
+    </fieldset>
+    <noscript><button class="secondary">Salvar</button></noscript>
+  </div>
+</form>
 
 <Sheet id="sheet-mode" title="Modelo da loja" open={!!Astro.props.form}>
 <form method="post" class="stack">

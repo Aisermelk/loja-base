@@ -23,7 +23,7 @@ import { saveNotice } from '../../modules/admin/notices';
 import { saveBlocks } from '../../modules/admin/blocks';
 import { savePage } from '../../modules/admin/pages';
 import { saveTermWithImage } from '../../modules/admin/terms';
-import { display as displayOptions, saveCircles, saveFavoritesOption, saveInstallments, saveSeal, saveTemplate, saveWhatsappButton, templates as storeTemplates } from '../../modules/shop/display';
+import { display as displayOptions, saveCircles, saveFavoritesOption, saveInstallments, saveSeal, saveTemplate, saveWhatsappButton } from '../../modules/shop/display';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
 import { indexingUpdate, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
@@ -248,6 +248,11 @@ if (request.method === 'POST') {
           else await saveCoupon(env.DB, form);
         }
         else if (view === 'mode') {
+          // Controle › Modelo visual (Padrão, Moda, Joias): só a chave de suporte chega aqui.
+          if (form.get('action') === 'template') {
+            await saveTemplate(env.DB, form);
+            return Astro.redirect('/admin/?view=mode&saved=visual', 303);
+          }
           const saved = await saveMode(env.DB, form);
           return Astro.redirect('/admin/?view=mode&saved=' + saved, 303);
         }
@@ -258,8 +263,6 @@ if (request.method === 'POST') {
           else if (action === 'favorites') await saveFavoritesOption(env.DB, form);
           else if (action === 'seal') await saveSeal(env.DB, form);
           else if (action === 'whatsapp_button') await saveWhatsappButton(env.DB, form);
-          // O modelo da loja só muda com a chave de suporte (agência); o proprietário não vê nem envia.
-          else if (action === 'template' && isSupport) await saveTemplate(env.DB, form);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'optimization') {
@@ -447,7 +450,8 @@ const notices: Record<string, string> = {
   blocks: url.searchParams.get('saved') === 'order' ? 'Ordem salva.' : 'Blocos atualizados.',
   pages: url.searchParams.get('saved') === 'order' ? 'Ordem das páginas salva.' : 'Páginas atualizadas.',
   optimization: 'Otimização atualizada.',
-  mode: 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
+  mode: url.searchParams.get('saved') === 'visual' ? 'Modelo visual salvo.'
+    : 'Modelo salvo: ' + (modeNames[url.searchParams.get('saved') as keyof typeof modeNames] ?? '') + '.',
   access: 'Acesso revogado. Quem estava logado com ele saiu do painel.',
   integrations: url.searchParams.get('saved') === 'tested' ? 'Configuração salva e e-mail de teste enviado. Confira a caixa de entrada.'
     : url.searchParams.get('saved') === 'mail-off' ? 'Resend da loja desconectado.'
@@ -740,21 +744,6 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'settings' && <StoreSettings {form} maps={plan.maps} orders={plan.orders} kinds={waKinds} />}
           {view === 'appearance' && <>
             <div class="tiles">
-              {isSupport && <form method="post" class="panel tile" data-autosubmit>
-                <input type="hidden" name="action" value="template" />
-                <div class="tile-text">
-                  <h2>Modelo da loja <span class="pill">Só suporte</span></h2>
-                  <small class="muted">{storeDisplay!.template === 'joias' ? 'Topo com a logo no centro, menu de categorias, página inicial em seções e rodapé em colunas.' : storeDisplay!.template === 'moda' ? 'Banner largo, promoções em cartões, tamanhos e Shopee em destaque no produto.' : 'Visual padrão da loja.'}</small>
-                </div>
-                <div class="tile-actions">
-                  <fieldset class="segmented"><legend class="sr-only">Modelo da loja</legend>
-                    {Object.entries(storeTemplates).map(([key, label]) => (
-                      <label><input type="radio" name="template" value={key} checked={storeDisplay!.template === key} /><span>{label}</span></label>
-                    ))}
-                  </fieldset>
-                  <noscript><button class="secondary">Salvar</button></noscript>
-                </div>
-              </form>}
               <StoreImageSettings kind="logo" imageId={config.logo_id} {media} {form} />
               <InstallmentSettings display={storeDisplay!} {form} />
               <form method="post" class="panel tile" data-autosubmit>

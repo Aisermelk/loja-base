@@ -1,5 +1,5 @@
 /*
-  Modelo "Joias e Acessórios" (Configurações › Aparência › Modelo da loja), feito a partir do Tierra.
+  Modelo "Joias e Acessórios" (Controle › Modelo › Modelo visual), feito a partir do Tierra.
   Só vale com <body class="tpl-joias">. As cores vêm de theme.css (--jewel-* e --color-*), então cada loja
   muda o visual sem mexer aqui. Os seletores começam por body.tpl-joias para vencer os estilos dos componentes.
 */
