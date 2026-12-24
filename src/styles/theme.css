@@ -66,4 +66,18 @@
   /* Formas */
   --radius-control: 0px;
   --radius-card: 0px;
+
+  /* Painel da loja (/admin). Para o painel seguir a marca, troque estes valores. */
+  --panel-font-display: Georgia, serif;
+  --panel-font-body: Arial, Helvetica, sans-serif;
+  --panel-bg: #f8f7f4;
+  --panel-ink: #191814;
+  --panel-accent: #765731;
+  --panel-side: #0b0b0a;
+  --panel-on-side: #cfc9c1;
+  --panel-side-hover: #27241f;
+  --panel-active: #f4ebdc;
+  --panel-on-active: #231c13;
+  --panel-highlight: #211e19;
+  --panel-on-highlight: #fff1df;
 }

@@ -7,7 +7,7 @@ Template de loja virtual em Astro e TypeScript, rodando em Cloudflare Workers co
 | Arquivo | O que guarda |
 | --- | --- |
 | `loja.config.json` | Nome, frase, domínio oficial, endereços alternativos, e-mail da política de privacidade, texto da busca e funções ligadas ou desligadas (`shopee`, `whatsapp`, `notes`) |
-| `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola e da conta da cliente |
+| `src/styles/theme.css` | Cores, fontes e arredondamento da vitrine, da sacola, da conta da cliente e do painel (variáveis `--panel-*`) |
 | `src/brand/` | Logo padrão (usada até a lojista enviar a sua), ícone da aba (`icon.svg`) e imagem de compartilhamento padrão |
 | `wrangler.jsonc` | Nome do Worker, do banco D1 e do bucket R2 |
 
