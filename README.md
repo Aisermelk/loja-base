@@ -186,8 +186,10 @@ Em **Configurações › Páginas** a loja cria páginas próprias (Trocas e dev
 Os cupons ficam em **Extras › Cupons** e valem na Vitrine e na Loja:
 
 - **Tipo**: com código (o comprador digita na sacola) ou automático (aparece sozinho na sacola).
-- **Desconto**: em % ou em R$.
-- **Opcionais**: quantidade liberada (por exemplo, 15), data de validade e compra mínima.
+- **Desconto**: em %, em R$ ou **por quantidade** (preço fechado por faixa, como 3 peças por R$ 180,00 e 4 por R$ 225,00).
+- **Opcionais**: quantidade liberada (por exemplo, 15), data de validade, compra mínima, mínimo de peças (no % e no R$) e **Vale para** (toda a loja, uma categoria com as subcategorias, ou uma tag). Com "Vale para", só essas peças contam e recebem o desconto.
+
+No desconto por quantidade, as peças mais caras entram nas faixas e as faixas se somam (7 peças = 4 + 3); o que sobra fica com o preço normal. Se faltam peças para um automático, a sacola avisa ("Falta 1 peça para a promoção…").
 - **Pausar e retomar** a qualquer momento.
 
 Vale um cupom por pedido. Se o código digitado der menos desconto que o automático, a sacola mantém o automático e avisa o comprador. Quando um cupom automático tem compra mínima, a sacola mostra quanto falta para alcançá-la ("Faltam R$ X…").

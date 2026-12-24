@@ -251,3 +251,39 @@ test('planos liberam recursos e o pagamento é Pix manual ou checkout, nunca os 
   await db.prepare(`UPDATE integration_settings SET value='{"enabled":true,"key":"a@b.co","name":"L","city":"C"}' WHERE name='pix'`).run();
   assert.equal((await payment(db)).method, 'pix');
 });
+
+test('desconto por quantidade: faixas somam, só a categoria conta, mínimo de peças e aviso de quantas faltam', async t => {
+  const { db, sqlite } = fixture(t);
+  sqlite.exec(`INSERT INTO categories(id,name,slug) VALUES('over','Oversized','oversized'),('outra','Outra','outra');
+    INSERT INTO categories(id,name,slug,parent_id) VALUES('over-p','Oversized Pretas','oversized-pretas','over');
+    UPDATE products SET category_id='over-p' WHERE id='p';
+    INSERT INTO products(id,name,price_cents,status,category_id) VALUES('q','Boné',4000,'published','outra');`);
+  const line = (product, price, quantity) => ({ product_id: product, price_cents: price, quantity });
+  const cart = (...items) => ({ items, subtotal: items.reduce((total, item) => total + item.price_cents * item.quantity, 0) });
+
+  await assert.rejects(saveCoupon(db, form({ type: 'auto', label: 'X', kind: 'tiers', active: '1' })), /pelo menos uma faixa/);
+  await assert.rejects(saveCoupon(db, form({ type: 'auto', label: 'X', kind: 'tiers', tier_qty_1: '3', tier_price_1: '180', scope: 'category:nada', active: '1' })), /Vale para/);
+  await saveCoupon(db, form({ type: 'auto', label: 'Oversized', kind: 'tiers', tier_qty_1: '4', tier_price_1: '225,00',
+    tier_qty_2: '3', tier_price_2: '180,00', scope: 'category:over', active: '1' }));
+  const saved = sqlite.prepare("SELECT kind,amount,min_items,scope,tiers FROM coupons WHERE label='Oversized'").get();
+  assert.deepEqual({ ...saved }, { kind: 'fixed', amount: 18000, min_items: 3, scope: 'category:over', tiers: '[{"qty":3,"price":18000},{"qty":4,"price":22500}]' });
+
+  // 2 camisetas (R$ 69,90) + boné de outra categoria: o boné não conta.
+  const two = await cartCoupon(db, '', cart(line('p', 6990, 2), line('q', 4000, 3)));
+  assert.equal(two.coupon, null);
+  assert.match(two.nudge, /Falta 1 peça para a promoção Oversized/);
+  assert.equal((await cartCoupon(db, '', cart(line('p', 6990, 3)))).coupon.discount_cents, 3 * 6990 - 18000);
+  assert.equal((await cartCoupon(db, '', cart(line('p', 6990, 4)))).coupon.discount_cents, 4 * 6990 - 22500);
+  // 5 peças: 4 na faixa e 1 com preço normal; 7 peças: 4 + 3.
+  assert.equal((await cartCoupon(db, '', cart(line('p', 6990, 5)))).coupon.discount_cents, 5 * 6990 - 22500 - 6990);
+  assert.equal((await cartCoupon(db, '', cart(line('p', 6990, 7), line('q', 4000, 1)))).coupon.discount_cents, 7 * 6990 - 22500 - 18000);
+
+  // % com mínimo de peças, válido na loja toda; o maior desconto vence.
+  await saveCoupon(db, form({ type: 'code', code: 'LEVE2', kind: 'percent', amount: '10', min_items: '2', active: '1' }));
+  assert.match((await cartCoupon(db, 'LEVE2', cart(line('q', 4000, 1)))).message, /a partir de 2 peças/);
+  const typed = await cartCoupon(db, 'LEVE2', cart(line('q', 4000, 2)));
+  assert.equal(typed.coupon.discount_cents, 800);
+  const kept = await cartCoupon(db, 'LEVE2', cart(line('p', 6990, 3)));
+  assert.equal(kept.coupon.label, 'Oversized');
+  assert.match(kept.message, /Mantivemos a promoção/);
+});

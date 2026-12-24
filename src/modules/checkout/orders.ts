@@ -51,7 +51,7 @@ export async function makeQuote(db: D1Database, config: ShippingConfig, user: Cu
   }
   const items = cart.items.map(({ id, name, quantity, price_cents, note }) =>
     ({ id, name, quantity, price_cents, ...(note ? { note } : {}) }));
-  const { coupon } = await cartCoupon(db, couponCode, cart.subtotal);
+  const { coupon } = await cartCoupon(db, couponCode, cart);
   const place = pickup
     ? [user.name, '', settings!.pickup.address, '', settings!.pickup.hours, '', '', '']
     : addressKeys.map(key => address![key]);

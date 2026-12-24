@@ -15,7 +15,7 @@ const plan = features(Astro.locals.mode ?? 'loja');
 const catalog = !plan.orders;
 const couponCode = plan.coupons ? readCouponCode(Astro.cookies) : '';
 const { coupon, message: couponMessage, nudge, accepted } = plan.coupons
-  ? await cartCoupon(env.DB, couponCode, cart.subtotal)
+  ? await cartCoupon(env.DB, couponCode, cart)
   : { coupon: null, message: '', nudge: '', accepted: false };
 let sendLink = '';
 if (catalog && cart.count) {

@@ -153,7 +153,7 @@ const [cart, list, quote, order] = await Promise.all([
 ]);
 if (id && !order) return new Response(null, { status: 404 });
 const subtotal = quote?.items.reduce((sum, item) => sum + item.quantity * item.price_cents, 0) ?? cart.subtotal;
-const preview = quote ? null : await cartCoupon(db, couponCode, cart.subtotal);
+const preview = quote ? null : await cartCoupon(db, couponCode, cart);
 const coupon = quote ? quote.coupon : preview?.coupon ?? null;
 const discount = Math.min(coupon?.discount_cents ?? 0, subtotal);
 const lines = order ? JSON.parse(order.checkout) as { name:string; quantity:number; price_cents:number; note?: string }[] :
