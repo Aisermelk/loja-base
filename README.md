@@ -116,6 +116,10 @@ O código separa as opções nacionais (`kind: 'national'`) para facilitar a ent
 
 Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ainda esperam etiqueta.
 
+## Modelo da loja (só suporte)
+
+O cartão **Modelo da loja** em **Configurações › Aparência** só aparece para quem entra com a chave de suporte (agência). O proprietário não vê o cartão e o servidor recusa a troca sem essa chave.
+
 ## Modelo da loja: Moda e Vestuário
 
 Em **Configurações › Aparência › Modelo da loja**, a opção **Moda e Vestuário** usa o estilo da Bendito Seja: topo escuro com a logo no centro, banner largo e rodapé escuro (os do Padrão), mais detalhes de loja de roupa na página do produto: tamanhos e cores em botões maiores e o botão da Shopee em linha própria. Estilos em `src/styles/fashion.css`; as cores vêm de `theme.css`.
