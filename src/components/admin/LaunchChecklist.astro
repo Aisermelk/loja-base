@@ -1,9 +1,16 @@
 ---
 import type { LaunchItem } from '../../modules/admin/launch';
-interface Props { items: LaunchItem[]; ready: boolean; done: number; total: number }
-const { items, ready, done, total } = Astro.props;
+interface Props { items: LaunchItem[]; ready: boolean; done: number; total: number; hidden: boolean }
+const { items, ready, done, total, hidden } = Astro.props;
 ---
 
+{hidden ? (
+<form method="post" class="launch-hidden">
+  <input type="hidden" name="action" value="launch" />
+  <span class="muted">Checklist de lançamento oculto · {done} de {total} itens essenciais</span>
+  <button type="submit" class="secondary">Mostrar</button>
+</form>
+) : (
 <details class="panel launch" open={!ready}>
   <summary>
     <strong>{ready ? 'Loja pronta para abrir' : 'Checklist de lançamento'}</strong>
@@ -23,7 +30,13 @@ const { items, ready, done, total } = Astro.props;
       </li>
     ))}
   </ul>
+  <form method="post" class="launch-skip">
+    <input type="hidden" name="action" value="launch" />
+    <input type="hidden" name="hidden" value="1" />
+    <button type="submit" class="secondary">Ignorar checklist</button>
+  </form>
 </details>
+)}
 
 <style>
   .launch summary { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; justify-content: space-between; cursor: pointer; }
@@ -36,5 +49,7 @@ const { items, ready, done, total } = Astro.props;
   .launch li.done a { font-weight: 400; color: inherit; }
   .check { width: 1.5rem; height: 1.5rem; border: 2px solid currentColor; border-radius: 50%; display: grid; place-items: center; font-size: 13px; opacity: .45; }
   .done .check { opacity: 1; background: var(--ink); border-color: var(--ink); color: #fff; }
+  .launch-skip { margin-top: 1rem; display: flex; justify-content: flex-end; }
+  .launch-hidden { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 13px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

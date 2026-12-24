@@ -56,7 +56,7 @@ import { maxProductFormBytes, saveProductWithImages } from '../../modules/admin/
 import { maxVideoBytes } from '../../modules/admin/product-video';
 import { duplicateForm } from '../../modules/admin/duplicate';
 import LaunchChecklist from '../../components/admin/LaunchChecklist.astro';
-import { launchChecklist } from '../../modules/admin/launch';
+import { launchChecklist, saveLaunchVisibility } from '../../modules/admin/launch';
 import type { PaymentConfig } from '../../modules/checkout/mercado-pago';
 import { upload, library, maxBytes, maxThumbBytes, maxLibraryUploads, deleteImage } from '../../modules/admin/media';
 import { settings, settingsUpdate, value } from '../../modules/admin/settings';
@@ -231,6 +231,10 @@ if (request.method === 'POST') {
           await saveTermWithImage(env, form);
           const parent = form.get('type') === 'categories' ? value(form, 'parent_id') : '';
           return Astro.redirect('/admin/?view=taxonomy&saved=1' + (parent ? '&pai=' + encodeURIComponent(parent) : ''), 303);
+        }
+        else if (view === 'home' && form.get('action') === 'launch') {
+          await saveLaunchVisibility(env.DB, form);
+          return Astro.redirect('/admin/', 303);
         }
         else if (view === 'highlights') await saveHighlight(env, form);
         else if (view === 'notices') await saveNotice(env.DB, form);

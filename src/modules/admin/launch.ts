@@ -13,7 +13,7 @@ export type LaunchItem = { label: string; hint: string; href: string; done: bool
 
 // Lista do que falta para abrir a loja. Só lê dados; nada é alterado aqui.
 export async function launchChecklist(db: D1Database, runtime: ShippingConfig & PaymentConfig, origin: string, support = false) {
-  const [config, seo, counts, payment, delivery, freight, carrier, parcel, mode, method] = await Promise.all([
+  const [config, seo, counts, payment, delivery, freight, carrier, parcel, mode, method, hidden] = await Promise.all([
     settings(db),
     optimization(db),
     db.prepare(`SELECT
@@ -29,6 +29,7 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
     db.prepare('SELECT COUNT(*) AS n FROM shipping_settings').first<number>('n'),
     storeMode(db),
     paymentChoice(db),
+    db.prepare("SELECT 1 AS hidden FROM integration_settings WHERE name='launch_hidden' AND value='1'").first<number>('hidden'),
   ]);
   const plan = features(mode);
   const manual = method.method === 'pix';
@@ -79,5 +80,12 @@ export async function launchChecklist(db: D1Database, runtime: ShippingConfig & 
     items.push({ label: 'Acesso da cliente ao painel', hint: 'Gere um convite em Controle › Acesso e envie o link para a cliente.',
       href: '/admin/?view=access', done: (counts?.accesses ?? 0) > 0, optional: true });
   const required = items.filter(item => !item.optional);
-  return { items, ready: required.every(item => item.done), done: required.filter(item => item.done).length, total: required.length };
+  return { hidden: !!hidden, items, ready: required.every(item => item.done), done: required.filter(item => item.done).length, total: required.length };
+}
+
+/** Ignorar (ou voltar a mostrar) o checklist no Painel. Vale para todos os acessos da loja. */
+export async function saveLaunchVisibility(db: D1Database, form: FormData) {
+  if (form.get('hidden') === '1')
+    await db.prepare("INSERT INTO integration_settings(name,value) VALUES('launch_hidden','1') ON CONFLICT(name) DO UPDATE SET value='1'").run();
+  else await db.prepare("DELETE FROM integration_settings WHERE name='launch_hidden'").run();
 }

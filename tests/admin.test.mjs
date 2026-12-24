@@ -459,3 +459,16 @@ test('Resend: chave criptografada, envio com remetente e erros claros no teste',
   await removeMailKey(d1);
   assert.equal(await mailer(d1, env), null);
 });
+
+test('checklist de lançamento: ignorar esconde no painel e mostrar volta', async (t) => {
+  const { launchChecklist, saveLaunchVisibility } = await import('../src/modules/admin/launch.ts');
+  const { fixture } = await import('./fixtures/db.mjs');
+  const { db } = fixture(t);
+  const read = () => launchChecklist(db, {}, 'https://loja.test');
+  assert.equal((await read()).hidden, false, 'aparece por padrão');
+  const f = new FormData(); f.set('hidden', '1');
+  await saveLaunchVisibility(db, f);
+  assert.equal((await read()).hidden, true);
+  await saveLaunchVisibility(db, new FormData());
+  assert.equal((await read()).hidden, false);
+});
