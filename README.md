@@ -101,7 +101,7 @@ Três cartões, cada um com switch e **Configurar** (os bairros, a retirada e as
 
 - **Retirada no local**: gratuita, com endereço, horário e instruções. Combina com tudo. Quem escolhe retirar não informa endereço.
 - **Entrega local**: a loja cadastra a cidade e os bairros atendidos. Cada bairro tem valor (0 para grátis) e, se quiser, um prazo. O comprador digita o bairro e escolhe na lista; aparecem primeiro os nomes que começam com o texto e depois os que o contêm, sem diferenciar acentos nem maiúsculas. Também combina com tudo.
-- **Entrega para outras cidades**: **Nenhuma**, **Melhor Envio** (Correios PAC e SEDEX; conta em Integrações, CEP de origem, embalagem e serviços em Entregas) ou **Tabela por estado** (estados marcados com valor e prazo opcional). Só uma das duas pode ficar ativa.
+- **Entrega para outras cidades**: **Nenhuma**, **Melhor Envio** (Correios PAC e SEDEX e, com **Transportadoras** marcado, as transportadoras que o Melhor Envio oferecer para o CEP, como Jadlog, Loggi e Azul Cargo, cada uma com preço e prazo; conta em Integrações, CEP de origem, embalagem e serviços em Entregas). A etiqueta pelo painel vale para PAC e SEDEX; a das transportadoras é emitida no site do Melhor Envio e o rastreio é colado no pedido ou **Tabela por estado** (estados marcados com valor e prazo opcional). Só uma das duas pode ficar ativa.
 
 Com a entrega local e a nacional ligadas, quem mora num bairro da lista vê as duas opções; nos outros endereços, o frete sai pelo CEP. Sem entrega nacional, o CEP é opcional e só os bairros da lista recebem. Pelo menos uma forma precisa ficar ligada. Lojas antigas que usavam "Entrega local" como forma única passam a ter a entrega local ligada e a nacional em Nenhuma.
 

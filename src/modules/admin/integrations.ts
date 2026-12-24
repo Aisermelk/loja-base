@@ -11,7 +11,9 @@ export type IntegrationEnv = {
   SHIPPING_CONTACT?: string;
 } & CheckoutConfig;
 type Setting = { name: string; value: string };
-export const carrierServices = ['PAC', 'SEDEX'] as const;
+/** Serviços do Melhor Envio no checkout: PAC e SEDEX dos Correios e, juntas, as transportadoras (Jadlog, Loggi, Azul Cargo…). */
+export const carrierServices = ['PAC', 'SEDEX', 'TRANSPORTADORAS'] as const;
+export const carrierServiceNames: Record<(typeof carrierServices)[number], string> = { PAC: 'PAC', SEDEX: 'SEDEX', TRANSPORTADORAS: 'Transportadoras' };
 
 export async function integrationSettings(db: D1Database, names: string[]) {
   const rows = await db.prepare('SELECT name,value FROM integration_settings WHERE name IN (SELECT value FROM json_each(?))')
@@ -94,10 +96,10 @@ export async function saveCheckout(env: Env & IntegrationEnv, form: FormData, or
   await env.DB.batch(changes);
 }
 
-/** Entregas › Melhor Envio: serviços dos Correios, origem e embalagem (a conta fica em Integrações). */
+/** Entregas › Melhor Envio: serviços (PAC, SEDEX, transportadoras), origem e embalagem (a conta fica em Integrações). */
 export async function saveCarrierServices(env: Env & IntegrationEnv, form: FormData) {
   const services = carrierServices.filter(service => form.getAll('service').includes(service));
-  if (!services.length) throw new CatalogError('Selecione as modalidades dos Correios.');
+  if (!services.length) throw new CatalogError('Selecione ao menos um serviço de entrega.');
   await env.DB.batch([save(env.DB, 'shipping_services', services.join(',')), shippingSettingsUpdate(env.DB, form)]);
 }
 

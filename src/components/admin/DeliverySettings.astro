@@ -2,7 +2,7 @@
 // Entregas: três cartões fechados; cada "Configurar" abre o editor em pop-up.
 // Retirada e entrega local ligam no switch e combinam com a entrega para outras cidades (uma opção só).
 import { env } from 'cloudflare:workers';
-import { carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
+import { carrierServiceNames, carrierServices, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
 import { nationalModes, deliverySettings, districts, freeScopes, freeShipping } from '../../modules/checkout/delivery';
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
 import { states } from '../../modules/customer/fields';
@@ -48,7 +48,7 @@ const freeScopeValue = val(freeForm, 'scope', free.scope);
 const summary = {
   pickup: pickup.address ? [pickup.address, pickup.hours].filter(Boolean).join(' · ') : 'Endereço não configurado',
   local: area.city ? plural(list.length, 'bairro', 'bairros') + ' em ' + area.city + '–' + area.state : 'Cidade e bairros não configurados',
-  national: national === 'carrier' ? 'Melhor Envio · ' + services.join(' e ') + (hasToken ? '' : ' · conta não conectada')
+  national: national === 'carrier' ? 'Melhor Envio · ' + services.map(service => carrierServiceNames[service as keyof typeof carrierServiceNames] ?? service).join(', ') + (hasToken ? '' : ' · conta não conectada')
     : national === 'fixed' ? 'Tabela por estado · ' + plural(rates.results.length, 'estado', 'estados')
     : 'Nenhuma',
 };
@@ -217,10 +217,11 @@ const buyerSees = [
         {' '}<a class="link" href="/admin/?view=integrations">{hasToken ? 'Trocar token' : 'Conectar'} em Recursos › Integrações</a>
       </p>
       <div>
-        <h3>Serviços dos Correios</h3>
+        <h3>Serviços</h3>
         <div class="checks">
-          {carrierServices.map(service => <label class="chip check-chip"><input type="checkbox" name="service" value={service} checked={services.includes(service)} /> {service}</label>)}
+          {carrierServices.map(service => <label class="chip check-chip"><input type="checkbox" name="service" value={service} checked={services.includes(service)} /> {carrierServiceNames[service]}</label>)}
         </div>
+        <small class="muted" style="display: block; margin-top: 8px;">Transportadoras: as que o Melhor Envio oferecer para o CEP (Jadlog, Loggi, Azul Cargo…), cada uma com preço e prazo. A etiqueta delas é emitida no site do Melhor Envio; pelo painel, só PAC e SEDEX.</small>
       </div>
       <h3>Embalagem e origem</h3>
       <div class="pair">

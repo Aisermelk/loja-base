@@ -113,8 +113,12 @@ async function carrierQuote(db: D1Database, config: ShippingConfig, destination:
     if (rate.error || !Number.isSafeInteger(rate.id) || !/^\d{1,7}(\.\d{1,2})?$/.test(rate.price) ||
         !Number.isSafeInteger(rate.delivery_time) || rate.delivery_time < 1 || !rate.company?.name || !rate.name)
       continue;
-    if (services && (rate.company.name.trim().toLowerCase() !== 'correios' ||
-      !services.split(',').includes(rate.name.trim().toUpperCase()))) continue;
+    // Correios: só os serviços marcados (PAC, SEDEX). Outras empresas (Jadlog, Loggi…): só com "Transportadoras" marcado.
+    if (services) {
+      const chosen = services.split(',');
+      const correios = rate.company.name.trim().toLowerCase() === 'correios';
+      if (correios ? !chosen.includes(rate.name.trim().toUpperCase()) : !chosen.includes('TRANSPORTADORAS')) continue;
+    }
     options.push({
       id: String(rate.id), kind: 'national', label: rate.company.name + ' · ' + rate.name,
       cents: Math.round(Number(rate.price) * 100), days: rate.delivery_time,

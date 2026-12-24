@@ -353,3 +353,24 @@ test('a observação segue da sacola ao pedido e a reserva soma linhas da mesma 
   await applyPayment(db, status(9, quote, 'approved', 219.70));
   assert.deepEqual({ ...sqlite.prepare('SELECT stock,reserved FROM variants').get() }, { stock: 0, reserved: 0 });
 });
+
+test('Melhor Envio: Correios só nos serviços marcados; transportadoras só com a opção ligada', async t => {
+  const { db, sqlite } = fixture(t);
+  t.mock.method(globalThis, 'fetch', async () => Response.json([
+    { id: 1, name: 'PAC', price: '20.00', delivery_time: 6, company: { name: 'Correios' } },
+    { id: 2, name: 'SEDEX', price: '35.00', delivery_time: 2, company: { name: 'Correios' } },
+    { id: 17, name: 'Mini Envios', price: '12.00', delivery_time: 9, company: { name: 'Correios' } },
+    { id: 3, name: '.Package', price: '18.50', delivery_time: 5, company: { name: 'Jadlog' } },
+    { id: 31, name: 'Express', price: '22.00', delivery_time: 3, company: { name: 'Loggi' } },
+    { id: 4, name: 'Erro', price: '1.00', delivery_time: 1, company: { name: 'Azul Cargo' }, error: 'Indisponível' },
+  ]));
+  const labels = async () => (await quoteShipping(db, config, '01311200', [])).map(option => option.label);
+  const set = services => sqlite.prepare(`INSERT INTO integration_settings(name,value) VALUES('shipping_services',?)
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).run(services);
+  set('PAC,SEDEX');
+  assert.deepEqual(await labels(), ['Correios · PAC', 'Correios · SEDEX']);
+  set('PAC,SEDEX,TRANSPORTADORAS');
+  assert.deepEqual(await labels(), ['Jadlog · .Package', 'Correios · PAC', 'Loggi · Express', 'Correios · SEDEX']);
+  set('TRANSPORTADORAS');
+  assert.deepEqual(await labels(), ['Jadlog · .Package', 'Loggi · Express']);
+});
