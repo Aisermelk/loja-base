@@ -10,13 +10,21 @@ const trackingCode = /^[a-z0-9 -]{3,80}$/i;
 const fulfilled = ['paid', 'released', 'generated', 'posted', 'delivered'];
 type Label = { provider_id: string | null; price_cents: number | null; state: string };
 type Item = { name: string; quantity: number; price_cents: number };
-type Order = { number: string; checkout: string; shipping_label: string; delivery_address: string; email: string };
+type Order = { number: string; checkout: string; shipping_label: string; shipping_service: number | null; delivery_address: string; email: string };
+/** Agência de postagem de uma transportadora (Jadlog, Azul Cargo…), escolhida na etiqueta. */
+export type Agency = { id: number; name: string; address: string };
 type RemoteOrder = { id?: string; price?: number | string; status?: string; tracking?: string | null; generated_at?: string };
 type Rate = { id: number; error?: string };
 type Carrier = Awaited<ReturnType<typeof carrierConfiguration>>;
 
-export function canIssueLabel(shippingLabel: string) {
-  return Object.hasOwn(services, shippingLabel);
+/** PAC e SEDEX pelo nome; transportadoras pelo serviço guardado no pedido. */
+export function canIssueLabel(shippingLabel: string, shippingService?: number | null) {
+  return Object.hasOwn(services, shippingLabel) || (Number.isSafeInteger(shippingService) && shippingService! > 0);
+}
+
+/** Correios não pedem agência; as transportadoras podem pedir. */
+export function isCarrierCompany(shippingLabel: string) {
+  return !Object.hasOwn(services, shippingLabel);
 }
 
 class ProviderError extends CatalogError {
@@ -62,13 +70,42 @@ function cents(price?: string | number) {
 }
 
 async function eligibleOrder(db: D1Database, id: string) {
-  const order = await db.prepare(`SELECT o.number,o.checkout,o.shipping_label,o.delivery_address,
+  const order = await db.prepare(`SELECT o.number,o.checkout,o.shipping_label,o.shipping_service,o.delivery_address,
     COALESCE(c.guest_email,c.email) email FROM orders o JOIN customers c ON c.id=o.customer_id
     WHERE o.id=? AND o.status IN ('paid','preparing') AND o.needs_review=0 AND o.checkout IS NOT NULL
       AND COALESCE(o.tracking,'')=''`).bind(id).first<Order>();
-  if (!order || !canIssueLabel(order.shipping_label))
-    throw new CatalogError('A etiqueta está disponível para pedidos pagos de PAC ou SEDEX sem rastreio.');
+  if (!order || !canIssueLabel(order.shipping_label, order.shipping_service))
+    throw new CatalogError('A etiqueta está disponível para pedidos pagos pelo Melhor Envio, sem rastreio.');
   return order;
+}
+
+/** Agências da transportadora na cidade do remetente; [] quando ela não usa agência. */
+async function agenciesFor(carrier: Carrier, service: number, state: string, city: string): Promise<Agency[]> {
+  const info = await request<{ company?: { id?: number } }>(carrier, 'shipment/services/' + service);
+  const company = info.company?.id;
+  if (!Number.isSafeInteger(company)) return [];
+  const query = new URLSearchParams({ company: String(company), country: 'BR', state, city });
+  const list = await request<unknown>(carrier, 'shipment/agencies?' + query);
+  if (!Array.isArray(list)) return [];
+  const agencies: Agency[] = [];
+  for (const item of list.slice(0, 60) as { id?: unknown; name?: unknown; address?: { address?: unknown; number?: unknown; district?: unknown } }[]) {
+    if (!Number.isSafeInteger(item.id) || typeof item.name !== 'string') continue;
+    const where = [item.address?.address, item.address?.number, item.address?.district].filter(part => typeof part === 'string' && part).join(', ');
+    agencies.push({ id: item.id as number, name: item.name.slice(0, 120), address: where.slice(0, 200) });
+  }
+  return agencies;
+}
+
+/** Tela da etiqueta: lista as agências depois que o remetente informa UF e cidade. null = falha ao buscar. */
+export async function labelAgencies(db: D1Database, config: ShippingConfig, id: string, state: string, city: string) {
+  if (!uuid.test(id) || !states.includes(state) || !city || city.length > 100) return [];
+  try {
+    const order = await eligibleOrder(db, id);
+    if (!isCarrierCompany(order.shipping_label) || !order.shipping_service) return [];
+    return await agenciesFor(await carrierConfiguration(db, config), order.shipping_service, state, city);
+  } catch {
+    return null;
+  }
 }
 
 async function stageLabel(db: D1Database, config: ShippingConfig, carrier: Carrier, id: string, form: FormData) {
@@ -98,7 +135,17 @@ async function stageLabel(db: D1Database, config: ShippingConfig, carrier: Carri
   const parcelValue = (name: string) => Number(field(form, name, 8, /^\d{1,3}(?:\.\d{1,3})?$/));
   const volume = { width: parcelValue('width'), height: parcelValue('height'), length: parcelValue('length'), weight: parcelValue('weight') };
   if (Object.values(volume).some(measure => measure <= 0)) throw new CatalogError('Confira as dimensões e o peso do pacote.');
-  const service = services[order.shipping_label];
+  const service = services[order.shipping_label] ?? order.shipping_service!;
+  // Transportadora: se ela tiver agências na cidade do remetente, a loja escolhe uma antes de ver o preço.
+  let agency: number | undefined;
+  if (isCarrierCompany(order.shipping_label)) {
+    const chosen = String(form.get('agency') ?? '');
+    const agencies = await agenciesFor(carrier, service, senderState, from.city);
+    if (agencies.length) {
+      agency = agencies.find(item => String(item.id) === chosen)?.id;
+      if (!agency) throw new CatalogError('Escolha a agência de postagem da transportadora.');
+    }
+  }
   const insurance = items.reduce((total, item) => total + item.quantity * item.price_cents, 0) / 100;
   const invoiceKey = field(form, 'invoice_key', 44, /^\d{44}$/);
   const rates = await request<Rate[]>(carrier, 'shipment/calculate', {
@@ -114,7 +161,7 @@ async function stageLabel(db: D1Database, config: ShippingConfig, carrier: Carri
   if (!claim.meta.changes) throw new CatalogError('Este pedido já tem uma solicitação de etiqueta ou mudou de status.');
   try {
     const remote = await request<RemoteOrder>(carrier, 'cart', {
-      service, from, to, volumes: [volume],
+      service, ...(agency ? { agency } : {}), from, to, volumes: [volume],
       products: items.map(item => ({ name: item.name, quantity: item.quantity, unitary_value: item.price_cents / 100 })),
       options: { insurance_value: insurance, invoice: { key: invoiceKey }, tags: [{ tag: order.number, url: null }] },
     });

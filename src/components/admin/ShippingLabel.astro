@@ -1,6 +1,7 @@
 ---
 import { states } from '../../modules/customer/fields';
 import { money } from '../../modules/shop/catalog';
+import type { Agency } from '../../modules/checkout/shipping-labels';
 import Sheet from './Sheet.astro';
 
 interface Props {
@@ -8,8 +9,12 @@ interface Props {
   canStage: boolean;
   packageDefaults: { postal_code: string; weight_grams: number; height_cm: number; width_cm: number; length_cm: number };
   form?: FormData;
+  /** Pedido de transportadora (Jadlog, Loggi…): pode pedir agência de postagem. */
+  transportadora?: boolean;
+  /** Agências na cidade do remetente; null = o Melhor Envio não respondeu. */
+  agencies?: Agency[] | null;
 }
-const { order, canStage, packageDefaults, form } = Astro.props;
+const { order, canStage, packageDefaults, form, transportadora = false, agencies } = Astro.props;
 const staging = form?.get('action') === 'label_stage';
 const sent = (name: string) => (staging ? String(form!.get(name) ?? '') : undefined);
 const stateText: Record<string, string> = { adding: 'Inclusão sem confirmação', staged: 'Pronta para comprar', buying: 'Compra aguardando confirmação', paid: 'Paga, falta gerar', generated: 'Gerada' };
@@ -85,6 +90,23 @@ const parcel = [
           </select>
         </label>
       </fieldset>
+      {transportadora && (
+        <fieldset>
+          <legend>Agência de postagem</legend>
+          {agencies && agencies.length > 0 ? (
+            <label>Onde você vai deixar o pacote
+              <select name="agency" required>
+                <option value="">Selecione</option>
+                {agencies.map(item => <option value={item.id} selected={sent('agency') === String(item.id)}>{item.name}{item.address ? ' · ' + item.address : ''}</option>)}
+              </select>
+            </label>
+          ) : agencies === null ? (
+            <p class="error">Não foi possível buscar as agências agora. Tente Ver preço de novo.</p>
+          ) : (
+            <p class="muted">{agencies ? 'Esta transportadora não pede agência nesta cidade.' : 'Algumas transportadoras pedem a agência onde o pacote será deixado. Preencha o remetente e toque em Ver preço: se for preciso, as agências da sua cidade aparecem aqui.'}</p>
+          )}
+        </fieldset>
+      )}
       <fieldset>
         <legend>Destinatário e nota fiscal</legend>
         <label>CPF do destinatário, só números

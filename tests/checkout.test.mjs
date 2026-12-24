@@ -6,7 +6,7 @@ import { now } from '../src/modules/customer/credentials.ts';
 import { officialStoreUrl } from '../src/config/store.ts';
 import storeConfig from '../loja.config.json' with { type: 'json' };
 import { quoteShipping, testCarrierQuote } from '../src/modules/checkout/shipping.ts';
-import { shippingLabelAction } from '../src/modules/checkout/shipping-labels.ts';
+import { labelAgencies, shippingLabelAction } from '../src/modules/checkout/shipping-labels.ts';
 import { makeQuote, createOrder, getOrder } from '../src/modules/checkout/orders.ts';
 import { saveShippingSettings, shippingSettings } from '../src/modules/checkout/shipping-settings.ts';
 import { applyPayment, reconcileExpired, verifiedNotification } from '../src/modules/checkout/mercado-pago.ts';
@@ -373,4 +373,51 @@ test('Melhor Envio: Correios só nos serviços marcados; transportadoras só com
   assert.deepEqual(await labels(), ['Jadlog · .Package', 'Correios · PAC', 'Loggi · Express', 'Correios · SEDEX']);
   set('TRANSPORTADORAS');
   assert.deepEqual(await labels(), ['Jadlog · .Package', 'Loggi · Express']);
+});
+
+test('etiqueta de transportadora: guarda o serviço, exige agência quando há e envia a escolhida', async t => {
+  const { db, sqlite, user } = fixture(t);
+  const providerId = '11234567-abcd-1234-abcd-0123456789ab';
+  let cart;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([
+    { id: 1, name: 'PAC', price: '20.00', delivery_time: 6, company: { name: 'Correios' } },
+    { id: 3, name: '.Package', price: '18.50', delivery_time: 5, company: { name: 'Jadlog' } },
+  ]));
+  sqlite.prepare(`INSERT INTO integration_settings(name,value) VALUES('shipping_services','PAC,TRANSPORTADORAS')`).run();
+  const quote = await makeQuote(db, config, user('a'), 'aa');
+  const { id: order } = await createOrder(db, user('a'), quote, '3');
+  assert.deepEqual({ ...sqlite.prepare('SELECT shipping_label,shipping_service FROM orders WHERE id=?').get(order) },
+    { shipping_label: 'Jadlog · .Package', shipping_service: 3 });
+  sqlite.prepare("UPDATE orders SET status='paid' WHERE id=?").run(order);
+  fetch.mock.mockImplementation(async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    const payload = init.body ? JSON.parse(init.body) : undefined;
+    if (pathname.endsWith('/shipment/services/3')) return Response.json({ id: 3, company: { id: 2, name: 'Jadlog' } });
+    if (pathname.endsWith('/shipment/agencies')) {
+      assert.deepEqual([searchParams.get('company'), searchParams.get('state'), searchParams.get('city')], ['2', 'RS', 'Porto Alegre']);
+      return Response.json([{ id: 55, name: 'Jadlog Centro', address: { address: 'Rua B', number: '20', district: 'Centro' } }]);
+    }
+    if (pathname.endsWith('/shipment/calculate')) {
+      assert.equal(payload.services, '3');
+      return Response.json([{ id: 3 }]);
+    }
+    if (pathname.endsWith('/cart')) { cart = payload; return Response.json({ id: providerId, price: 15 }); }
+    throw new Error('rota inesperada ' + pathname);
+  });
+  assert.deepEqual(await labelAgencies(db, config, order, 'RS', 'Porto Alegre'), [{ id: 55, name: 'Jadlog Centro', address: 'Rua B, 20, Centro' }]);
+  const form = new FormData();
+  for (const [key, value] of Object.entries({
+    order, action: 'label_stage', sender_name: 'Loja', sender_document: '12345678000195',
+    sender_phone: '51999999999', sender_state_register: '1234567', sender_street: 'Rua A',
+    sender_number: '10', sender_district: 'Centro', sender_city: 'Porto Alegre', sender_state: 'RS',
+    recipient_phone: '51999999998', recipient_cpf: '10987654321', invoice_key: '1'.repeat(44),
+    width: '13', height: '6', length: '18', weight: '0.3',
+  })) form.set(key, value);
+  await assert.rejects(shippingLabelAction(db, config, form), /agência de postagem/);
+  form.set('agency', '999');
+  await assert.rejects(shippingLabelAction(db, config, form), /agência de postagem/);
+  form.set('agency', '55');
+  await shippingLabelAction(db, config, form);
+  assert.deepEqual([cart.service, cart.agency], [3, 55]);
+  assert.equal(sqlite.prepare('SELECT state FROM shipping_labels WHERE order_id=?').get(order).state, 'staged');
 });

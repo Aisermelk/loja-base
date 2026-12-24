@@ -112,13 +112,15 @@ export async function createOrder(
     throw new AccountError('O valor mínimo de pagamento é R$ 1,00.');
   const token = vitrine ? randomBytes(24).toString('hex') : null;
   const label = shipping.kind === 'local' && shipping.eta ? shipping.label + ' · ' + shipping.eta : shipping.label;
+  // Melhor Envio: o id numérico do serviço vai junto para a etiqueta (frete fixo, local e retirada não têm).
+  const service = shipping.kind === 'national' && /^\d{1,7}$/.test(shipping.id) ? Number(shipping.id) : null;
   try {
     await db.batch([
       db.prepare(`INSERT INTO orders(id,customer_id,number,status,total_cents,checkout,subtotal_cents,
         shipping_cents,shipping_label,delivery_days,delivery_address,expires,payment_provider,
-        channel,delivery_kind,coupon_id,coupon_code,discount_cents,public_digest)
+        channel,delivery_kind,coupon_id,coupon_code,discount_cents,public_digest,shipping_service)
         SELECT q.id,q.customer_id,(SELECT CAST(last + 1 AS TEXT) FROM order_counter WHERE id=1),'pending',?,q.items,?,?,?,?,q.address,?,?,
-          ?,?,?,?,?,?
+          ?,?,?,?,?,?,?
         FROM checkout_quotes q JOIN customers c ON c.id=q.customer_id AND c.cart=q.cart
         LEFT JOIN addresses a ON a.id=q.address_id AND a.customer_id=q.customer_id
         WHERE q.id=? AND q.customer_id=? AND q.expires>?
@@ -126,7 +128,7 @@ export async function createOrder(
         ON CONFLICT(id) DO NOTHING`).bind(total, subtotal, shipping.cents, label,
           shipping.days, vitrine ? null : now() + reservationLifetime, provider,
           vitrine ? 'vitrine' : 'checkout', shipping.kind ?? null, quote.coupon?.id ?? null, quote.coupon?.code ?? (quote.coupon ? quote.coupon.label : null),
-          discount, token ? digest(token) : null, quoteId, user.id, now()),
+          discount, token ? digest(token) : null, service, quoteId, user.id, now()),
       db.prepare(`UPDATE customers SET cart='' WHERE id=?
         AND cart=(SELECT cart FROM checkout_quotes WHERE id=?) AND changes()=1`).bind(user.id, quoteId),
       ...(whatsapp ? [db.prepare(`INSERT INTO order_whatsapp_contacts(order_id,phone)

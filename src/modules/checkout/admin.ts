@@ -15,9 +15,9 @@ export async function updateOrder(db: D1Database, form: FormData) {
   const id = String(form.get('order') ?? '');
   const next = String(form.get('status') ?? '');
   const tracking = String(form.get('tracking') ?? '').trim();
-  const order = await db.prepare(`SELECT status,channel,delivery_kind,shipping_label,tracking FROM orders
+  const order = await db.prepare(`SELECT status,channel,delivery_kind,shipping_label,shipping_service,tracking FROM orders
     WHERE id=? AND needs_review=0 AND checkout IS NOT NULL`).bind(id)
-    .first<{ status: string; channel: 'checkout' | 'vitrine'; delivery_kind: Kind; shipping_label: string; tracking: string | null }>();
+    .first<{ status: string; channel: 'checkout' | 'vitrine'; delivery_kind: Kind; shipping_label: string; shipping_service: number | null; tracking: string | null }>();
   if (!order) throw new CatalogError('O pedido mudou ou está em revisão. Atualize a página.');
   const vitrine = order.channel === 'vitrine';
   const allowed = new Set(nextSteps(order.status, order.delivery_kind).map(([step]) => step));
@@ -25,7 +25,7 @@ export async function updateOrder(db: D1Database, form: FormData) {
   if (vitrine && ['pending', 'paid', 'preparing'].includes(order.status)) allowed.add('cancelled');
   if (!vitrine && order.status === 'pending') allowed.clear();
   if (!allowed.has(next)) throw new CatalogError('Confira o status do pedido.');
-  const carrier = canIssueLabel(order.shipping_label);
+  const carrier = canIssueLabel(order.shipping_label, order.shipping_service);
   const wantsTracking = next === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
   if (wantsTracking && (carrier || tracking) && !tracked.test(tracking))
     throw new CatalogError('Informe o código de rastreio (3 a 80 letras ou números).');
@@ -69,7 +69,7 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
   const filter = Object.hasOwn(statusNames, status) ? status : '';
   const unlabeled = status === 'sem_etiqueta' ? 1 : 0;
   const result = await db.prepare(`SELECT o.id,o.number,o.status,o.total_cents,o.created_at,o.tracking,
-    o.needs_review,o.shipping_label,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,
+    o.needs_review,o.shipping_label,o.shipping_service,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,
     coalesce(c.guest_email,c.email) AS email,c.phone,o.channel,o.delivery_kind,o.discount_cents,o.coupon_code,
     o.shipping_cents,o.paid_notice_at,o.help_at,
     l.state AS label_state,l.price_cents AS label_price,l.provider_id AS label_id,
@@ -78,13 +78,13 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
       FROM order_items i WHERE i.order_id=o.id) items
     FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN shipping_labels l ON l.order_id=o.id
     WHERE o.checkout IS NOT NULL AND (?='' OR o.status=?) AND (?=0 OR o.rowid<?) AND (?='' OR o.id=?) AND ${searchSql}
-      AND (?=0 OR (o.status IN ('paid','preparing') AND o.shipping_label IN ('Correios · PAC','Correios · SEDEX') AND COALESCE(o.tracking,'')=''
+      AND (?=0 OR (o.status IN ('paid','preparing') AND (o.shipping_label IN ('Correios · PAC','Correios · SEDEX') OR o.shipping_service IS NOT NULL) AND COALESCE(o.tracking,'')=''
         AND (l.state IS NULL OR l.state<>'generated')))
     ORDER BY o.rowid DESC LIMIT 31`)
     .bind(filter, filter, Number(cursor) || 0, Number(cursor) || 0, order, order, ...searchArgs(search), unlabeled)
     .all<{
       id: string; number: string; status: keyof typeof statusNames; total_cents: number;
-      created_at: string; tracking: string | null; needs_review: number; shipping_label: string;
+      created_at: string; tracking: string | null; needs_review: number; shipping_label: string; shipping_service: number | null;
       label_state: string | null; label_price: number | null; label_id: string | null;
       delivery_address: string; payment_id: string | null; payment_provider: Provider; seq: number;
       name: string; email: string; phone: string | null; channel: 'checkout' | 'vitrine'; delivery_kind: Kind;

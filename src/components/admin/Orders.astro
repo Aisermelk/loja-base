@@ -4,7 +4,7 @@ import { providerNames } from '../../modules/checkout/providers';
 import { env } from 'cloudflare:workers';
 import { adminOrders, orderCounts, orderFilters } from '../../modules/checkout/admin';
 import { money } from '../../modules/shop/catalog';
-import { canIssueLabel } from '../../modules/checkout/shipping-labels';
+import { canIssueLabel, isCarrierCompany, labelAgencies } from '../../modules/checkout/shipping-labels';
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
 import { nextSteps, statusLabel } from '../../modules/checkout/status';
 import { phoneLabel } from '../../modules/checkout/whatsapp-order';
@@ -24,6 +24,10 @@ const [rows, counts] = await Promise.all([
 const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 const detail = requestedOrder ? rows[0] : undefined;
 const packageDefaults = detail ? await shippingSettings(env.DB, env as Env & ShippingDefaults) : null;
+// Etiqueta de transportadora: depois do primeiro envio do formulário, lista as agências na cidade do remetente.
+const agencies = detail && form?.get('action') === 'label_stage' && isCarrierCompany(detail.shipping_label)
+  ? await labelAgencies(env.DB, env as never, detail.id, String(form.get('sender_state') ?? ''), String(form.get('sender_city') ?? '').trim())
+  : undefined;
 const notificationLabels: Record<string, string> = {
   pending: 'Aguardando envio ou configuração',
   sending: 'Enviando',
@@ -52,7 +56,7 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
     const manual = order.channel === 'vitrine';
     const provider = manual ? 'Pix manual' : providerNames[order.payment_provider];
     const steps = order.needs_review ? [] : nextSteps(order.status, order.delivery_kind);
-    const carrier = canIssueLabel(order.shipping_label);
+    const carrier = canIssueLabel(order.shipping_label, order.shipping_service);
     const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;
     const label = statusLabel(order.status, order.delivery_kind, order.channel, manual);
     const needsTracking = order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
@@ -128,7 +132,7 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
               'WhatsApp ' + notificationRecipients[recipient as keyof typeof notificationRecipients] + ': ' + notificationLabels[state]).join(' · ')}</p>
           )}
         </section>
-        {(order.label_state || canStage) && packageDefaults && <ShippingLabel {order} {canStage} {packageDefaults} {form} />}
+        {(order.label_state || canStage) && packageDefaults && <ShippingLabel {order} {canStage} {packageDefaults} {form} transportadora={isCarrierCompany(order.shipping_label)} {agencies} />}
       </>
     );
   })()
