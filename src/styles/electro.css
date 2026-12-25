@@ -31,7 +31,7 @@ body.tpl-eletro #conteudo .hero-slide.has-text { display: grid; grid-template-co
 body.tpl-eletro #conteudo .hero-slide.has-text .hero-copy { position: static; order: -1; width: auto; padding: 40px 24px 40px max(32px, calc((100vw - 1240px) / 2)); color: inherit; }
 body.tpl-eletro #conteudo .hero-slide.has-text .hero-copy strong { font-size: clamp(34px, 4.4vw, 64px); line-height: 1.02; }
 body.tpl-eletro #conteudo .hero-slide.has-text .hero-copy small { color: var(--electro-accent); font-weight: 700; letter-spacing: .08em; }
-body.tpl-eletro #conteudo .hero-slide.has-text :is(picture, img) { aspect-ratio: 4 / 3; object-fit: contain; }
+body.tpl-eletro #conteudo .hero-slide.has-text :is(picture, img) { aspect-ratio: 4 / 3; object-fit: cover; object-position: 78% center; }
 body.tpl-eletro #conteudo .hero-copy strong { font-family: var(--electro-font); font-weight: 700; }
 body.tpl-eletro #conteudo .hero-cta { padding: 12px 22px; border-radius: 8px; background: var(--electro-accent); color: var(--electro-on-accent); letter-spacing: .02em; text-transform: none; font-size: 14px; font-weight: 600; }
 body.tpl-eletro #conteudo .buy .product-price span { font-size: clamp(26px, 3vw, 34px); font-weight: 700; }

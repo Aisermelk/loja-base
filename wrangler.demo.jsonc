@@ -1,0 +1,18 @@
+// Loja de demonstração dos modelos visuais: produtos de exemplo e ?modelo=padrao|moda|joias|eletro no link.
+// Plano Catálogo (sem conta de comprador nem pedidos) e sem painel (sem ADMIN_VERIFIER).
+// Publicar: npm run deploy:demo  ·  migrações: npx wrangler d1 migrations apply DB --remote -c wrangler.demo.jsonc
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "loja-modelos",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": { "TEMPLATE_PREVIEW": "1" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "loja-modelos-db", "database_id": "be2fd4b4-f719-4b84-84ef-a79d76cb469b", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "loja-modelos-storage" }
+  ]
+}

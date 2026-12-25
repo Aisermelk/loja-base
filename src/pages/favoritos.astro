@@ -7,7 +7,7 @@ import { cardsByIds } from '../modules/shop/catalog';
 import { display as displayOptions } from '../modules/shop/display';
 import { readFavorites } from '../modules/shop/favorites';
 
-const display = await displayOptions(env.DB);
+const display = await displayOptions(env.DB, Astro.locals.preview);
 if (!display.favorites) return new Response(null, { status: 404 });
 const ids = await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer);
 const items = await cardsByIds(env.DB, ids);

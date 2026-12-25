@@ -12,7 +12,7 @@ import { richText, specsOf } from '../../modules/catalog/content';
 const [item, cart, display] = await Promise.all([
   product(env.DB, Astro.params.id ?? ''),
   readCart(env.DB, Astro.cookies, Astro.locals.customer),
-  displayOptions(env.DB),
+  displayOptions(env.DB, Astro.locals.preview),
 ]);
 const parcel = item ? installmentsFor(item.price_cents, display) : null;
 if (!item) Astro.response.status = 404;

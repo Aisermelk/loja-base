@@ -22,7 +22,7 @@ const [config, data, categoriesList, highlights, offers, display, blocks] = awai
   settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
   isHome ? showcaseHighlights(env.DB) : { hero: [], cards: [], promos: [] },
   isHome ? showcaseOffers(env.DB) : [],
-  displayOptions(env.DB),
+  displayOptions(env.DB, Astro.locals.preview),
   isHome ? homeBlocks(env.DB) : null,
 ]);
 // No Catálogo não há Clientes no painel, então o cadastro de novidades não aparece.

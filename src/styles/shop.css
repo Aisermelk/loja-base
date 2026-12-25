@@ -964,3 +964,9 @@ legend {
 }
 .order-note-field small, .order-note { color: var(--color-text-muted); }
 .order-note strong { color: var(--color-text); font-weight: 600; }
+
+/* Loja de demonstração: barra para trocar o modelo (só com TEMPLATE_PREVIEW=1). */
+.model-switch { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); overflow-x: auto; padding: 5px; border-radius: 999px; background: rgb(20 20 24 / 92%); color: #fff; font: 600 12px/1 system-ui, sans-serif; box-shadow: 0 6px 24px rgb(0 0 0 / 25%); scrollbar-width: none; }
+.model-switch span { padding: 0 8px 0 10px; opacity: .65; }
+.model-switch a { flex: none; padding: 8px 12px; border-radius: 999px; color: inherit; text-decoration: none; }
+.model-switch a[aria-current] { background: #fff; color: #141418; }

@@ -46,6 +46,15 @@ Como a identidade da loja fica nos arquivos da tabela acima, conflitos costumam 
 
 A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Worker, D1 (`ezerloja-db`) e R2 (`ezerloja-storage`) próprios, definidos em `wrangler.ezerloja.jsonc`. Para atualizar, rode `npm run deploy:ezerloja`. O comando roda a verificação, gera o build com CSS e JS embutidos (`INLINE_ASSETS=1`) e publica. O logo e o banner padrão (`src/brand/`) saem pelo próprio Worker, então a publicação não depende do envio de arquivos estáticos. Se houver migração nova, aplique antes com `npx wrangler d1 migrations apply DB --remote -c wrangler.ezerloja.jsonc`.
 
+## Loja de demonstração dos modelos
+
+Em `https://loja-modelos.aisermelk.workers.dev` fica uma cópia da loja-base com **produtos de exemplo** (ilustrações, sem nenhum dado de cliente), para mostrar os modelos visuais:
+
+- `/?modelo=padrao`, `/?modelo=moda`, `/?modelo=joias` e `/?modelo=eletro` abrem cada modelo; a escolha fica no navegador enquanto a pessoa navega, e uma barra pequena embaixo troca de modelo.
+- A troca pelo link só existe com a variável `TEMPLATE_PREVIEW=1`, definida apenas em `wrangler.demo.jsonc`. Nas lojas das clientes o `?modelo=` é ignorado.
+- Plano Catálogo (sem conta de comprador nem pedidos) e sem painel: não há `ADMIN_VERIFIER`, então `/admin` responde 404.
+- Worker `loja-modelos`, D1 `loja-modelos-db` e R2 `loja-modelos-storage`. Para atualizar com a base: `npx wrangler d1 migrations apply DB --remote -c wrangler.demo.jsonc` (se houver migração nova) e `npm run deploy:demo`.
+
 ## Menu do painel
 
 - **Painel** (visão geral e checklist de lançamento)
