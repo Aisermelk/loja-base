@@ -28,6 +28,7 @@ export type Card = {
   second: string | null;
   available: number;
   material?: string;
+  brand?: string | null;
   /** Tags marcadas como etiqueta, separadas por "|" (até duas, na ordem das tags). */
   badges?: string | null;
 };
@@ -36,7 +37,7 @@ export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_im
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
 
 // Material e etiquetas (tags com "Mostrar como etiqueta") que aparecem no cartão.
-export const cardExtras = `p.material, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
+export const cardExtras = `p.material, p.brand, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
   WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges`;
 
 export async function collection(db: D1Database, params: URLSearchParams) {
@@ -75,7 +76,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
     args.push(tag);
   }
   if (q) {
-    where.push(`(instr(lower(p.name || ' ' || p.description),lower(?)) > 0 OR EXISTS (
+    where.push(`(instr(lower(p.name || ' ' || coalesce(p.brand, '') || ' ' || p.description),lower(?)) > 0 OR EXISTS (
       SELECT 1 FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id=p.id AND instr(lower(t.name),lower(?))>0
     ))`);
     args.push(q,q);
@@ -154,7 +155,7 @@ export async function showcaseAvailability(db: D1Database) {
 export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
-      `SELECT id,name,description,material,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
+      `SELECT id,name,description,material,brand,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
       summary,specs,sizes,sizes_image_id,care,returns FROM products
     WHERE id=? AND status='published'`,
     )
@@ -164,6 +165,7 @@ export async function product(db: D1Database, id: string) {
       name: string;
       description: string;
       material: string;
+      brand: string | null;
       seo_title: string;
       seo_description: string;
       video_id: string | null;

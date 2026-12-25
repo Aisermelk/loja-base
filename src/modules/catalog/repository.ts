@@ -10,6 +10,7 @@ export type Product = {
   name: string;
   description: string;
   material?: string;
+  brand?: string | null;
   seo_title: string;
   seo_description: string;
   status: keyof typeof labels;
@@ -114,6 +115,8 @@ export async function saveProduct(
   const description = value(form, 'description');
   const material = value(form, 'material').replace(/\s+/g, ' ');
   if (material.length > 120) throw new CatalogError('Escreva o material com até 120 caracteres.');
+  const brand = value(form, 'brand').replace(/\s+/g, ' ') || null;
+  if (brand && brand.length > 60) throw new CatalogError('Escreva a marca com até 60 caracteres.');
   const seo = searchMetadata(form, 'seo_');
   const cover = value(form, 'cover') || null;
   const category = value(form, 'category_id') || null;
@@ -154,14 +157,14 @@ export async function saveProduct(
   if (id && !/^\d+$/.test(revision)) throw new CatalogError('Reabra o produto antes de salvar.');
   const fields = [draft.name, price, status, description, material, cover, regularPrice, category,
     content.summary, content.specs, content.sizes, content.sizes_image_id, content.care, content.returns,
-    content.weight_g, content.length_cm, content.width_cm, content.height_cm];
+    content.weight_g, content.length_cm, content.width_cm, content.height_cm, brand];
   const changes = [
     ...imageInserts,
     id
       ? db
           .prepare(
             `UPDATE products SET name=?,price_cents=?,status=?,description=?,material=?,cover_id=?,compare_at_cents=?,category_id=?,
-        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,
+        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,brand=?,
         seo_title=coalesce(?,seo_title),seo_description=coalesce(?,seo_description),
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
@@ -173,9 +176,9 @@ export async function saveProduct(
       : db
           .prepare(
             `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,
-        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,
+        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,brand,
         seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
           .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, cost, productId),
   ];

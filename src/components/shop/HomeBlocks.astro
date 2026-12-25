@@ -3,9 +3,14 @@
 import Icon from './Icon.astro';
 import { photo } from '../../modules/shop/catalog';
 import { rangeLink, type homeBlocks } from '../../modules/shop/blocks';
-interface Props { blocks: Awaited<ReturnType<typeof homeBlocks>>; part: 'ranges' | 'about' | 'benefits' | 'newsletter' }
-const { blocks, part } = Astro.props;
-const { ranges, about, benefits, options } = blocks;
+interface Props { blocks: Awaited<ReturnType<typeof homeBlocks>>; part: 'ranges' | 'about' | 'benefits' | 'newsletter' | 'steps' | 'reviews' | 'faq'; whatsapp?: string }
+const { blocks, part, whatsapp } = Astro.props;
+const { ranges, about, benefits, options, faqs, steps, reviews } = blocks;
+const featured = faqs.find(item => item.featured);
+const questions = faqs.filter(item => item !== featured);
+// Perguntas frequentes também vão para o Google (FAQPage); "<" escapado para não fechar o <script>.
+const faqData = faqs.length ? JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage',
+  mainEntity: faqs.map(item => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer } })) }).replace(/</g, '\\u003c') : '';
 const external = (link: string | null) => !!link && !link.startsWith('/');
 ---
 {part === 'ranges' && ranges.length > 0 && (
@@ -67,6 +72,70 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
     </ul>
   </section>
 ))}
+
+{part === 'steps' && steps.length > 0 && (
+  <section class="home-steps" aria-labelledby="steps-title">
+    <div class="wrap">
+      <h2 id="steps-title">{options.stepsTitle}</h2>
+      <ol>
+        {steps.map(step => (
+          <li>
+            <span class="home-step-icon"><Icon name={step.icon} size={22} /></span>
+            <div><strong>{step.title}</strong>{step.text && <p>{step.text}</p>}</div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+)}
+
+{part === 'reviews' && reviews.length > 0 && (
+  <section class="wrap home-reviews" aria-labelledby="reviews-title">
+    <h2 id="reviews-title">{options.reviewsTitle}</h2>
+    {options.reviewsScore && (
+      <p class="home-reviews-score"><strong>{options.reviewsScore}</strong>{options.reviewsNote && <span>{options.reviewsNote}</span>}</p>
+    )}
+    <ul class="home-reviews-list">
+      {reviews.map(review => (
+        <li>
+          <span class="stars" aria-label={review.stars + ' de 5 estrelas'}>{'★'.repeat(review.stars)}<span aria-hidden="true">{'★'.repeat(5 - review.stars)}</span></span>
+          <blockquote>“{review.text}”</blockquote>
+          <strong>{review.name}</strong>
+          {review.detail && <small>{review.detail}</small>}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{part === 'faq' && faqs.length > 0 && (
+  <section class:list={['wrap home-faq', { 'has-featured': featured }]} aria-labelledby="faq-title">
+    <div class="home-faq-side">
+      <h2 id="faq-title">{options.faqTitle}</h2>
+      {featured && (
+        <div class="home-faq-featured">
+          <small>A mais feita</small>
+          <strong>{featured.question}</strong>
+          <p>{featured.answer}</p>
+        </div>
+      )}
+      {options.faqWhatsapp && whatsapp && (
+        <p class="home-faq-help">Não achou a sua pergunta? <a class="home-faq-wa" href={whatsapp} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} />Chamar no WhatsApp</a></p>
+      )}
+    </div>
+    {questions.length > 0 && (
+      <div class="home-faq-list">
+        {questions.map((item, index) => (
+          <details open={index === 0}>
+            <summary>{item.question}<Icon name="plus" size={18} /></summary>
+            <p>{item.answer}</p>
+          </details>
+        ))}
+      </div>
+    )}
+    <script type="application/ld+json" set:html={faqData} />
+  </section>
+)}
 
 {part === 'newsletter' && options.newsletter && (
   <section class="wrap home-news" aria-labelledby="news-title">
@@ -153,4 +222,45 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
     .home-benefits li { flex-direction: column; align-items: flex-start; gap: 6px; }
   }
   @media (prefers-reduced-motion: reduce) { .home-range img { transition: none; } }
+  /* Como comprar: passos com ícone, em linha no computador e em coluna no celular. */
+  .home-steps { margin-top: 56px; background: var(--color-dark); color: var(--color-on-dark-strong); padding-block: 44px; }
+  .home-steps h2 { font-size: clamp(24px, 3vw, 34px); }
+  .home-steps ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 22px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .home-steps li { display: flex; gap: 14px; align-items: flex-start; counter-increment: step; }
+  .home-step-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--color-accent) 30%, transparent); color: var(--color-on-dark-strong); }
+  .home-steps strong { display: block; font-size: 15px; }
+  .home-steps strong::before { content: counter(step) '. '; color: var(--color-accent); }
+  .home-steps p { margin: 4px 0 0; color: var(--color-on-dark); font-size: 13px; }
+  /* Depoimentos: nota opcional e cartões com estrelas (rolagem lateral no celular). */
+  .home-reviews { padding-top: 56px; }
+  .home-reviews h2, .home-faq h2 { font-size: clamp(24px, 3vw, 34px); }
+  .home-reviews-score { display: flex; align-items: center; gap: 14px; margin: 16px 0 0; padding: 14px 18px; background: var(--color-soft-2); border-radius: 10px; }
+  .home-reviews-score strong { font-size: 24px; padding-right: 14px; border-right: 1px solid var(--color-border); }
+  .home-reviews-score span { color: var(--color-text-muted); font-size: 13px; }
+  .home-reviews-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 14px; margin: 16px 0 0; padding: 0 0 6px; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .home-reviews-list li { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--color-soft); border-radius: 10px; scroll-snap-align: start; }
+  .home-reviews-list .stars { color: var(--color-accent-text); letter-spacing: 2px; }
+  .home-reviews-list .stars span { opacity: .25; }
+  .home-reviews-list blockquote { margin: 0; flex: 1; font-weight: 600; line-height: 1.4; }
+  .home-reviews-list small { color: var(--color-text-muted); font-size: 12px; margin-top: -6px; }
+  /* Perguntas frequentes: título e pergunta em destaque de um lado, lista que abre e fecha do outro. */
+  .home-faq { display: grid; gap: 24px; padding-top: 56px; }
+  .home-faq.has-featured, .home-faq:has(.home-faq-list) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; }
+  .home-faq-featured { margin-top: 16px; padding: 20px; background: var(--color-soft-2); border-radius: 10px; }
+  .home-faq-featured small { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-accent-text); }
+  .home-faq-featured strong { display: block; margin: 6px 0; font-size: 18px; }
+  .home-faq-featured p, .home-faq-list p { margin: 0; color: var(--color-text-muted); font-size: 14px; white-space: pre-line; }
+  .home-faq-help { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; color: var(--color-text-muted); font-size: 14px; }
+  .home-faq-wa { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-text); font-weight: 600; text-decoration: none; }
+  .home-faq-list { border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+  .home-faq-list details + details { border-top: 1px solid var(--color-border); }
+  .home-faq-list summary { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 16px 18px; cursor: pointer; font-weight: 600; list-style: none; }
+  .home-faq-list summary::-webkit-details-marker { display: none; }
+  .home-faq-list summary :global(svg) { flex: none; transition: transform .2s; }
+  .home-faq-list details[open] summary :global(svg) { transform: rotate(45deg); }
+  .home-faq-list p { padding: 0 18px 16px; }
+  @media (max-width: 760px) {
+    .home-faq.has-featured, .home-faq:has(.home-faq-list) { grid-template-columns: 1fr; }
+    .home-reviews-list { grid-auto-columns: 82%; }
+  }
 </style>

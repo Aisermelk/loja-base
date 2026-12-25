@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture, form } from './fixtures/db.mjs';
+import { saveBlocks } from '../src/modules/admin/blocks.ts';
+import { extraBlocksAdmin } from '../src/modules/admin/extra-blocks.ts';
+import { homeBlocks } from '../src/modules/shop/blocks.ts';
+import { saveNotice } from '../src/modules/admin/notices.ts';
+import { brasiliaToUtc, notices, utcToBrasilia } from '../src/modules/shop/notices.ts';
+import { templates, saveTemplate, display } from '../src/modules/shop/display.ts';
+import { orderItems } from '../src/modules/catalog/order.ts';
+import { saveProductWithImages } from '../src/modules/admin/product-images.ts';
+import { duplicateForm } from '../src/modules/admin/duplicate.ts';
+import { collection, product } from '../src/modules/shop/catalog.ts';
+
+const env = db => ({ DB: db, MEDIA: {} });
+
+test('blocos novos: vazios por padrão', async (t) => {
+  const { db } = fixture(t);
+  const home = await homeBlocks(db);
+  assert.deepEqual([home.faqs, home.steps, home.reviews, home.options.faqWhatsapp, home.options.reviewsScore], [[], [], [], false, '']);
+});
+
+test('perguntas frequentes: só uma em destaque, desligar e excluir', async (t) => {
+  const { db } = fixture(t);
+  await saveBlocks(env(db), form({ action: 'faq', question: 'Em quanto tempo recebo?', answer: 'Em até 10 dias úteis.', featured: '1' }));
+  await saveBlocks(env(db), form({ action: 'faq', question: 'Tem garantia?', answer: 'Sim, 12 meses.' }));
+  await assert.rejects(saveBlocks(env(db), form({ action: 'faq', question: 'Sem resposta' })), /resposta/);
+  let { faqs } = await extraBlocksAdmin(db);
+  await saveBlocks(env(db), form({ action: 'faq', id: faqs[1].id, question: 'Tem garantia?', answer: 'Sim, 12 meses.', featured: '1' }));
+  ({ faqs } = await extraBlocksAdmin(db));
+  assert.deepEqual(faqs.map(item => item.featured), [0, 1]);
+  assert.equal((await homeBlocks(db)).faqs[0].question, 'Tem garantia?');
+  await saveBlocks(env(db), form({ action: 'faq_toggle', id: faqs[0].id }));
+  assert.equal((await homeBlocks(db)).faqs.length, 1);
+  await saveBlocks(env(db), form({ action: 'faq_delete', id: faqs[0].id }));
+  assert.equal((await extraBlocksAdmin(db)).faqs.length, 1);
+  await saveBlocks(env(db), form({ action: 'faq_settings', title: 'Dúvidas', whatsapp: '1' }));
+  assert.deepEqual([(await homeBlocks(db)).options.faqTitle, (await homeBlocks(db)).options.faqWhatsapp], ['Dúvidas', true]);
+});
+
+test('como comprar: ícone válido, até 6 passos e ordem', async (t) => {
+  const { db } = fixture(t);
+  await assert.rejects(saveBlocks(env(db), form({ action: 'step', icon: 'x', title: 'A' })), /ícone/);
+  for (let i = 1; i <= 6; i++) await saveBlocks(env(db), form({ action: 'step', icon: 'phone', title: 'Passo ' + i }));
+  await assert.rejects(saveBlocks(env(db), form({ action: 'step', icon: 'box', title: 'Passo 7' })), /6 passos/);
+  assert.deepEqual((await orderItems(db, 'steps')).map(item => item.name).slice(0, 2), ['Passo 1', 'Passo 2']);
+});
+
+test('depoimentos: estrelas de 1 a 5 e nota geral opcional', async (t) => {
+  const { db } = fixture(t);
+  await assert.rejects(saveBlocks(env(db), form({ action: 'review', name: 'Ana', text: 'Ótimo', stars: '6' })), /estrelas/);
+  await saveBlocks(env(db), form({ action: 'review', name: 'Ana S.', detail: 'Fone · BH', text: 'Chegou rápido.', stars: '4' }));
+  await saveBlocks(env(db), form({ action: 'reviews_settings', title: 'Avaliações', score: '9,1/10', note: 'Média no Reclame Aqui' }));
+  const home = await homeBlocks(db);
+  assert.deepEqual([home.reviews[0].stars, home.options.reviewsScore, home.options.reviewsNote], [4, '9,1/10', 'Média no Reclame Aqui']);
+  await saveBlocks(env(db), form({ action: 'reviews_settings', title: 'Avaliações', score: '', note: 'Sem nota' }));
+  assert.equal((await homeBlocks(db)).options.reviewsNote, '');
+});
+
+test('aviso com término: contagem e some quando termina', async (t) => {
+  const { db, sqlite } = fixture(t);
+  assert.equal(brasiliaToUtc('2030-01-05T21:30'), '2030-01-06T00:30:00Z');
+  assert.equal(utcToBrasilia('2030-01-06T00:30:00Z'), '2030-01-05T21:30');
+  assert.equal(brasiliaToUtc('ontem'), undefined);
+  await assert.rejects(saveNotice(db, form({ text: 'Black Friday', ends_at: '2020-01-01T10:00' })), /já passou/);
+  await saveNotice(db, form({ text: 'Black Friday', ends_at: '2030-01-05T21:30' }));
+  await saveNotice(db, form({ text: 'Frete grátis' }));
+  assert.deepEqual((await notices(db, true)).map(item => [item.text, item.ends_at]), [['Black Friday', '2030-01-06T00:30:00Z'], ['Frete grátis', null]]);
+  sqlite.exec("UPDATE store_notices SET ends_at='2020-01-01T00:00:00Z' WHERE text='Black Friday'");
+  assert.deepEqual((await notices(db, true)).map(item => item.text), ['Frete grátis']);
+  assert.equal((await notices(db)).length, 2);
+});
+
+test('modelo Eletroeletrônicos e marca do produto (cartão, página, busca e cópia)', async (t) => {
+  const { db, sqlite } = fixture(t);
+  assert.equal(templates.eletro, 'Eletroeletrônicos');
+  await saveTemplate(db, form({ template: 'eletro' }));
+  assert.equal((await display(db)).template, 'eletro');
+  const photo = '22222222-2222-4222-8222-222222222222';
+  sqlite.exec(`INSERT INTO media(id,name,mime,bytes) VALUES('${photo}','foto.webp','image/webp',10)`);
+  const values = { cover: photo, name: 'Fone Pulse', price: '299,90', status: 'published', sku: 'FP-1', color: 'Preto', size: 'Único', stock: '2', variant_id: '', brand: '  Sony  ' };
+  await assert.rejects(saveProductWithImages({ DB: db }, form({ ...values, brand: 'x'.repeat(61) })), /marca/);
+  await saveProductWithImages({ DB: db }, form(values));
+  const saved = sqlite.prepare("SELECT * FROM products WHERE name='Fone Pulse'").get();
+  assert.equal(saved.brand, 'Sony');
+  assert.equal((await product(db, saved.id)).brand, 'Sony');
+  const found = await collection(db, new URLSearchParams('q=sony'));
+  assert.deepEqual(found.items.map(item => [item.name, item.brand]), [['Fone Pulse', 'Sony']]);
+  assert.equal(duplicateForm({ ...saved, units: 2, variants: 1 }, [], [], []).get('brand'), 'Sony');
+});

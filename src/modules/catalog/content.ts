@@ -13,6 +13,7 @@ export const maxDescription = 8000;
 export const specSuggestions: Record<string, string[]> = {
   joias: ['Banho', 'Pedra', 'Fecho', 'Comprimento', 'Largura', 'Peso', 'Garantia', 'Hipoalergênico'],
   moda: ['Tecido', 'Composição', 'Modelagem', 'Estampa', 'Gola', 'Manga', 'Origem', 'Garantia'],
+  eletro: ['Modelo', 'Voltagem', 'Potência', 'Garantia', 'Cor', 'Conectividade', 'Bateria', 'Conteúdo da embalagem'],
   padrao: ['Marca', 'Modelo', 'Cor', 'Dimensões', 'Peso', 'Origem', 'Garantia', 'Conteúdo da embalagem'],
 };
 

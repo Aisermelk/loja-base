@@ -20,6 +20,7 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   for (const tag of tags) form.append('tag', tag);
   form.set('description', product.description);
   form.set('material', product.material ?? '');
+  form.set('brand', product.brand ?? '');
   // Conteúdo extra (descrição curta, ficha técnica, medidas, cuidados, trocas e pacote) também é copiado.
   form.set('summary', product.summary ?? '');
   for (const [name, value] of specsOf(product.specs)) { form.append('spec_name', name); form.append('spec_value', value); }

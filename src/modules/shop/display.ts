@@ -2,8 +2,8 @@ import { CatalogError } from '../catalog/input.ts';
 
 // Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
 // Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão, sem coração de favoritos e modelo Padrão.
-/** Modelo da loja (Aparência): Padrão, Moda e Vestuário (estilo Bendito Seja) ou Joias e Acessórios (estilo Tierra). */
-export const templates = { padrao: 'Padrão', moda: 'Moda e Vestuário', joias: 'Joias e Acessórios' } as const;
+/** Modelo visual (Controle › Modelo): Padrão, Moda e Vestuário (estilo Bendito Seja), Joias e Acessórios (estilo Tierra) ou Eletroeletrônicos. */
+export const templates = { padrao: 'Padrão', moda: 'Moda e Vestuário', joias: 'Joias e Acessórios', eletro: 'Eletroeletrônicos' } as const;
 export type Template = keyof typeof templates;
 export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template;
   /** Selo "Site seguro" no rodapé e botão flutuante do WhatsApp (Aparência). */

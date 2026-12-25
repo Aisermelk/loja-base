@@ -14,6 +14,7 @@ import { showcaseHighlights } from '../modules/shop/highlights';
 import { collection, money, photo, showcaseOffers } from '../modules/shop/catalog';
 import { display as displayOptions } from '../modules/shop/display';
 import { homeBlocks } from '../modules/shop/blocks';
+import { features } from '../config/store';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
@@ -241,6 +242,9 @@ const link = (n: number) => {
   </section>
   {blocks && <>
     {!jewel && <HomeBlocks {blocks} part="about" />}
+    <HomeBlocks {blocks} part="steps" />
+    <HomeBlocks {blocks} part="reviews" />
+    <HomeBlocks {blocks} part="faq" whatsapp={features.whatsapp && config.details?.whatsapp ? 'https://wa.me/' + config.details.whatsapp : undefined} />
     <HomeBlocks {blocks} part="benefits" />
     <HomeBlocks {blocks} part="newsletter" />
   </>}

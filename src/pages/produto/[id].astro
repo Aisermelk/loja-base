@@ -26,7 +26,7 @@ const options = (item?.options ?? []).map((v) => ({
 const start = options.find((v) => v.left > 0)?.color ?? colors[0];
 const available = options.some((v) => v.stock > 0);
 // Conteúdo abaixo da compra: descrição longa, ficha técnica (material primeiro), medidas, cuidados e trocas.
-const specs = item ? [...(item.material ? [['Material', item.material]] : []), ...specsOf(item.specs)] : [];
+const specs = item ? [...(item.brand ? [['Marca', item.brand]] : []), ...(item.material ? [['Material', item.material]] : []), ...specsOf(item.specs)] : [];
 const sections = item ? [
   { key: 'description', title: 'Descrição do produto', show: !!item.description.trim() },
   { key: 'specs', title: 'Especificações', show: specs.length > 0 },
@@ -34,6 +34,10 @@ const sections = item ? [
   { key: 'care', title: 'Cuidados', show: !!item.care },
   { key: 'returns', title: 'Trocas e garantia', show: !!item.returns },
 ].filter(section => section.show) : [];
+// Modelo Eletroeletrônicos: ficha técnica primeiro e aberta, e as 4 primeiras linhas em destaque ao lado da compra.
+const electro = display.template === 'eletro';
+if (electro) sections.sort((a, b) => Number(b.key === 'specs') - Number(a.key === 'specs'));
+const keySpecs = electro ? specs.slice(0, 4) : [];
 ---
 
 <Shop title={item?.name ?? 'Produto indisponível'} cart={cart} publicPage={item ? {
@@ -94,6 +98,7 @@ const sections = item ? [
             aria-label={'Vídeo de ' + item.name} src={'/videos/' + item.video_id} />}
         </section>
         <section class="buy">
+          {item.brand && <p class="brand">{item.brand}</p>}
           {display.favorites ? (
             <div class="title-row"><h1>{item.name}</h1><FavoriteButton id={item.id} name={item.name} large /></div>
           ) : <h1>{item.name}</h1>}
@@ -107,6 +112,9 @@ const sections = item ? [
             {item.tags.map(tag => <a href={'/?tag=' + encodeURIComponent(tag.slug) + '#colecao'}>{tag.name}</a>)}
           </nav>}
           {item.summary && <p class="summary">{item.summary}</p>}
+          {keySpecs.length > 0 && <dl class="key-specs">
+            {keySpecs.map(([name, value]) => <div><dt>{name}</dt><dd>{value}</dd></div>)}
+          </dl>}
           {available ? (
             <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
               <input name="action" value="add" type="hidden" />
@@ -185,7 +193,7 @@ const sections = item ? [
         {sections.length > 0 && (
           <section class="product-content" aria-label="Detalhes do produto">
             {sections.map((section, index) => (
-              <details class="content-block" open={index === 0}>
+              <details class="content-block" open={index === 0 || (electro && section.key === 'description')}>
                 <summary><h2>{section.title}</h2><Icon name="plus" size={16} /></summary>
                 <div class="content-body">
                   {section.key === 'description' && <div class="rich" set:html={richText(item.description)} />}
@@ -312,6 +320,11 @@ const sections = item ? [
 <style>
   .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .material { color: var(--color-text-muted); font-size: 14px; margin-top: 4px; }
+  .key-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 4px; }
+  .key-specs div { padding: 10px 12px; border-radius: 8px; background: var(--color-soft); }
+  .key-specs dt { color: var(--color-text-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+  .key-specs dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
+  .brand { color: var(--color-text-muted); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 4px; }
   .installments { color: var(--color-text-muted); font-size: 13px; margin-top: -4px; }
   .product-video { display: block; width: 100%; max-height: 36rem; background: var(--color-dark); }
   .summary { color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }

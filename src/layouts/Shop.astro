@@ -20,6 +20,7 @@ import '../styles/theme.css';
 import '../styles/shop.css';
 import '../styles/jewelry.css';
 import '../styles/fashion.css';
+import '../styles/electro.css';
 interface Props {
   title: string;
   config?: Settings;
@@ -86,12 +87,14 @@ const links = [
 ].filter(link => link.href);
 // Modelo Joias e Acessórios (Aparência): topo com logo no centro e menu de categorias, rodapé em colunas.
 const jewel = display.template === 'joias';
+// Modelo Eletroeletrônicos: busca larga no topo e menu de categorias embaixo.
+const electro = display.template === 'eletro';
 const topCategories = categories.filter(term => !term.parent_id);
 const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug) + '#colecao';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={jewel ? 'tpl-joias' : display.template === 'moda' ? 'tpl-moda' : undefined}>
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={display.template === 'padrao' ? undefined : 'tpl-' + display.template}>
   <a class="skip" href="#conteudo">
     Pular para o conteúdo
   </a>
@@ -137,8 +140,12 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         <a class="mark" href="/">
           <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="128" height="128" />
         </a>
+        {electro && <form class="el-search" action="/#colecao" role="search">
+          <input type="search" name="q" maxlength="100" placeholder={store.searchPlaceholder} aria-label="Buscar produtos" />
+          <button class="bare" aria-label="Buscar"><Icon name="search" size={20} /></button>
+        </form>}
         <div class="tools">
-          <button class="bare" aria-label="Buscar produtos" data-open="search-dialog">
+          <button class:list={['bare', { 'el-search-open': electro }]} aria-label="Buscar produtos" data-open="search-dialog">
             <Icon name="search" />
           </button>
           {favorites && <a class="bare fav-link" href="/favoritos/" aria-label={'Favoritos, ' + favorites.length + ' itens'}>
@@ -152,6 +159,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           </a>
         </div>
       </div>
+      {electro && topCategories.length > 0 && <nav class="el-nav" aria-label="Categorias">
+        {topCategories.map(term => <a href={categoryHref(term.slug)}>{term.name}</a>)}
+      </nav>}
     </header>
     <NoticeBar items={activeNotices} />
   </>}

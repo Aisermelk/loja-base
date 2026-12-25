@@ -63,6 +63,17 @@
   --jewel-logo-filter: none;
   --jewel-foot-logo-filter: brightness(0) invert(1);
 
+  /* Modelo Eletroeletrônicos (Controle › Modelo › Modelo visual) */
+  --electro-font: 'Work Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --electro-head-bg: #15171c;
+  --electro-head-ink: #f5f6f8;
+  --electro-accent: #2563eb;
+  --electro-on-accent: #ffffff;
+  --electro-hero-bg: #15171c;
+  --electro-hero-ink: #ffffff;
+  --electro-card: #f3f4f6;
+  --electro-radius: 12px;
+
   /* Formas */
   --radius-control: 0px;
   --radius-card: 0px;

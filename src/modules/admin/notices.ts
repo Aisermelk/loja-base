@@ -1,5 +1,6 @@
 import { CatalogError } from '../catalog/input.ts';
 import { value } from './settings.ts';
+import { brasiliaToUtc } from '../shop/notices.ts';
 
 /** Link de um aviso: caminho da própria loja ("/produto/...") ou endereço https. */
 export function noticeLink(raw: string) {
@@ -24,11 +25,15 @@ export async function saveNotice(db: D1Database, form: FormData) {
   const link = noticeLink(value(form, 'link'));
   if (!text || text.length > 120) throw new CatalogError('Escreva o aviso com até 120 caracteres.');
   if (link === undefined) throw new CatalogError('Use um link da loja (começando com /) ou um endereço https.');
+  const endsRaw = value(form, 'ends_at');
+  const ends = endsRaw ? brasiliaToUtc(endsRaw) : null;
+  if (ends === undefined) throw new CatalogError('Informe a data e a hora de término.');
+  if (ends && ends <= new Date().toISOString()) throw new CatalogError('A data de término já passou.');
   const result = id
-    ? await db.prepare('UPDATE store_notices SET text=?,link=? WHERE id=?').bind(text, link, id).run()
+    ? await db.prepare('UPDATE store_notices SET text=?,link=?,ends_at=? WHERE id=?').bind(text, link, ends, id).run()
     // Aviso novo entra por último; a ordem muda em "Ordenar".
-    : await db.prepare(`INSERT INTO store_notices(id,text,link,position)
-      VALUES(?,?,?,(SELECT min(9999, coalesce(max(position), 0) + 1) FROM store_notices))`)
-      .bind(crypto.randomUUID(), text, link).run();
+    : await db.prepare(`INSERT INTO store_notices(id,text,link,ends_at,position)
+      VALUES(?,?,?,?,(SELECT min(9999, coalesce(max(position), 0) + 1) FROM store_notices))`)
+      .bind(crypto.randomUUID(), text, link, ends).run();
   if (!result.meta.changes) throw new CatalogError('Aviso indisponível.');
 }

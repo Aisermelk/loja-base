@@ -118,7 +118,27 @@ Em Pedidos, o chip **Pagos sem etiqueta** mostra os pedidos dos Correios que ain
 
 ## Modelo da loja (só suporte)
 
-O **Modelo visual** (Padrão, Moda e Vestuário, Joias e Acessórios) fica em **Controle › Modelo**, junto do plano: o botão **Trocar** abre a lista de modelos, que cresce quando entrarem modelos novos. Ele e só aparece para quem entra com a chave de suporte (agência). Para o proprietário a aba não existe e o servidor recusa a troca.
+O **Modelo visual** (Padrão, Moda e Vestuário, Joias e Acessórios, Eletroeletrônicos) fica em **Controle › Modelo**, junto do plano: o botão **Trocar** abre a lista de modelos, que cresce quando entrarem modelos novos. Ele só aparece para quem entra com a chave de suporte (agência). Para o proprietário a aba não existe e o servidor recusa a troca.
+
+## Modelo da loja: Eletroeletrônicos
+
+Em **Controle › Modelo › Modelo visual › Trocar**, a opção **Eletroeletrônicos** parte do Padrão e muda o visual da loja inteira (estilos em `src/styles/electro.css`, cores em `theme.css`, variáveis `--electro-*`):
+
+- **Topo escuro** com a logo à esquerda, **busca larga** no centro (no celular vira a lupa) e as categorias numa linha embaixo.
+- **Banner dividido**: com "Mostrar texto" ligado no destaque, o texto (chamada, título, frase e botão) fica à esquerda no fundo escuro e a foto do produto à direita; no celular o texto vem em cima.
+- **Cartões** com fundo cinza, foto em branco, **marca** pequena acima do nome, etiquetas arredondadas e preço grande.
+- **Faixas de preço em botões** (Extras › Blocos), sem foto.
+- **Produto**: as 4 primeiras linhas da ficha técnica em destaque ao lado da compra; a aba Especificações vem primeiro e aberta; variações (voltagem, cor) em botões arredondados. O editor sugere Modelo, Voltagem, Potência, Garantia, Conectividade, Bateria…
+
+Funções novas que valem para **todos os modelos** (tudo desligado ou vazio por padrão; migração `0043_electronics_blocks.sql`):
+
+- **Marca do produto** (Editor › Especificações): aparece acima do nome no cartão e na página, entra na ficha técnica e na busca, e vai junto ao duplicar.
+- **Aviso com término** (Extras › Avisos › Termina em, horário de Brasília): mostra a contagem regressiva (dias, horas, minutos, segundos) e o aviso sai sozinho da faixa quando termina.
+- **Como comprar** (Extras › Blocos): até 6 passos com ícone, título e frase.
+- **Depoimentos** (Extras › Blocos): nome, detalhe (produto · cidade), texto e estrelas; em **Ajustes**, título e uma nota geral opcional (ex.: "9,2/10 · média no Reclame Aqui"). Use só avaliações reais.
+- **Perguntas frequentes** (Extras › Blocos): pergunta e resposta, uma pode ficar **em destaque** num cartão ao lado; em **Ajustes**, título e o botão "Chamar no WhatsApp". As perguntas também vão para o Google (dados estruturados FAQPage).
+
+Cada bloco tem botão liga/desliga por item, Ordenar (arrastar) e editar/excluir no menu ⋯, e só aparece na página inicial com pelo menos um item ligado.
 
 ## Modelo da loja: Moda e Vestuário
 

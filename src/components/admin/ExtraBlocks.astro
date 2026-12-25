@@ -1,0 +1,165 @@
+---
+// Extras › Blocos: Como comprar, Depoimentos e Perguntas frequentes. Cada bloco só aparece na loja com itens ligados.
+import { env } from 'cloudflare:workers';
+import { extraBlocksAdmin } from '../../modules/admin/extra-blocks';
+import { benefitIcons } from '../../modules/shop/blocks';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
+interface Props { form?: FormData }
+const { form } = Astro.props;
+const { faqs, steps, reviews, options } = await extraBlocksAdmin(env.DB);
+const action = String(form?.get('action') ?? '');
+const sentId = String(form?.get('id') ?? '');
+const sentFor = (kind: string, id = '') => form && action === kind && sentId === id ? form : undefined;
+const field = (sent: FormData | undefined, key: string, fallback: unknown) => String(sent?.get(key) ?? fallback ?? '');
+const on = (items: { active: number }[]) => items.filter(item => item.active).length;
+const lists = [
+  { kind: 'step', group: 'steps', title: options.stepsTitle, items: steps.map(item => ({ ...item, name: item.title, sub: benefitIcons[item.icon] + (item.text ? ' · ' + item.text : '') })),
+    empty: 'Passo a passo com ícones: escolha, pague, separamos, entregamos.', add: '+ Novo passo', unit: ['passo', 'passos'] },
+  { kind: 'review', group: 'reviews', title: options.reviewsTitle, items: reviews.map(item => ({ ...item, name: item.name, sub: '★'.repeat(item.stars) + (item.detail ? ' · ' + item.detail : '') })),
+    empty: 'Avaliações reais de clientes, com estrelas.', add: '+ Novo depoimento', unit: ['depoimento', 'depoimentos'] },
+  { kind: 'faq', group: 'faqs', title: options.faqTitle, items: faqs.map(item => ({ ...item, name: item.question, sub: (item.featured ? 'Em destaque · ' : '') + item.answer.slice(0, 90) })),
+    empty: 'Perguntas que os clientes sempre fazem, com a resposta.', add: '+ Nova pergunta', unit: ['pergunta', 'perguntas'] },
+] as const;
+const settingsSent = { step: sentFor('steps_settings'), review: sentFor('reviews_settings'), faq: sentFor('faq_settings') };
+---
+{lists.map(list => (
+  <>
+    <div class="block-title"><h2>{list.title}</h2><button type="button" class="secondary small" data-open={'sheet-' + list.kind + '-settings'}>{list.kind === 'step' ? 'Renomear' : 'Ajustes'}</button></div>
+    <div class="list-head">
+      <p class="muted">{list.items.length ? `${on(list.items)} de ${list.items.length} ${list.items.length === 1 ? list.unit[0] : list.unit[1]} ligados` : list.empty}</p>
+      <div class="row">
+        {list.items.length > 1 && <button type="button" class="secondary" data-open={'sheet-order-' + list.group}>Ordenar</button>}
+        <button type="button" data-open={'sheet-' + list.kind + '-new'}>{list.add}</button>
+      </div>
+    </div>
+    {list.items.length > 0 && (
+      <ul class="rows">
+        {list.items.map(item => (
+          <li>
+            <div class="main"><strong>{item.name}</strong><small class="muted">{item.sub}</small></div>
+            <div class="side">
+              <form method="post" data-autosubmit>
+                <input type="hidden" name="action" value={list.kind + '_toggle'} />
+                <input type="hidden" name="id" value={item.id} />
+                <label class="switch" title="Mostrar na loja"><input type="checkbox" name="active" value="1" checked={!!item.active} /><span class="sr-only">Mostrar {item.name}</span></label>
+                <noscript><button class="secondary">Salvar</button></noscript>
+              </form>
+              <details class="more">
+                <summary aria-label={'Ações de ' + item.name}><Icon name="more" /></summary>
+                <div>
+                  <button type="button" data-open={'sheet-' + list.kind + '-' + item.id}>Editar</button>
+                  <form method="post" data-confirm={'Excluir "' + item.name + '"?'}>
+                    <input type="hidden" name="action" value={list.kind + '_delete'} />
+                    <input type="hidden" name="id" value={item.id} />
+                    <button class="danger">Excluir</button>
+                  </form>
+                </div>
+              </details>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+    <SortSheet id={'sheet-order-' + list.group} title={'Ordenar ' + list.unit[1]} group={list.group} items={list.items.map(item => ({ id: item.id, name: item.name }))} />
+  </>
+))}
+
+<Sheet id="sheet-step-settings" title="Título do passo a passo" open={!!settingsSent.step} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="steps_settings" />
+    <label>Título <input name="title" required maxlength="60" value={field(settingsSent.step, 'title', options.stepsTitle)} /></label>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-review-settings" title="Depoimentos" open={!!settingsSent.review} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="reviews_settings" />
+    <label>Título <input name="title" required maxlength="60" value={field(settingsSent.review, 'title', options.reviewsTitle)} /></label>
+    <label>Nota geral (opcional) <input name="score" maxlength="12" placeholder="8,3/10" value={field(settingsSent.review, 'score', options.reviewsScore)} /></label>
+    <label>Frase da nota (opcional) <input name="note" maxlength="120" placeholder="Nota média no Reclame Aqui nos últimos 12 meses" value={field(settingsSent.review, 'note', options.reviewsNote)} /></label>
+    <p class="muted">Use só avaliações e notas reais, que a loja possa comprovar.</p>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+<Sheet id="sheet-faq-settings" title="Perguntas frequentes" open={!!settingsSent.faq} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="faq_settings" />
+    <label>Título <input name="title" required maxlength="60" value={field(settingsSent.faq, 'title', options.faqTitle)} /></label>
+    <label class="library-choice"><input type="checkbox" name="whatsapp" value="1" checked={settingsSent.faq ? settingsSent.faq.get('whatsapp') === '1' : options.faqWhatsapp} />
+      Mostrar o botão "Chamar no WhatsApp" embaixo</label>
+    <small class="muted">O botão usa o WhatsApp de Configurações › Dados.</small>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+{[undefined, ...steps].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('step', id);
+  return (
+    <Sheet id={'sheet-step-' + (id || 'new')} title={item ? 'Editar passo' : 'Novo passo'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="step" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Ícone
+          <select name="icon" required>
+            {Object.entries(benefitIcons).map(([key, label]) => <option value={key} selected={key === field(sent, 'icon', item?.icon ?? 'search')}>{label}</option>)}
+          </select>
+        </label>
+        <label>Título <input name="title" required maxlength="60" placeholder="Você escolhe o produto" value={field(sent, 'title', item?.title)} /></label>
+        <label>Frase (opcional) <textarea name="text" maxlength="160" rows="2" placeholder="Pague no Pix ou no cartão, em poucos cliques.">{field(sent, 'text', item?.text)}</textarea></label>
+        <small class="muted">Até 6 passos.</small>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+{[undefined, ...reviews].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('review', id);
+  const stars = field(sent, 'stars', item?.stars ?? 5);
+  return (
+    <Sheet id={'sheet-review-' + (id || 'new')} title={item ? 'Editar depoimento' : 'Novo depoimento'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="review" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Nome <input name="name" required maxlength="60" placeholder="Ana S." value={field(sent, 'name', item?.name)} /></label>
+        <label>Detalhe (opcional) <input name="detail" maxlength="80" placeholder="Fone Bluetooth · Belo Horizonte, MG" value={field(sent, 'detail', item?.detail)} /></label>
+        <label>Depoimento <textarea name="text" required maxlength="300" rows="3">{field(sent, 'text', item?.text)}</textarea></label>
+        <fieldset class="segmented">
+          <legend>Estrelas</legend>
+          {[5, 4, 3, 2, 1].map(n => <label><input type="radio" name="stars" value={n} checked={stars === String(n)} /><span>{n} ★</span></label>)}
+        </fieldset>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+{[undefined, ...faqs].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('faq', id);
+  return (
+    <Sheet id={'sheet-faq-' + (id || 'new')} title={item ? 'Editar pergunta' : 'Nova pergunta'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="faq" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Pergunta <input name="question" required maxlength="160" placeholder="Em quanto tempo recebo?" value={field(sent, 'question', item?.question)} /></label>
+        <label>Resposta <textarea name="answer" required maxlength="1000" rows="5">{field(sent, 'answer', item?.answer)}</textarea></label>
+        <label class="library-choice"><input type="checkbox" name="featured" value="1" checked={sent ? sent.get('featured') === '1' : !!item?.featured} />
+          Em destaque (a mais feita, aparece em um cartão ao lado)</label>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+<style>
+  .block-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; }
+  .block-title h2 { margin: 0; font-size: 1.05rem; }
+  .block-title button { min-height: 0; padding: 4px 10px; font-size: .8rem; }
+</style>

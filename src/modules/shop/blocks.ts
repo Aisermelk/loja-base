@@ -2,12 +2,18 @@
 export type Benefit = { id: string; icon: BenefitIcon; title: string; text: string; position: number; active: number };
 export type PriceRange = { id: string; label: string; min_cents: number; max_cents: number | null; image_id: string | null; position: number };
 export type About = { enabled: number; kicker: string; title: string; text: string; cta: string; link: string | null; image_id: string | null; video_id?: string | null };
-export type HomeOptions = { rangesTitle: string; newsletter: boolean; newsletterTitle: string; newsletterText: string; benefitsStyle: 'strip' | 'cards' };
+export type HomeOptions = { rangesTitle: string; newsletter: boolean; newsletterTitle: string; newsletterText: string; benefitsStyle: 'strip' | 'cards';
+  /** Perguntas frequentes, Como comprar e Depoimentos: títulos, botão do WhatsApp e nota geral opcional. */
+  faqTitle: string; faqWhatsapp: boolean; stepsTitle: string; reviewsTitle: string; reviewsScore: string; reviewsNote: string };
+export type Faq = { id: string; question: string; answer: string; featured: number; position: number; active: number };
+export type Step = { id: string; icon: BenefitIcon; title: string; text: string; position: number; active: number };
+export type Review = { id: string; name: string; detail: string; text: string; stars: number; position: number; active: number };
 
 export const benefitIcons = {
   truck: 'Entrega', card: 'Cartão', swap: 'Troca', seal: 'Garantia', gift: 'Presente',
   shield: 'Segurança', star: 'Estrela', whatsapp: 'WhatsApp', pin: 'Local', tag: 'Etiqueta',
   sparkle: 'Brilho', moon: 'Lua', diamond: 'Diamante', heart: 'Coração', leaf: 'Folha',
+  phone: 'Celular', bolt: 'Energia', box: 'Caixa', check: 'Confirmado', chat: 'Conversa', search: 'Busca', user: 'Pessoa',
 } as const;
 export type BenefitIcon = keyof typeof benefitIcons;
 
@@ -17,10 +23,17 @@ export const defaultHome: HomeOptions = {
   newsletterTitle: 'Receba as novidades',
   newsletterText: 'Lançamentos e ofertas direto no seu e-mail.',
   benefitsStyle: 'strip',
+  faqTitle: 'Perguntas frequentes',
+  faqWhatsapp: false,
+  stepsTitle: 'Como comprar',
+  reviewsTitle: 'O que dizem nossos clientes',
+  reviewsScore: '',
+  reviewsNote: '',
 };
 export const emptyAbout: About = { enabled: 0, kicker: '', title: '', text: '', cta: '', link: null, image_id: null };
 export const benefitOrder = 'position, rowid';
 export const rangeOrder = 'position, min_cents, rowid';
+export const blockOrder = 'position, rowid';
 
 export function readHome(value: string | null | undefined): HomeOptions {
   if (!value) return defaultHome;
@@ -30,13 +43,19 @@ export function readHome(value: string | null | undefined): HomeOptions {
 
 /** Tudo o que a página inicial precisa dos blocos, numa ida só ao banco. */
 export async function homeBlocks(db: D1Database) {
-  const [benefits, ranges, about, options] = await db.batch([
+  const [benefits, ranges, about, options, faqs, steps, reviews] = await db.batch([
     db.prepare(`SELECT * FROM store_benefits WHERE active=1 ORDER BY ${benefitOrder} LIMIT 8`),
     db.prepare(`SELECT * FROM price_ranges ORDER BY ${rangeOrder} LIMIT 8`),
     db.prepare('SELECT * FROM store_about WHERE id=1 AND enabled=1'),
     db.prepare("SELECT value FROM integration_settings WHERE name='home_blocks'"),
+    db.prepare(`SELECT * FROM store_faqs WHERE active=1 ORDER BY featured DESC, ${blockOrder} LIMIT 30`),
+    db.prepare(`SELECT * FROM store_steps WHERE active=1 ORDER BY ${blockOrder} LIMIT 6`),
+    db.prepare(`SELECT * FROM store_reviews WHERE active=1 ORDER BY ${blockOrder} LIMIT 12`),
   ]);
   return {
+    faqs: (faqs?.results ?? []) as Faq[],
+    steps: (steps?.results ?? []) as Step[],
+    reviews: (reviews?.results ?? []) as Review[],
     benefits: (benefits?.results ?? []) as Benefit[],
     ranges: (ranges?.results ?? []) as PriceRange[],
     about: ((about?.results ?? [])[0] as About | undefined) ?? null,

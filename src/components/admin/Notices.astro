@@ -1,7 +1,7 @@
 ---
 // Extras › Avisos: frases da faixa do topo da loja. Switch liga e desliga; "+ Novo aviso" e "Editar" abrem o pop-up.
 import { env } from 'cloudflare:workers';
-import { notices } from '../../modules/shop/notices';
+import { notices, utcToBrasilia } from '../../modules/shop/notices';
 import Icon from './Icon.astro';
 import Sheet from './Sheet.astro';
 import SortSheet from './SortSheet.astro';
@@ -27,7 +27,7 @@ const active = rows.filter(row => row.active).length;
       <li>
         <div class="main">
           <strong>{row.text}</strong>
-          <small class="muted">{row.link ?? 'Sem link'}</small>
+          <small class="muted">{row.link ?? 'Sem link'}{row.ends_at && ' · ' + (row.ends_at > new Date().toISOString() ? 'termina em ' + new Date(row.ends_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : 'encerrado')}</small>
         </div>
         <div class="side">
           <form method="post" data-autosubmit>
@@ -68,6 +68,10 @@ const active = rows.filter(row => row.active).length;
         <label>Link (opcional)
           <input name="link" maxlength="300" value={String(sent?.get('link') ?? editing?.link ?? '')} placeholder="/?vitrine=ofertas" />
           <small class="muted">Página da loja (começando com /) ou endereço https.</small>
+        </label>
+        <label>Termina em (opcional)
+          <input name="ends_at" type="datetime-local" value={String(sent?.get('ends_at') ?? utcToBrasilia(editing?.ends_at ?? null))} />
+          <small class="muted">Horário de Brasília. Mostra a contagem regressiva no aviso e ele some sozinho quando termina.</small>
         </label>
         <div class="sheet-foot"><button>Salvar</button></div>
       </form>

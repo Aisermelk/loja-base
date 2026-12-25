@@ -157,6 +157,11 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
     <div class="tab stack" data-tab="specs">
       <p class="muted">Ficha técnica, como na Shopee. Aparece em uma tabela na página do produto.</p>
       <label>
+        Marca <span class="muted">(opcional)</span>
+        <input name="brand" maxlength="60" placeholder="Ex.: Samsung" value={field('brand', product?.brand ?? undefined)} />
+        <small class="muted">Aparece pequena acima do nome, no cartão e na página do produto.</small>
+      </label>
+      <label>
         Material <span class="muted">(opcional)</span>
         <input name="material" maxlength="120" placeholder="Ex.: Prata 925" value={field('material', product?.material)} />
         <small class="muted">Primeira linha da ficha. Também aparece embaixo do nome e no cartão do produto.</small>

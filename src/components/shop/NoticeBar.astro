@@ -7,6 +7,14 @@ import type { Notice } from '../../modules/shop/notices';
 interface Props { items: Notice[] }
 const { items } = Astro.props;
 const many = items.length > 1;
+// Contagem regressiva (aviso com "Termina em"): já sai calculada do servidor e o script atualiza a cada segundo.
+const now = Date.now();
+const parts = (ends: string) => {
+  const left = Math.max(0, Math.floor((Date.parse(ends) - now) / 1000));
+  return [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+};
+const units = ['d', 'h', 'm', 's'];
+const pad = (n: number) => String(n).padStart(2, '0');
 ---
 {items.length > 0 && (
   <aside class="notice-bar" aria-label="Avisos da loja" data-notices>
@@ -14,9 +22,14 @@ const many = items.length > 1;
     <div class="notice-track" aria-live="off">
       {items.map((item, index) => {
         const external = !!item.link && !item.link.startsWith('/');
+        const clock = item.ends_at && (
+          <span class="notice-clock" data-ends={item.ends_at} role="timer" aria-label="Tempo restante">
+            {parts(item.ends_at).map((n, i) => <b>{pad(n)}{units[i]}</b>)}
+          </span>
+        );
         return item.link
-          ? <a href={item.link} hidden={index > 0} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{item.text}</a>
-          : <span hidden={index > 0}>{item.text}</span>;
+          ? <a href={item.link} hidden={index > 0} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{item.text}{clock}</a>
+          : <span hidden={index > 0}>{item.text}{clock}</span>;
       })}
     </div>
     {many && <button type="button" class="bare" data-step="1" aria-label="Próximo aviso"><Icon name="arrow" size={14} /></button>}
@@ -25,13 +38,37 @@ const many = items.length > 1;
 
 <script>
   const bar = document.querySelector<HTMLElement>('[data-notices]');
-  const items = bar ? [...bar.querySelectorAll<HTMLElement>('.notice-track > *')] : [];
+  let items = bar ? [...bar.querySelectorAll<HTMLElement>('.notice-track > *')] : [];
+  const clocks = bar ? [...bar.querySelectorAll<HTMLElement>('[data-ends]')] : [];
+  if (bar && clocks.length) {
+    const tick = () => {
+      for (const clock of clocks) {
+        if (!clock.isConnected) continue;
+        const left = Math.floor((Date.parse(clock.dataset.ends!) - Date.now()) / 1000);
+        if (left <= 0) {
+          // Terminou: o aviso sai da faixa (e a faixa some se era o único).
+          const item = clock.closest<HTMLElement>('.notice-track > *')!;
+          const wasShown = !item.hidden;
+          item.remove();
+          items = items.filter(other => other !== item);
+          if (!items.length) bar.remove();
+          else if (wasShown) items[0]!.hidden = false;
+          continue;
+        }
+        const values = [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+        clock.querySelectorAll('b').forEach((box, i) => { box.textContent = String(values[i]).padStart(2, '0') + 'dhms'[i]; });
+      }
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
   if (bar && items.length > 1) {
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
     let paused = false;
     let timer = 0;
     const show = (index: number) => {
+      if (!items.length) return;
       current = (index + items.length) % items.length;
       items.forEach((item, i) => { item.hidden = i !== current; });
       schedule();
@@ -72,6 +109,12 @@ const many = items.length > 1;
   .notice-track { min-width: 0; flex: 0 1 auto; }
   .notice-track > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notice-track > [hidden] { display: none; }
+  .notice-clock { display: inline-flex; gap: 4px; margin-left: 10px; vertical-align: middle; }
+  .notice-clock b { min-width: 34px; padding: 1px 6px; border-radius: 5px; background: var(--color-surface); color: var(--color-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) {
+    .notice-track > :has(.notice-clock) { white-space: normal; }
+    .notice-clock { display: flex; justify-content: center; margin: 4px 0 2px; }
+  }
   .notice-track a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   .notice-bar button {
     flex: none;
