@@ -1,4 +1,5 @@
 import { priceFilter } from './blocks.ts';
+import { branchProducts } from './demo.ts';
 import { store } from '../../config/store.ts';
 
 const currency = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
@@ -40,7 +41,8 @@ export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_im
 export const cardExtras = `p.material, p.brand, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
   WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges`;
 
-export async function collection(db: D1Database, params: URLSearchParams) {
+/** branch: só na loja de demonstração, os produtos do ramo do modelo (veja demo.ts). */
+export async function collection(db: D1Database, params: URLSearchParams, branch?: string | null) {
   const q = (params.get('q') ?? '').trim().slice(0, 100);
   const size = (params.get('tamanho') ?? '').slice(0, 16);
   const color = (params.get('cor') ?? '').slice(0, 40);
@@ -58,7 +60,7 @@ export async function collection(db: D1Database, params: URLSearchParams) {
   const sortPrefix = sort && Object.hasOwn(ordering, sort)
     ? ordering[sort as keyof typeof ordering]
     : 'p.collection_position ASC NULLS LAST, ';
-  const where = ["p.status='published'", "p.deleted_at IS NULL"];
+  const where = ["p.status='published'", "p.deleted_at IS NULL" + branchProducts(branch)];
   if (category === 'ofertas') where.push('p.compare_at_cents IS NOT NULL');
   if (category === 'destaques') where.push(highlighted);
   const args: (string | number)[] = [];
@@ -136,18 +138,18 @@ export const inStock = 'EXISTS(SELECT 1 FROM variants v WHERE v.product_id=p.id 
 const highlighted = 'EXISTS(SELECT 1 FROM storefront_highlights h WHERE h.product_id=p.id)';
 const onOffer = 'p.compare_at_cents > p.price_cents';
 
-export async function showcaseOffers(db: D1Database) {
+export async function showcaseOffers(db: D1Database, branch?: string | null) {
   return (await db.prepare(`SELECT p.id,p.name,p.price_cents,p.compare_at_cents,
     coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) AS cover
-    FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}
+    FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}${branchProducts(branch)}
     ORDER BY ${highlighted} DESC,p.created_at DESC,p.rowid DESC LIMIT 4`).all<Offer>()).results;
 }
 
-export async function showcaseAvailability(db: D1Database) {
+export async function showcaseAvailability(db: D1Database, branch?: string | null) {
   const row = await db.prepare(`SELECT
     EXISTS(SELECT 1 FROM storefront_highlights h LEFT JOIN products p ON p.id=h.product_id
-      WHERE h.image_id IS NULL AND p.status='published' AND p.deleted_at IS NULL) AS highlights,
-    EXISTS(SELECT 1 FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}) AS offers`)
+      WHERE h.image_id IS NULL AND p.status='published' AND p.deleted_at IS NULL${branchProducts(branch)}) AS highlights,
+    EXISTS(SELECT 1 FROM products p WHERE p.status='published' AND ${onOffer} AND ${inStock}${branchProducts(branch)}) AS offers`)
     .first<{ highlights: number; offers: number }>();
   return { highlights: !!row?.highlights, offers: !!row?.offers };
 }

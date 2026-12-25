@@ -88,3 +88,25 @@ test('modelo Eletroeletrônicos e marca do produto (cartão, página, busca e c�
   assert.deepEqual(found.items.map(item => [item.name, item.brand]), [['Fone Pulse', 'Sony']]);
   assert.equal(duplicateForm({ ...saved, units: 2, variants: 1 }, [], [], []).get('brand'), 'Sony');
 });
+
+test('loja de demonstração: cada modelo mostra só os produtos do seu ramo', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const { saveTerm } = await import('../src/modules/catalog/taxonomy.ts');
+  const { usedCategories } = await import('../src/modules/catalog/taxonomy.ts');
+  const { branchProducts, demoBranches } = await import('../src/modules/shop/demo.ts');
+  const photo = '22222222-2222-4222-8222-222222222222';
+  sqlite.exec(`INSERT INTO media(id,name,mime,bytes) VALUES('${photo}','foto.webp','image/webp',10)`);
+  await saveTerm(db, form({ type: 'categories', name: 'Eletrônicos' }));
+  await saveTerm(db, form({ type: 'categories', name: 'Joias' }));
+  const cat = name => sqlite.prepare('SELECT id FROM categories WHERE name=?').get(name).id;
+  await saveTerm(db, form({ type: 'categories', name: 'Áudio', parent_id: cat('Eletrônicos') }));
+  let n = 1;
+  for (const [name, category] of [['Fone', 'Áudio'], ['Colar', 'Joias']])
+    await saveProductWithImages({ DB: db }, form({ cover: photo, name, price: '10', status: 'published', sku: 'S' + n++, color: 'A', size: 'U', stock: '1', variant_id: '', category_id: cat(category) }));
+  const names = async branch => (await collection(db, new URLSearchParams(), branch)).items.map(item => item.name).sort();
+  assert.deepEqual(await names(null), ['Colar', 'Fone']);
+  assert.deepEqual(await names(demoBranches.eletro), ['Fone']);
+  assert.deepEqual(await names(demoBranches.joias), ['Colar']);
+  assert.deepEqual((await usedCategories(db, false, demoBranches.eletro)).map(term => term.name).sort(), ['Eletrônicos', 'Áudio'].sort());
+  assert.equal(branchProducts("x' OR 1=1 --"), '');
+});

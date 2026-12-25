@@ -1,4 +1,5 @@
 import { searchMetadata } from '../shop/optimization.ts';
+import { branchCategories } from '../shop/demo.ts';
 import { categoryOrder, tagOrder } from './order.ts';
 import { CatalogError } from './input.ts';
 
@@ -24,11 +25,11 @@ export async function taxonomy(db: D1Database) {
   return { categories: groupCategories(categoryRows.results), tags: tagRows.results };
 }
 
-export async function usedCategories(db: D1Database, includeFeatured = false) {
+export async function usedCategories(db: D1Database, includeFeatured = false, branch?: string | null) {
   const rows = await db.prepare(`WITH visible AS (
-    SELECT c.id,c.parent_id FROM categories c WHERE (?=1 AND c.is_featured=1) OR EXISTS (
+    SELECT c.id,c.parent_id FROM categories c WHERE ((?=1 AND c.is_featured=1) OR EXISTS (
       SELECT 1 FROM products p WHERE p.category_id=c.id AND p.status='published' AND p.deleted_at IS NULL
-    )
+    ))${branchCategories(branch)}
   )
   SELECT * FROM categories WHERE id IN (SELECT id FROM visible UNION SELECT parent_id FROM visible)
   ORDER BY ${categoryOrder}`).bind(Number(includeFeatured)).all<Category>();

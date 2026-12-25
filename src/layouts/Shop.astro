@@ -14,6 +14,7 @@ import CartDrawer from '../components/shop/CartDrawer.astro';
 import { footerColumns, footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
 import { display as displayOptions, templates } from '../modules/shop/display';
+import { demoBranches } from '../modules/shop/demo';
 import { readFavorites } from '../modules/shop/favorites';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
@@ -33,12 +34,13 @@ interface Props {
   };
 }
 const { publicPage } = Astro.props;
+const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
 const [config, cart, optimize, showcase, categories, activeNotices, display, pages, columns] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
-  Astro.props.showcaseLinks ?? showcaseAvailability(env.DB),
-  Astro.props.menuCategories ?? usedCategories(env.DB, true),
+  Astro.props.showcaseLinks ?? showcaseAvailability(env.DB, branch),
+  Astro.props.menuCategories ?? usedCategories(env.DB, true, branch),
   notices(env.DB, true),
   displayOptions(env.DB, Astro.locals.preview),
   footerPages(env.DB),

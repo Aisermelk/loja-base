@@ -1,4 +1,5 @@
 import { highlightOrder } from '../catalog/order.ts';
+import { branchProducts } from './demo.ts';
 import { cardExtras, cardPhotos, inStock, type Card } from './catalog.ts';
 
 export type Highlight = {
@@ -35,12 +36,12 @@ export async function highlights(db: D1Database) {
 
 // Destaque com imagem vira banner da página inicial (um fixo, dois ou mais em carrossel);
 // destaque só com produto aparece como cartão na faixa "Destaques".
-export async function showcaseHighlights(db: D1Database) {
+export async function showcaseHighlights(db: D1Database, branch?: string | null) {
   const { results } = await db.prepare(`SELECT h.title,h.image_id,h.mobile_image_id,h.video_id,h.placement,h.product_id AS linked,h.show_text,h.kicker,h.body,h.cta,h.text_tone,
     p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,1 AS is_featured,${cardPhotos},${cardExtras},${inStock} AS available
     FROM storefront_highlights h LEFT JOIN products p
       ON p.id=h.product_id AND p.status='published' AND p.deleted_at IS NULL
-    WHERE p.id IS NOT NULL OR h.image_id IS NOT NULL
+    WHERE (p.id IS NOT NULL OR h.image_id IS NOT NULL)${branch ? branchProducts(branch) : ''}
     ORDER BY h.position, h.rowid DESC LIMIT 16`).all<
       { title: string; image_id: string | null; mobile_image_id: string | null; video_id: string | null; linked: string | null;
         show_text: number; kicker: string; body: string; cta: string; text_tone: 'dark' | 'light'; placement: 'banner' | 'card' } & (Card | { id: null })

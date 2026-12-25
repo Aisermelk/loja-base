@@ -15,13 +15,16 @@ import { collection, money, photo, showcaseOffers } from '../modules/shop/catalo
 import { display as displayOptions } from '../modules/shop/display';
 import { homeBlocks } from '../modules/shop/blocks';
 import { features } from '../config/store';
+import { demoBranches } from '../modules/shop/demo';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
+// Loja de demonstração: cada modelo mostra os produtos do seu ramo.
+const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
 const [config, data, categoriesList, highlights, offers, display, blocks] = await Promise.all([
-  settings(env.DB), collection(env.DB, params), usedCategories(env.DB, true),
-  isHome ? showcaseHighlights(env.DB) : { hero: [], cards: [], promos: [] },
-  isHome ? showcaseOffers(env.DB) : [],
+  settings(env.DB), collection(env.DB, params, branch), usedCategories(env.DB, true, branch),
+  isHome ? showcaseHighlights(env.DB, branch) : { hero: [], cards: [], promos: [] },
+  isHome ? showcaseOffers(env.DB, branch) : [],
   displayOptions(env.DB, Astro.locals.preview),
   isHome ? homeBlocks(env.DB) : null,
 ]);
@@ -51,7 +54,7 @@ const canIndex = [...params.keys()].every(key => key === 'categoria' || key === 
 const featuredCategories = isHome ? categoriesList.filter(term => term.is_featured) : [];
 // Modelo Joias e Acessórios: página inicial em seções (banner, categorias, Lançamentos, Sobre, Destaques, faixas de preço).
 const jewel = display.template === 'joias';
-const launches = jewel && isHome ? (await collection(env.DB, new URLSearchParams('ordem=recentes'))).items.slice(0, 4) : [];
+const launches = jewel && isHome ? (await collection(env.DB, new URLSearchParams('ordem=recentes'), branch)).items.slice(0, 4) : [];
 const showCircles = featuredCategories.length > 0 && (display.circles || jewel);
 const link = (n: number) => {
   const values = new URLSearchParams(params);

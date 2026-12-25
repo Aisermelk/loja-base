@@ -51,6 +51,7 @@ A loja-base fica publicada em `https://ezerloja.aisermelk.workers.dev`, com Work
 Em `https://loja-modelos.aisermelk.workers.dev` fica uma cópia da loja-base com **produtos de exemplo** (ilustrações, sem nenhum dado de cliente), para mostrar os modelos visuais:
 
 - `/?modelo=padrao`, `/?modelo=moda`, `/?modelo=joias` e `/?modelo=eletro` abrem cada modelo; a escolha fica no navegador enquanto a pessoa navega, e uma barra pequena embaixo troca de modelo.
+- Cada modelo mostra só os produtos do seu ramo, pela categoria principal (e subcategorias): Padrão → `casa-e-decoracao`, Moda → `moda`, Joias → `joias`, Eletroeletrônicos → `eletronicos` (lista em `src/modules/shop/demo.ts`). Banners e ofertas seguem o produto vinculado.
 - A troca pelo link só existe com a variável `TEMPLATE_PREVIEW=1`, definida apenas em `wrangler.demo.jsonc`. Nas lojas das clientes o `?modelo=` é ignorado.
 - Plano Catálogo (sem conta de comprador nem pedidos) e sem painel: não há `ADMIN_VERIFIER`, então `/admin` responde 404.
 - Worker `loja-modelos`, D1 `loja-modelos-db` e R2 `loja-modelos-storage`. Para atualizar com a base: `npx wrangler d1 migrations apply DB --remote -c wrangler.demo.jsonc` (se houver migração nova) e `npm run deploy:demo`.
