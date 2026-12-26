@@ -1,4 +1,6 @@
 ---
+import { monthlyNote, subscriptionSettings } from '../modules/checkout/asaas-subscription';
+import { payment } from '../modules/checkout/pix';
 import { env } from 'cloudflare:workers';
 import Shop from '../layouts/Shop.astro';
 import Icon from '../components/shop/Icon.astro';
@@ -36,6 +38,7 @@ if (cart.adjusted && !(await saveCart(env.DB, Astro.cookies, Astro.url, cart.bag
   return Astro.redirect('/carrinho/?aviso=conflict', 303);
 const code = cart.adjusted ? 'adjusted' : (Astro.url.searchParams.get('aviso') ?? '');
 const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof messages] : '';
+const autoMonthly = cart.monthly > 0 && plan.orders && (await payment(env.DB)).method !== 'pix' && (await subscriptionSettings(env.DB)).enabled;
 ---
 
 <Shop title="Sacola" cart={cart}>
@@ -121,7 +124,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
             </p>
             <strong>{money(cart.subtotal)}</strong>
           </div>
-          {cart.monthly > 0 && <div class="between"><p>Mensalidade (cobrada à parte)</p><strong>{money(cart.monthly)}/mês</strong></div>}
+          {cart.monthly > 0 && <div class="between"><p>Mensalidade <small class="muted">({monthlyNote(autoMonthly)})</small></p><strong>{money(cart.monthly)}/mês</strong></div>}
           {coupon && coupon.discount_cents > 0 && (
             <div class="between coupon-line">
               <p>{coupon.code ? 'Cupom ' + coupon.code : coupon.label}</p>

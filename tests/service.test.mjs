@@ -152,3 +152,9 @@ test('criação interrompida libera nova tentativa depois de 10 minutos', async 
     ? Response.json({ id: 'pay_1', customer: 'cus_abc' }) : Response.json({ id: 'sub_9' }));
   assert.equal(await startSubscription(db, asaas, quote), 'sub_9');
 });
+
+test('texto da mensalidade muda com a cobrança automática', async () => {
+  const { monthlyNote } = await import('../src/modules/checkout/asaas-subscription.ts');
+  assert.equal(monthlyNote(false), 'cobrada à parte');
+  assert.match(monthlyNote(true), /Asaas, a partir da entrega/);
+});

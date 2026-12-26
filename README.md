@@ -276,7 +276,7 @@ Desligada por padrão, em **Integrações › Asaas › Mensalidade automática*
 2. cria a assinatura (`POST /v3/subscriptions`, `cycle: MONTHLY`, `billingType: UNDEFINED`, valor = soma de `quantidade × mensalidade` dos itens, primeiro vencimento em **Dias até a primeira mensalidade**, padrão 30, contados da entrega no horário de Brasília);
 3. guarda só o código da assinatura em `orders.subscription_id`. Os dados do comprador ficam no Asaas.
 
-As cobranças do mês o Asaas gera e envia sozinho; elas não mexem nos pedidos (o aviso com `subscription` é ignorado). Uma marca no pedido impede criar duas assinaturas; se o Asaas recusar, o pedido continua entregue e o detalhe mostra **Criar mensalidade** para tentar de novo (uma tentativa interrompida libera depois de 10 minutos). Cancelar ou mudar a assinatura é feito no próprio Asaas.
+As cobranças do mês o Asaas gera e envia sozinho; elas não mexem nos pedidos (o aviso com `subscription` é ignorado). Uma marca no pedido impede criar duas assinaturas; se o Asaas recusar, o pedido continua entregue e o detalhe mostra **Criar mensalidade** para tentar de novo (uma tentativa interrompida libera depois de 10 minutos). Cancelar ou mudar a assinatura é feito no próprio Asaas. Com a opção ligada e o Asaas em uso, a sacola e o checkout explicam a mensalidade como "cobrada todo mês pelo Asaas, a partir da entrega" (senão, "cobrada à parte").
 
 ### Parcelas no Asaas
 

@@ -25,6 +25,9 @@ export async function saveSubscriptionSettings(db: D1Database, form: FormData) {
     ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(JSON.stringify(next)).run();
 }
 
+/** Como a loja explica a mensalidade ao comprador: pelo Asaas, quando a cobrança automática está ligada. */
+export const monthlyNote = (auto: boolean) => auto ? 'cobrada todo mês pelo Asaas, a partir da entrega' : 'cobrada à parte';
+
 /** Data (AAAA-MM-DD, horário de Brasília) daqui a alguns dias. */
 export function dueDate(days: number, from = Date.now()) {
   return new Date(from - 3 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);

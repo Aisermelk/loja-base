@@ -17,6 +17,7 @@ import { createOrder, getOrder, getQuote, makeQuote, noDeliveryAddress, onlyNoDe
 import { deliverySettings, districts, postalOptional, shipsToAddress as shipsTo } from '../modules/checkout/delivery';
 import { activeProvider, providerLink, providerNames, providerReady, type CheckoutConfig } from '../modules/checkout/providers';
 import { payment, pixReady } from '../modules/checkout/pix';
+import { monthlyNote, subscriptionSettings } from '../modules/checkout/asaas-subscription';
 import '../styles/account.css';
 
 const { request, url, locals, cookies } = Astro;
@@ -171,6 +172,13 @@ const defaultAddress = list[0]?.id;
 const shipsToAddress = shipsTo(delivery);
 const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
 const serviceOnly = onlyNoDelivery(cart.items);
+// Mensalidade: fora do total; no Asaas com a cobrança automática ligada, o comprador sabe que ela vem depois da entrega.
+const monthly = order
+  ? (await db.prepare('SELECT coalesce(sum(quantity*monthly_cents),0) AS n FROM order_items WHERE order_id=?').bind(order.id).first<{ n: number }>())?.n ?? 0
+  : cart.monthly;
+const autoMonthly = monthly > 0 && !manual && (await subscriptionSettings(db)).enabled
+  && (order ? order.payment_provider : provider) === 'asaas';
+const monthlyLine = monthly > 0 ? 'Mensalidade ' + money(monthly) + '/mês, ' + monthlyNote(autoMonthly) : '';
 ---
 
 <Shop title={order ? 'Detalhe do pedido' : 'Finalizar compra'} cart={cart}>
@@ -188,6 +196,7 @@ const serviceOnly = onlyNoDelivery(cart.items);
         {!order.no_delivery && <p>{delivery_address.filter(Boolean).join(' · ')}</p>}
         {order.tracking && <p>Rastreio: <strong>{order.tracking}</strong></p>}
         <p>Total <strong>{money(order.total_cents)}</strong></p>
+        {monthlyLine && <p class="muted">{monthlyLine}</p>}
         {order.status === 'pending' && (order.expires > now() && !order.needs_review &&
           providerReady(config, order.payment_provider, url.origin) ? (
           <form method="post">
@@ -296,6 +305,7 @@ const serviceOnly = onlyNoDelivery(cart.items);
                   <span>Quero receber pelo WhatsApp a confirmação deste pedido quando o pagamento for aprovado.</span>
                 </label>
               </fieldset>}
+              {monthlyLine && <p class="muted">{monthlyLine}</p>}
               <button class="cta" name="action" value="order">{manual ? 'Finalizar pedido' : 'Criar pedido'}</button>
               {manual && <p class="muted">Na próxima tela você vê o Pix do pedido e envia o resumo para a loja pelo WhatsApp.</p>}
             </form>
