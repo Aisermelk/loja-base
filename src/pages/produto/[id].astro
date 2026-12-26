@@ -29,7 +29,12 @@ const related = display.related ? similar : [];
 if (!item) Astro.response.status = 404;
 const first = item?.images[0];
 const colors = [...new Set(item?.options.map((v) => v.color))];
-const sizes = [...new Set(item?.options.map((v) => v.size))].sort(sizeOrder);
+// Com nome da escolha ("Plano"…), as opções seguem a ordem em que foram cadastradas e a primeira já vem marcada.
+const choiceLabel = item?.option_label || 'Tamanho';
+const ownOrder = !!item?.option_label;
+const sizes = ownOrder ? [...new Set(item?.options.map((v) => v.size))] : [...new Set(item?.options.map((v) => v.size))].sort(sizeOrder);
+const hideColor = ownOrder && colors.length === 1;
+const service = !!item?.no_delivery;
 const options = (item?.options ?? []).map((v) => ({
   ...v,
   left: Math.max(0, v.stock - variantQuantity(cart.bag, v.id)),
@@ -144,10 +149,10 @@ const compareRows = item && compared.length ? (() => {
             {keySpecs.map(([name, value]) => <div><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>}
           {available ? (
-            <form method="post" action="/api/sacola" data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
+            <form method="post" action="/api/sacola" data-choice={choiceLabel.toLowerCase()} data-service={service ? '1' : undefined} data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
               <input name="action" value="add" type="hidden" />
               <input name="id" type="hidden" />
-              <fieldset>
+              <fieldset hidden={hideColor}>
                 <legend>Cor</legend>
                 <div class="choices">
                   {colors.map((c) => (
@@ -159,11 +164,11 @@ const compareRows = item && compared.length ? (() => {
                 </div>
               </fieldset>
               <fieldset>
-                <legend>Tamanho</legend>
+                <legend>{choiceLabel}</legend>
                 <div class="choices">
-                  {sizes.map((s) => (
+                  {sizes.map((s, i) => (
                     <label>
-                      <input type="radio" name="size" value={s} required />
+                      <input type="radio" name="size" value={s} required checked={ownOrder && i === 0} />
                       <span>{s}</span>
                     </label>
                   ))}
@@ -177,7 +182,7 @@ const compareRows = item && compared.length ? (() => {
                 </label>
               )}
               <p role="status" id="availability">
-                Selecione um tamanho.
+                {'Selecione: ' + choiceLabel.toLowerCase() + '.'}
               </p>
               <div class="buy-actions">
                 <div class="quantity">
@@ -366,11 +371,13 @@ const compareRows = item && compared.length ? (() => {
       less.disabled = !selected || Number(qty.value) <= 1;
       more.disabled = !selected || Number(qty.value) >= Number(qty.max);
       status.textContent = selected
-        ? selected.left === 1
-          ? '1 unidade disponível'
-          : selected.left + ' unidades disponíveis'
+        ? form.dataset.service
+          ? 'Disponível'
+          : selected.left === 1
+            ? '1 unidade disponível'
+            : selected.left + ' unidades disponíveis'
         : choices.some((v) => v.left > 0)
-          ? 'Selecione um tamanho.'
+          ? 'Selecione: ' + form.dataset.choice + '.'
           : choices.some((v) => v.stock > 0)
             ? 'Todas as unidades desta cor já estão na sacola.'
             : 'Cor esgotada.';

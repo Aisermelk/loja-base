@@ -174,7 +174,7 @@ export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
       `SELECT id,name,description,material,brand,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
-      summary,specs,sizes,sizes_image_id,care,returns,category_id,monthly_cents FROM products
+      summary,specs,sizes,sizes_image_id,care,returns,category_id,monthly_cents,option_label,no_delivery FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -194,11 +194,12 @@ export async function product(db: D1Database, id: string) {
       summary: string; specs: string | null; sizes: string; sizes_image_id: string | null; care: string; returns: string;
       category_id: string | null;
       monthly_cents: number | null;
+      option_label: string | null; no_delivery: number;
     }>();
   if (!item) return null;
   const [options, extra, terms, storeReturns] = await Promise.all([
     db
-      .prepare('SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color')
+      .prepare('SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color,rowid')
       .bind(item.price_cents, item.monthly_cents, id)
       .all<Option>(),
     db
@@ -215,7 +216,7 @@ export async function product(db: D1Database, id: string) {
     ...item,
     returns: item.returns || storeReturns || '',
     tags: terms.results,
-    options: options.results.sort((a, b) => sizeOrder(a.size, b.size)),
+    options: item.option_label ? options.results : options.results.sort((a, b) => sizeOrder(a.size, b.size)),
     images: [...(item.cover_id ? [item.cover_id] : []), ...extra.results.map((m) => m.media_id)],
   };
 }

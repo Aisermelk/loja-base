@@ -264,6 +264,10 @@ Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
 
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
+### Nome da escolha (no lugar de "Tamanho")
+
+No produto, **Nome da escolha (opcional)** troca "Tamanho" por outro nome, como **Plano** ou **Voltagem** (até 20 letras; migração `0049_option_label.sql`). Com o nome preenchido: as opções aparecem na ordem em que foram cadastradas (a primeira é a principal e já vem marcada), a escolha de cor some quando o produto tem uma cor só, a sacola mostra "Plano: Loja" e produtos sem entrega mostram "Disponível" em vez da quantidade em estoque. Vazio, nada muda.
+
 ### Página inicial como site
 
 Atalho para o painel da agência (opcional): com a variável `AGENCY_ADMIN_URL` (https) no Worker, o menu do painel ganha **EZER Admin**. Sem ela, nada aparece; as lojas dos clientes não a usam. A Ezer Loja já a tem em `wrangler.ezerloja.jsonc`.

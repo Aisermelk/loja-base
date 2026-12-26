@@ -15,6 +15,7 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('cost', product.cost_cents == null ? '' : price(product.cost_cents));
   if (product.no_delivery) form.set('no_delivery', '1');
   if (product.demo_url) form.set('demo_url', product.demo_url);
+  if (product.option_label) form.set('option_label', product.option_label);
   form.set('monthly', product.monthly_cents ? price(product.monthly_cents) : '');
   form.set('status', 'draft');
   form.set('shopee_url', product.shopee_url ?? '');

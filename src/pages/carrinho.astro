@@ -73,7 +73,7 @@ const autoMonthly = cart.monthly > 0 && plan.orders && (await payment(env.DB)).m
                   <a href={detail(v.product_id)}>{v.name}</a>
                 </h2>
                 <p>
-                  <span class="cap">{v.color}</span> · {v.size}
+                  {v.option_label ? <>{v.option_label}: {v.size}</> : <><span class="cap">{v.color}</span> · {v.size}</>}
                 </p>
                 {v.note && <p class="order-note">Observação: <strong>{v.note}</strong></p>}
                 <p>{money(v.price_cents)} por unidade</p>
