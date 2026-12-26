@@ -13,6 +13,7 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('price', price(product.compare_at_cents ?? product.price_cents));
   form.set('promotion_price', product.compare_at_cents ? price(product.price_cents) : '');
   form.set('cost', product.cost_cents == null ? '' : price(product.cost_cents));
+  form.set('monthly', product.monthly_cents ? price(product.monthly_cents) : '');
   form.set('status', 'draft');
   form.set('shopee_url', product.shopee_url ?? '');
   form.set('collection_position', '');
@@ -37,6 +38,8 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
     form.append('color', variant?.color ?? '');
     form.append('size', variant?.size ?? '');
     form.append('stock', '0');
+    form.append('variant_price', variant?.price_cents ? price(variant.price_cents) : '');
+    form.append('variant_monthly', variant?.monthly_cents ? price(variant.monthly_cents) : '');
   }
   return form;
 }

@@ -317,3 +317,19 @@ test('frete grátis a partir de um valor: desligado por padrão, olha o total co
   await saveFreeShipping(db, form({}));
   assert.equal((await freeShipping(db)).cents, 0);
 });
+
+test('preço da variação vale no pedido e a mensalidade aparece sem entrar no total', async t => {
+  const { db, sqlite } = fixture(t);
+  sqlite.exec(`UPDATE variants SET price_cents=129000, monthly_cents=11900;`);
+  await savePickup(db, form({ enabled: '1', address: 'Rua da Loja, 1', hours: '9h às 18h' }));
+  const quote = await makeQuote(db, {}, { id: 'b', name: 'Bia', cart: variant + '_1' }, pickupAddress);
+  const order = await createOrder(db, { id: 'b', name: 'Bia', cart: variant + '_1' }, quote, 'retirada', null, 'pix');
+  const row = sqlite.prepare('SELECT total_cents FROM orders WHERE id=?').get(order.id);
+  assert.equal(row.total_cents, 129000);
+  const item = sqlite.prepare('SELECT price_cents,monthly_cents FROM order_items WHERE order_id=?').get(order.id);
+  assert.deepEqual({ ...item }, { price_cents: 129000, monthly_cents: 11900 });
+  const text = cartSummary('Quero:', [{ name: 'Ezer Moda', color: 'Site', size: 'Catálogo', quantity: 1, price_cents: 129000, monthly_cents: 11900 }], 'EZER', 129000, 'https://ezer.test');
+  assert.match(text, /\+ R\$\s?119,00\/mês/);
+  assert.match(text, /Mensalidade: R\$\s?119,00\/mês \(cobrada à parte\)/);
+  assert.match(text, /Total: R\$\s?1\.290,00/);
+});

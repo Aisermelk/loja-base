@@ -20,6 +20,7 @@ interface Props {
 const { product, variants, media, form, categories, tags, productTags, seo = true } = Astro.props;
 const field = (key: string, fallback: string | number = '', i = 0) =>
   String(form?.getAll(key)[i] ?? fallback);
+const money = (c: number | null | undefined) => c ? (c / 100).toFixed(2).replace('.', ',') : '';
 const count = form ? Math.max(1, Math.min(50, form.getAll('sku').length)) : Math.max(variants.length, 1);
 const selected = form ? form.getAll('gallery').map(String) : Astro.props.gallery;
 const coverField = field('cover', product?.cover_id ?? '');
@@ -96,6 +97,12 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
         <input name="cost" inputmode="decimal" maxlength="9" placeholder="Opcional"
           value={field('cost', product?.cost_cents == null ? '' : (product.cost_cents / 100).toFixed(2).replace('.', ','))} />
         <small class="muted" data-margin>Só aparece no painel.</small>
+      </label>
+      <label>
+        Mensalidade (R$)
+        <input name="monthly" inputmode="decimal" maxlength="9" placeholder="Opcional"
+          value={field('monthly', money(product?.monthly_cents))} />
+        <small class="muted">Para serviços: aparece como "+ R$ …/mês". Não é cobrada no checkout.</small>
       </label>
       <label>
         Situação
@@ -335,6 +342,14 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
                 readonly={!!current}
                 required
               />
+            </label>
+            <label>
+              Preço desta variação (R$)
+              <input name="variant_price" inputmode="decimal" maxlength="9" placeholder="Igual ao produto" value={field('variant_price', money(current?.price_cents), i)} />
+            </label>
+            <label>
+              Mensalidade desta variação (R$)
+              <input name="variant_monthly" inputmode="decimal" maxlength="9" placeholder="Igual ao produto" value={field('variant_monthly', money(current?.monthly_cents), i)} />
             </label>
             <button type="button" class="secondary remove" hidden={count === 1}>
               Remover variação

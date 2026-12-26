@@ -247,6 +247,13 @@ O editor do produto tem as abas **Básico | Descrição | Especificações | Mai
 - **Especificações**: Material e até 20 linhas nome/valor (sugestões conforme o modelo: Banho, Pedra, Fecho… em joias; Tecido, Modelagem… em moda). Aparecem em tabela.
 - **Mais**: **Medidas e tamanhos** (texto e imagem da Biblioteca, ex.: tabela de medidas), **Cuidados**, **Trocas e garantia** e **Peso e embalagem** (g e cm, usados na cotação do Melhor Envio; em branco, vale a embalagem padrão da loja).
 
+### Preço por variação e mensalidade
+
+Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
+
+- **Preço desta variação**: em branco, vale o preço do produto. Com preços diferentes, o cartão mostra "a partir de" o menor e a página do produto troca o preço ao escolher a variação. O checkout cobra o preço da variação.
+- **Mensalidade** (no produto ou na variação): para quem vende serviço com planos. Aparece como "+ R$ 119,00/mês" no cartão, no produto, na sacola, no pedido e na mensagem do WhatsApp, com o total "Mensalidade: … (cobrada à parte)". **Não entra no total nem no checkout**: a cobrança mensal é feita fora da loja. Fica gravada em `order_items.monthly_cents` no pedido.
+
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
 ## Cupons

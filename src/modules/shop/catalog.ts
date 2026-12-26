@@ -4,6 +4,14 @@ import { store } from '../../config/store.ts';
 
 const currency = new Intl.NumberFormat(store.locale, { style: 'currency', currency: store.currency });
 export const money = (cents: number) => currency.format(cents / 100);
+/** "+ R$ 119,00/mês" (mensalidade informativa de serviços) ou vazio. */
+export const perMonth = (cents: number | null | undefined) => cents ? '+ ' + money(cents) + '/mês' : '';
+/** Preço do cartão: com preços diferentes por variação, mostra "a partir de" o menor. */
+export function cardPrice(p: Pick<Card, 'price_cents' | 'card_variant_min' | 'card_variant_max' | 'card_monthly'>) {
+  const min = p.card_variant_min ?? p.price_cents;
+  const max = p.card_variant_max ?? p.price_cents;
+  return { cents: min, from: max > min, monthly: perMonth(p.card_monthly) };
+}
 export const photo = (id: string, size?: 'sm') => '/fotos/' + id + (size ? '?t=' + size : '');
 // Miniatura (até 800 px) e foto completa (até 1800 px): o navegador escolhe a que precisa.
 export const photoSet = (id: string) => photo(id, 'sm') + ' 800w, ' + photo(id) + ' 1800w';
@@ -34,15 +42,20 @@ export type Card = {
   badges?: string | null;
   /** Ficha técnica (JSON) e tamanhos com estoque, separados por vírgula: usados pelos modelos Eletro e Moda no cartão. */
   specs?: string | null; card_sizes?: string | null;
+  /** Preço por variação: menor preço efetivo, maior preço efetivo e menor mensalidade (null = não tem). */
+  card_variant_min?: number | null; card_variant_max?: number | null; card_monthly?: number | null;
 };
-export type Option = { id: string; color: string; size: string; stock: number };
+export type Option = { id: string; color: string; size: string; stock: number; price_cents: number; monthly_cents: number };
 export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
 
 // Material e etiquetas (tags com "Mostrar como etiqueta") que aparecem no cartão.
 export const cardExtras = `p.material, p.brand, p.specs,
   (SELECT group_concat(DISTINCT v.size) FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved) AS card_sizes, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
-  WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges`;
+  WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges,
+  (SELECT MIN(coalesce(v.price_cents,p.price_cents)) FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL) AS card_variant_min,
+  (SELECT MAX(coalesce(v.price_cents,p.price_cents)) FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL) AS card_variant_max,
+  coalesce((SELECT MIN(v.monthly_cents) FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL), p.monthly_cents) AS card_monthly`;
 
 /** branch: só na loja de demonstração, os produtos do ramo do modelo (veja demo.ts). */
 export async function collection(db: D1Database, params: URLSearchParams, branch?: string | null) {
@@ -161,7 +174,7 @@ export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
       `SELECT id,name,description,material,brand,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
-      summary,specs,sizes,sizes_image_id,care,returns,category_id FROM products
+      summary,specs,sizes,sizes_image_id,care,returns,category_id,monthly_cents FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -180,12 +193,13 @@ export async function product(db: D1Database, id: string) {
       shopee_url: string | null;
       summary: string; specs: string | null; sizes: string; sizes_image_id: string | null; care: string; returns: string;
       category_id: string | null;
+      monthly_cents: number | null;
     }>();
   if (!item) return null;
   const [options, extra, terms, storeReturns] = await Promise.all([
     db
-      .prepare('SELECT id,color,size,stock-reserved AS stock FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color')
-      .bind(id)
+      .prepare('SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color')
+      .bind(item.price_cents, item.monthly_cents, id)
       .all<Option>(),
     db
       .prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')

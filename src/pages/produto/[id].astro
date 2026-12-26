@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
 import Icon from '../../components/shop/Icon.astro';
-import { companionProduct, detail, money, photo, product, relatedProducts, sizeOrder } from '../../modules/shop/catalog';
+import { companionProduct, detail, money, perMonth, photo, product, relatedProducts, sizeOrder } from '../../modules/shop/catalog';
 import QuickBuy from '../../components/shop/QuickBuy.astro';
 import ProductCard from '../../components/shop/ProductCard.astro';
 import { demoBranches } from '../../modules/shop/demo';
@@ -35,6 +35,9 @@ const options = (item?.options ?? []).map((v) => ({
   left: Math.max(0, v.stock - variantQuantity(cart.bag, v.id)),
 }));
 const start = options.find((v) => v.left > 0)?.color ?? colors[0];
+// Mensalidade (serviços): a do produto ou a menor das variações; ao escolher a variação, o preço e a mensalidade mudam.
+const monthlies = options.map(v => v.monthly_cents).filter(c => c > 0);
+const monthly = perMonth(item?.monthly_cents || (monthlies.length ? Math.min(...monthlies) : null));
 const available = options.some((v) => v.stock > 0);
 // Conteúdo abaixo da compra: descrição longa, ficha técnica (material primeiro), medidas, cuidados e trocas.
 const specs = item ? [...(item.brand ? [['Marca', item.brand]] : []), ...(item.material ? [['Material', item.material]] : []), ...specsOf(item.specs)] : [];
@@ -125,7 +128,8 @@ const compareRows = item && compared.length ? (() => {
           {item.material && <p class="material">{item.material}</p>}
           <p class="price product-price">
             {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
-            <span>{money(item.price_cents)}</span>
+            <span data-variant-price>{money(item.price_cents)}</span>
+            <small class="price-monthly" data-variant-monthly hidden={!monthly}>{monthly}</small>
           </p>
           {parcel && <p class="installments">ou {parcel.count}x de {money(parcel.value)} sem juros</p>}
           {item.tags.length > 0 && <nav class="collection-tabs" aria-label="Tags do produto">
@@ -344,6 +348,13 @@ const compareRows = item && compared.length ? (() => {
       const size = form.querySelector<HTMLInputElement>('[name=size]:checked')?.value;
       const selected = choices.find((v) => v.size === size);
       id.value = selected?.id ?? '';
+      if (selected) {
+        const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const price = document.querySelector<HTMLElement>('[data-variant-price]');
+        const month = document.querySelector<HTMLElement>('[data-variant-monthly]');
+        if (price) price.textContent = brl(selected.price_cents);
+        if (month) { month.hidden = !selected.monthly_cents; month.textContent = selected.monthly_cents ? '+ ' + brl(selected.monthly_cents) + '/mês' : ''; }
+      }
       qty.max = String(selected?.left ?? 1);
       qty.disabled = !selected;
       submit.disabled = !selected;

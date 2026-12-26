@@ -2,7 +2,7 @@
 import ShopeeButton from './ShopeeButton.astro';
 import Icon from './Icon.astro';
 import FavoriteButton from './FavoriteButton.astro';
-import { detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
+import { cardPrice, detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
 import { installmentsFor, type Display } from '../../modules/shop/display';
 import { specsOf } from '../../modules/catalog/content';
 import { sizeOrder } from '../../modules/shop/catalog';
@@ -18,7 +18,8 @@ interface Props {
 }
 const { product: p, eager = false, showFeatured = true, display, removable = false } = Astro.props;
 const badges = p.badges ? p.badges.split('|') : [];
-const parcel = display ? installmentsFor(p.price_cents, display) : null;
+const shown = cardPrice(p);
+const parcel = display ? installmentsFor(shown.cents, display) : null;
 // Desconto em % (Aparência) e informações do modelo: tamanhos com estoque na Moda, até 3 especificações na Eletro.
 const off = display?.discount && p.compare_at_cents && p.compare_at_cents > p.price_cents
   ? Math.round((1 - p.price_cents / p.compare_at_cents) * 100) : 0;
@@ -53,8 +54,10 @@ const cardSpecs = display?.template === 'eletro' ? specsOf(p.specs).filter(([nam
   </a>
   <div class="quick-buy-row">
     <p class="product-price">
-      {p.compare_at_cents !== null && <del>{money(p.compare_at_cents)}</del>}
-      <span>{money(p.price_cents)}</span>
+      {p.compare_at_cents !== null && !shown.from && <del>{money(p.compare_at_cents)}</del>}
+      {shown.from && <small class="price-from">a partir de</small>}
+      <span>{money(shown.cents)}</span>
+      {shown.monthly && <small class="price-monthly">{shown.monthly}</small>}
     </p>
     <div class="quick-buy-actions">
       {p.available === 1 && <button class="bare quick-buy" type="button" data-quick-buy={p.id}

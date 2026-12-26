@@ -7,6 +7,8 @@ export type Choice = {
   name: string;
   cover: string | null;
   price_cents: number;
+  /** Mensalidade informativa (0 = não tem); não entra no total. */
+  monthly_cents: number;
   color: string;
   size: string;
   stock: number;
@@ -86,7 +88,8 @@ export async function choices(db: D1Database, lines: string[]) {
   if (!ids.length) return [];
   const result = await db
     .prepare(
-      `SELECT v.id,v.product_id,v.color,v.size,v.stock-v.reserved AS stock,p.name,p.price_cents,
+      `SELECT v.id,v.product_id,v.color,v.size,v.stock-v.reserved AS stock,p.name,
+    coalesce(v.price_cents,p.price_cents) AS price_cents,coalesce(v.monthly_cents,p.monthly_cents,0) AS monthly_cents,
     coalesce(p.cover_id,(SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover
     FROM variants v JOIN products p ON p.id=v.product_id
     WHERE p.status='published' AND v.removed_at IS NULL AND v.id IN (SELECT value FROM json_each(?))`,
@@ -101,6 +104,7 @@ export function reconcile(requested: Quantities, options: Choice[]) {
   const items: CartItem[] = [];
   const bag: Quantities = new Map();
   let subtotal = 0,
+    monthly = 0,
     count = 0,
     adjusted = false;
   for (const [line, n] of requested) {
@@ -118,8 +122,9 @@ export function reconcile(requested: Quantities, options: Choice[]) {
     bag.set(line, quantity);
     count += quantity;
     subtotal += quantity * v.price_cents;
+    monthly += quantity * (v.monthly_cents ?? 0);
   }
-  return { bag, items, subtotal, count, adjusted };
+  return { bag, items, subtotal, monthly, count, adjusted };
 }
 export function mergeBags(saved: Quantities, guest: Quantities) {
   const bag = new Map(saved);

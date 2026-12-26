@@ -51,7 +51,14 @@ export type MessageOrder = {
   number: string; subtotal_cents: number; discount_cents: number; coupon_code: string | null;
   shipping_label: string; shipping_cents: number; total_cents: number; delivery_address: string; delivery_kind: string | null;
 };
-export type MessageItem = { name: string; color: string; size: string; quantity: number; price_cents: number; note: string };
+export type MessageItem = { name: string; color: string; size: string; quantity: number; price_cents: number; note: string; monthly_cents?: number };
+/** " + R$ 119,00/mês" quando o item tem mensalidade (informativa, fora do total). */
+const monthlyText = (item: { quantity: number; monthly_cents?: number }) =>
+  item.monthly_cents ? ' + ' + brl(item.quantity * item.monthly_cents) + '/mês' : '';
+const monthlyTotal = (items: { quantity: number; monthly_cents?: number }[]) => {
+  const total = items.reduce((sum, item) => sum + item.quantity * (item.monthly_cents ?? 0), 0);
+  return total ? ['Mensalidade: ' + brl(total) + '/mês (cobrada à parte)'] : [];
+};
 
 /** Resumo do pedido para o WhatsApp: itens, cupom, entrega, total, comprador e o link do pedido. */
 export function orderSummary(intro: string, order: MessageOrder, items: MessageItem[], store: string,
@@ -62,12 +69,13 @@ export function orderSummary(intro: string, order: MessageOrder, items: MessageI
     '',
     'Pedido ' + order.number + ' – ' + store,
     ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
-      brl(item.quantity * item.price_cents) + (item.note ? '\n  Obs.: ' + item.note : '')),
+      brl(item.quantity * item.price_cents) + monthlyText(item) + (item.note ? '\n  Obs.: ' + item.note : '')),
     'Subtotal: ' + brl(order.subtotal_cents),
     ...(order.discount_cents ? ['Cupom ' + (order.coupon_code ?? '') + ': −' + brl(order.discount_cents)] : []),
     'Entrega: ' + order.shipping_label + ' – ' + (order.shipping_cents ? brl(order.shipping_cents) : 'grátis'),
     ...(address ? [(order.delivery_kind === 'pickup' ? 'Local: ' : 'Endereço: ') + address] : []),
     'Total: ' + brl(order.total_cents),
+    ...monthlyTotal(items),
     'Nome: ' + buyer.name + (buyer.phone ? ' – ' + phoneLabel(buyer.phone) : ''),
     '',
     'Ver pedido: ' + link,
@@ -77,7 +85,7 @@ export function orderSummary(intro: string, order: MessageOrder, items: MessageI
 
 export const whatsappLink = (phone: string, text: string) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
 
-export type CartLine = { name: string; color: string; size: string; quantity: number; price_cents: number; note?: string };
+export type CartLine = { name: string; color: string; size: string; quantity: number; price_cents: number; note?: string; monthly_cents?: number };
 
 /** Catálogo: a sacola vira uma mensagem para a loja, sem pedido salvo. */
 export function cartSummary(intro: string, items: CartLine[], store: string, subtotal: number, link: string) {
@@ -85,9 +93,10 @@ export function cartSummary(intro: string, items: CartLine[], store: string, sub
     intro,
     '',
     ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
-      brl(item.quantity * item.price_cents) + (item.note ? '\n  Obs.: ' + item.note : '')),
+      brl(item.quantity * item.price_cents) + monthlyText(item) + (item.note ? '\n  Obs.: ' + item.note : '')),
     '',
     'Total: ' + brl(subtotal),
+    ...monthlyTotal(items),
     store + ' · ' + link,
   ].join('\n');
 }

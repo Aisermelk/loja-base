@@ -65,7 +65,7 @@ const address = (JSON.parse(order.delivery_address) as string[]).slice(1).filter
       <section class="summary">
         <h2>Resumo</h2>
         {lines.map(line => (
-          <div class="between"><span>{line.quantity} × {line.name} · {line.size} ({line.color}){line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>
+          <div class="between"><span>{line.quantity} × {line.name} · {line.size} ({line.color}){line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}{line.monthly_cents > 0 && <small class="price-monthly">+ {money(line.quantity * line.monthly_cents)}/mês</small>}</strong></div>
         ))}
         <p>Subtotal <strong>{money(order.subtotal_cents)}</strong></p>
         {order.discount_cents > 0 && <p>Cupom {order.coupon_code} <strong>−{money(order.discount_cents)}</strong></p>}

@@ -156,8 +156,8 @@ export async function renewOrderLink(db: D1Database, customerId: string, id: str
 }
 
 export async function orderLines(db: D1Database, id: string) {
-  return (await db.prepare('SELECT name,color,size,quantity,price_cents,note FROM order_items WHERE order_id=? ORDER BY id')
-    .bind(id).all<{ name: string; color: string; size: string; quantity: number; price_cents: number; note: string }>()).results;
+  return (await db.prepare('SELECT name,color,size,quantity,price_cents,note,monthly_cents FROM order_items WHERE order_id=? ORDER BY id')
+    .bind(id).all<{ name: string; color: string; size: string; quantity: number; price_cents: number; note: string; monthly_cents: number }>()).results;
 }
 
 /** Registra o que o comprador pediu pelo WhatsApp: comprovante enviado ou atendimento. */

@@ -43,12 +43,13 @@ const { cart, checkout } = Astro.props;
                   <button class="bare under" name="remove" value="1">Remover</button>
                 </form>
               </div>
-              <strong>{money(item.quantity * item.price_cents)}</strong>
+              <strong>{money(item.quantity * item.price_cents)}{item.monthly_cents > 0 && <small class="price-monthly">+ {money(item.quantity * item.monthly_cents)}/mês</small>}</strong>
             </li>
           ))}
         </ul>
         <div class="cart-drawer-foot">
           <p class="between"><span>Subtotal</span><strong>{money(cart.subtotal)}</strong></p>
+          {cart.monthly > 0 && <p class="between"><span>Mensalidade</span><strong>{money(cart.monthly)}/mês</strong></p>}
           <small>{checkout ? 'Frete e cupom na próxima etapa.' : 'Você envia o pedido pelo WhatsApp na sacola.'}</small>
           <a class="cta" href={checkout ? '/checkout/' : '/carrinho/'}>{checkout ? 'Finalizar compra' : 'Ver sacola e enviar'} <Icon name="arrow" size={17} /></a>
           {checkout && <a class="cart-drawer-link" href="/carrinho/">Ver sacola completa</a>}

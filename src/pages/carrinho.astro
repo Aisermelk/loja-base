@@ -104,7 +104,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
                   </button>
                 </form>
               </div>
-              <strong>{money(v.quantity * v.price_cents)}</strong>
+              <strong>{money(v.quantity * v.price_cents)}{v.monthly_cents > 0 && <small class="price-monthly">+ {money(v.quantity * v.monthly_cents)}/mês</small>}</strong>
             </article>
           ))}
         </section>
@@ -121,6 +121,7 @@ const notice = Object.hasOwn(messages, code) ? messages[code as keyof typeof mes
             </p>
             <strong>{money(cart.subtotal)}</strong>
           </div>
+          {cart.monthly > 0 && <div class="between"><p>Mensalidade (cobrada à parte)</p><strong>{money(cart.monthly)}/mês</strong></div>}
           {coupon && coupon.discount_cents > 0 && (
             <div class="between coupon-line">
               <p>{coupon.code ? 'Cupom ' + coupon.code : coupon.label}</p>

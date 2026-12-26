@@ -29,9 +29,23 @@ export function costInCents(input: string) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+/** Valor opcional (preço da variação ou mensalidade): vazio = não informado (null). */
+export function optionalCents(input: string, label: string) {
+  const text = input.trim();
+  if (!text) return null;
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text))
+    throw new CatalogError(`Informe ${label} sem separador de milhar, como 89,90.`);
+  const [whole, fraction = ''] = text.split(/[.,]/);
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!cents) throw new CatalogError(`${label[0]!.toUpperCase() + label.slice(1)} precisa ser maior que zero ou ficar vazio.`);
+  return cents;
+}
+
 export function readDraft(form: FormData) {
   const name = field(form.get('name'), 120, 'nome');
   const price = priceInCents(field(form.get('price'), 9, 'preço'));
+  const monthly = optionalCents(String(form.get('monthly') ?? ''), 'a mensalidade');
+  const [variantPrices, variantMonthly] = [form.getAll('variant_price').map(String), form.getAll('variant_monthly').map(String)];
   const [skus, colors, sizes, stocks] = [
     form.getAll('sku'), form.getAll('color'), form.getAll('size'), form.getAll('stock'),
   ];
@@ -52,9 +66,11 @@ export function readDraft(form: FormData) {
     if (codes.has(sku) || pairs.has(pair)) throw new CatalogError('Cada variação precisa de um SKU exclusivo e de uma combinação diferente de cor e tamanho.');
     codes.add(sku);
     pairs.add(pair);
-    return { sku, color, size, stock: Number(units) };
+    return { sku, color, size, stock: Number(units),
+      price_cents: optionalCents(variantPrices[index] ?? '', 'o preço da variação'),
+      monthly_cents: optionalCents(variantMonthly[index] ?? '', 'a mensalidade da variação') };
   });
-  return { name, price, variants };
+  return { name, price, monthly, variants };
 }
 
 export type Draft = ReturnType<typeof readDraft>;

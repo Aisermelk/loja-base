@@ -30,9 +30,27 @@ test('variações preservam o saldo de cada tamanho', () => {
   const item = readDraft(makeForm());
   assert.equal(item.name, 'Camiseta');
   assert.deepEqual(item.variants, [
-    { sku: 'ITEM-M', color: 'preta', size: 'M', stock: 0 },
-    { sku: 'ITEM-G', color: 'preta', size: 'G', stock: 5 },
+    { sku: 'ITEM-M', color: 'preta', size: 'M', stock: 0, price_cents: null, monthly_cents: null },
+    { sku: 'ITEM-G', color: 'preta', size: 'G', stock: 5, price_cents: null, monthly_cents: null },
   ]);
+  assert.equal(item.monthly, null);
+});
+
+test('preço e mensalidade por variação são opcionais e validados', () => {
+  const form = makeForm();
+  form.set('monthly', '119');
+  form.append('variant_price', '1290,00');
+  form.append('variant_price', '');
+  form.append('variant_monthly', '');
+  form.append('variant_monthly', '149,9');
+  const item = readDraft(form);
+  assert.equal(item.monthly, 11900);
+  assert.deepEqual(item.variants.map(v => [v.price_cents, v.monthly_cents]), [[129000, null], [null, 14990]]);
+  for (const bad of ['0', '1.290,00', 'abc']) {
+    const wrong = makeForm();
+    wrong.append('variant_price', bad);
+    assert.throws(() => readDraft(wrong), CatalogError);
+  }
 });
 
 test('rejeita variações incompletas, duplicadas ou com saldo inválido', () => {

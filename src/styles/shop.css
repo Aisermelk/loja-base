@@ -977,3 +977,7 @@ legend {
 body.light-head .mast { background: var(--color-surface); color: var(--color-text); border-bottom: 1px solid var(--color-border); }
 body.light-head .mark { mix-blend-mode: normal; }
 body.light-head.tpl-eletro .el-search { background: var(--color-soft); border: 1px solid var(--color-border); }
+
+/* Preço por variação e mensalidade (serviços com planos). */
+.product-price .price-from { color: var(--muted, #666); font-size: 12px; font-weight: 400; }
+.product-price .price-monthly { display: block; color: var(--muted, #666); font-size: 13px; font-weight: 500; }
