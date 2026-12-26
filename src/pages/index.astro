@@ -271,9 +271,12 @@ const link = (n: number) => {
   </section>
   {blocks && <>
     {!jewel && <HomeBlocks {blocks} part="about" />}
+    <HomeBlocks {blocks} part="portfolio" />
     <HomeBlocks {blocks} part="steps" />
+    <HomeBlocks {blocks} part="plans" />
     <HomeBlocks {blocks} part="reviews" />
     <HomeBlocks {blocks} part="faq" whatsapp={features.whatsapp && config.details?.whatsapp ? 'https://wa.me/' + config.details.whatsapp : undefined} />
+    <HomeBlocks {blocks} part="contact" />
     <HomeBlocks {blocks} part="benefits" />
     <HomeBlocks {blocks} part="newsletter" />
   </>}

@@ -203,6 +203,14 @@ Em **Extras › Blocos**, todos desligados até a loja preencher:
 - **Sobre a loja**: chamada, título, texto, botão com link e foto ou vídeo (MP4 até 20 MB, sem som e em loop, com a foto como capa). Aparece só com o switch ligado.
 - **Cadastro de novidades** (Vitrine e Loja): campo de e-mail na página inicial. Cada e-mail vira um lead em **Vendas › Clientes** (sem repetir), com proteção contra robôs e limite de tentativas.
 
+Para lojas que vendem serviço (como a própria EZER), três blocos a mais, em todos os planos e modelos (migração `0046_site_blocks.sql`):
+
+- **Portfólio** (título e frase em **Ajustes**): trabalhos reais com nome, link `https://`, detalhe (ex.: "Ezer Moda · Loja"), foto da tela e depoimento com autor. Até 24, com switch e **Ordenar**.
+- **Planos**: até 4 cartões lado a lado com nome, frase, preço e mensalidade (texto livre, ex.: "R$ 1.290" e "+ R$ 119/mês"), até 10 itens do que inclui, botão com link (da loja ou `https://`) e um plano em destaque ("Mais escolhido").
+- **Contato**: formulário curto com nome, WhatsApp com DDD, interesse (opções opcionais, até 6) e mensagem opcional. Não pede e-mail. Cada envio vira um lead em **Vendas › Clientes**, com o interesse e a mensagem nas anotações, proteção contra robôs e limite de tentativas. No plano Catálogo, a tela Clientes aparece quando o Contato está ligado. O e-mail do lead passou a ser opcional (continua único quando informado).
+
+Na página inicial a ordem é: Sobre, Portfólio, Como comprar, Planos, Depoimentos, Perguntas frequentes, Contato, Vantagens e Novidades.
+
 ## Vitrine: opções de exibição
 
 Tudo desligado por padrão e disponível em todos os planos:

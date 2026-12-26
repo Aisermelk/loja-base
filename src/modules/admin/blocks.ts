@@ -5,6 +5,7 @@ import { deleteImage, discardStagedImages, insertImage, stageImage, thumbSuffix 
 import { value } from './settings.ts';
 import { discardStagedVideo, videoChange } from './product-video.ts';
 import { extraActions, saveExtraBlocks } from './extra-blocks.ts';
+import { saveSiteBlocks, siteActions } from './site-blocks.ts';
 
 /** Foto opcional de um bloco: envio novo (vai para a Biblioteca) ou escolha da Biblioteca. */
 async function pickImage(env: Env, form: FormData) {
@@ -52,6 +53,7 @@ export async function saveBlocks(env: Env, form: FormData) {
   const action = String(form.get('action') ?? '');
   const id = value(form, 'id');
   if (extraActions.test(action)) return saveExtraBlocks(db, form, action);
+  if (siteActions.test(action)) return saveSiteBlocks(db, form, action, save => withImage(env, form, save));
 
   if (action === 'newsletter_toggle' || action === 'newsletter') {
     const options = await homeOptions(db);

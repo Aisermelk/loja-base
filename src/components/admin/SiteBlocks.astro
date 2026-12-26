@@ -1,0 +1,170 @@
+---
+// Extras › Blocos: Portfólio, Planos e Contato (para lojas que vendem serviço). Tudo começa desligado.
+import { env } from 'cloudflare:workers';
+import { siteBlocksAdmin } from '../../modules/admin/site-blocks';
+import type { Media } from '../../modules/admin/media';
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+import SortSheet from './SortSheet.astro';
+interface Props { media: Media[]; form?: FormData }
+const { media, form } = Astro.props;
+const { portfolio, plans, options } = await siteBlocksAdmin(env.DB);
+const action = String(form?.get('action') ?? '');
+const sentId = String(form?.get('id') ?? '');
+const sentFor = (kind: string, id = '') => form && action === kind && sentId === id ? form : undefined;
+const field = (sent: FormData | undefined, key: string, fallback: unknown) => String(sent?.get(key) ?? fallback ?? '');
+const on = (items: { active: number }[]) => items.filter(item => item.active).length;
+const lists = [
+  { kind: 'portfolio', group: 'portfolio', title: options.portfolioTitle, settings: 'portfolio_settings', text: options.portfolioText,
+    items: portfolio.map(item => ({ ...item, sub: [item.detail, item.url?.replace(/^https:\/\//, '').replace(/\/$/, ''), item.quote && 'com depoimento', !item.image_id && 'sem foto'].filter(Boolean).join(' · ') })),
+    empty: 'Sites ou trabalhos reais com foto, link e depoimento.', add: '+ Novo trabalho', unit: ['trabalho', 'trabalhos'] },
+  { kind: 'plan', group: 'plans', title: options.plansTitle, settings: 'plans_settings', text: options.plansText,
+    items: plans.map(item => ({ ...item, sub: [item.highlight && 'Mais escolhido', item.price, item.monthly, item.features && item.features.split('\n').length + ' itens'].filter(Boolean).join(' · ') })),
+    empty: 'Planos lado a lado, com preço, mensalidade e o que cada um inclui (até 4).', add: '+ Novo plano', unit: ['plano', 'planos'] },
+] as const;
+const contactSent = sentFor('contact_settings');
+---
+{lists.map(list => {
+  const sent = sentFor(list.settings);
+  return (
+    <>
+      <div class="block-title"><h2>{list.title}</h2><button type="button" class="secondary small" data-open={'sheet-' + list.kind + '-settings'}>Ajustes</button></div>
+      <div class="list-head">
+        <p class="muted">{list.items.length ? `${on(list.items)} de ${list.items.length} ${list.items.length === 1 ? list.unit[0] : list.unit[1]} ligados` : list.empty}</p>
+        <div class="row">
+          {list.items.length > 1 && <button type="button" class="secondary" data-open={'sheet-order-' + list.group}>Ordenar</button>}
+          <button type="button" data-open={'sheet-' + list.kind + '-new'}>{list.add}</button>
+        </div>
+      </div>
+      {list.items.length > 0 && (
+        <ul class="rows">
+          {list.items.map(item => (
+            <li>
+              <div class="main"><strong>{item.name}</strong><small class="muted">{item.sub}</small></div>
+              <div class="side">
+                <form method="post" data-autosubmit>
+                  <input type="hidden" name="action" value={list.kind + '_toggle'} />
+                  <input type="hidden" name="id" value={item.id} />
+                  <label class="switch" title="Mostrar na loja"><input type="checkbox" name="active" value="1" checked={!!item.active} /><span class="sr-only">Mostrar {item.name}</span></label>
+                  <noscript><button class="secondary">Salvar</button></noscript>
+                </form>
+                <details class="more">
+                  <summary aria-label={'Ações de ' + item.name}><Icon name="more" /></summary>
+                  <div>
+                    <button type="button" data-open={'sheet-' + list.kind + '-' + item.id}>Editar</button>
+                    <form method="post" data-confirm={'Excluir "' + item.name + '"?'}>
+                      <input type="hidden" name="action" value={list.kind + '_delete'} />
+                      <input type="hidden" name="id" value={item.id} />
+                      <button class="danger">Excluir</button>
+                    </form>
+                  </div>
+                </details>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <SortSheet id={'sheet-order-' + list.group} title={'Ordenar ' + list.unit[1]} group={list.group} items={list.items.map(item => ({ id: item.id, name: item.name }))} />
+      <Sheet id={'sheet-' + list.kind + '-settings'} title={list.title} open={!!sent} size="small">
+        <form method="post" class="stack">
+          <input type="hidden" name="action" value={list.settings} />
+          <label>Título <input name="title" required maxlength="60" value={field(sent, 'title', list.title)} /></label>
+          <label>Frase (opcional) <input name="text" maxlength="160" value={field(sent, 'text', list.text)} /></label>
+          <div class="sheet-foot"><button>Salvar</button></div>
+        </form>
+      </Sheet>
+    </>
+  );
+})}
+
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Contato</h2>
+    <small class="muted">{options.contact ? 'Ligado: nome e WhatsApp entram em Vendas › Clientes, como leads.' : 'Formulário curto (nome e WhatsApp) que vira lead. Desligado.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-contact">Editar</button>
+    <form method="post" data-autosubmit>
+      <input type="hidden" name="action" value="contact_toggle" />
+      <label class="switch" title="Mostrar na loja"><input type="checkbox" name="enabled" value="1" checked={options.contact} /><span class="sr-only">Mostrar formulário de contato</span></label>
+      <noscript><button class="secondary">Salvar</button></noscript>
+    </form>
+  </div>
+</section>
+
+<Sheet id="sheet-contact" title="Contato" open={!!contactSent} size="small">
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="contact_settings" />
+    <label>Título <input name="title" required maxlength="60" value={field(contactSent, 'title', options.contactTitle)} /></label>
+    <label>Frase (opcional) <input name="text" maxlength="160" value={field(contactSent, 'text', options.contactText)} /></label>
+    <label>Texto do botão <input name="button" required maxlength="30" value={field(contactSent, 'button', options.contactButton)} /></label>
+    <label>Opções de interesse (opcional, uma por linha)
+      <textarea name="interests" rows="4" maxlength="300" placeholder={'Catálogo\nVitrine\nLoja'}>{field(contactSent, 'interests', options.contactInterests.join('\n'))}</textarea>
+    </label>
+    <small class="muted">O formulário pede só nome e WhatsApp (e a opção, se houver). Não pede e-mail.</small>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>
+
+{[undefined, ...portfolio].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('portfolio', id);
+  return (
+    <Sheet id={'sheet-portfolio-' + (id || 'new')} title={item ? 'Editar trabalho' : 'Novo trabalho'} open={!!sent} size="small">
+      <form method="post" class="stack" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="portfolio" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Nome <input name="name" required maxlength="60" placeholder="Nimad" value={field(sent, 'name', item?.name)} /></label>
+        <label>Link do site (opcional) <input name="url" type="url" maxlength="300" placeholder="https://…" value={field(sent, 'url', item?.url)} /></label>
+        <label>Detalhe (opcional) <input name="detail" maxlength="60" placeholder="Modelo Ezer Moda · Loja" value={field(sent, 'detail', item?.detail)} /></label>
+        <div class="field wide">
+          <span class="field-label">Foto da tela (opcional)</span>
+          <select name="image_id" aria-label="Foto da biblioteca">
+            <option value="">Sem foto</option>
+            {media.map(image => <option value={image.id} selected={image.id === field(sent, 'image_id', item?.image_id)}>{image.name}</option>)}
+          </select>
+          <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1600" aria-label="Carregar foto" />
+        </div>
+        <label>Depoimento (opcional) <textarea name="quote" maxlength="280" rows="3">{field(sent, 'quote', item?.quote)}</textarea></label>
+        <label>Quem disse <input name="quote_by" maxlength="60" placeholder="Ana, proprietária" value={field(sent, 'quote_by', item?.quote_by)} /></label>
+        <small class="muted">Use só trabalhos e depoimentos reais, com autorização do cliente.</small>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+{[undefined, ...plans].map(item => {
+  const id = item?.id ?? '';
+  const sent = sentFor('plan', id);
+  return (
+    <Sheet id={'sheet-plan-' + (id || 'new')} title={item ? 'Editar plano' : 'Novo plano'} open={!!sent} size="small">
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="plan" />
+        {item && <input type="hidden" name="id" value={id} />}
+        <label>Nome <input name="name" required maxlength="40" placeholder="Vitrine" value={field(sent, 'name', item?.name)} /></label>
+        <label>Frase (opcional) <input name="note" maxlength="120" placeholder="Para vender com Pix e pedido salvo" value={field(sent, 'note', item?.note)} /></label>
+        <div class="cols">
+          <label>Preço <input name="price" maxlength="30" placeholder="R$ 1.290" value={field(sent, 'price', item?.price)} /></label>
+          <label>Mensalidade <input name="monthly" maxlength="30" placeholder="+ R$ 119/mês" value={field(sent, 'monthly', item?.monthly)} /></label>
+        </div>
+        <label>O que inclui (um item por linha, até 10)
+          <textarea name="features" rows="5" maxlength="1000">{field(sent, 'features', item?.features)}</textarea>
+        </label>
+        <div class="cols">
+          <label>Botão (opcional) <input name="cta" maxlength="30" placeholder="Quero este" value={field(sent, 'cta', item?.cta)} /></label>
+          <label>Link do botão <input name="link" maxlength="300" placeholder="/produto/… ou https://" value={field(sent, 'link', item?.link)} /></label>
+        </div>
+        <label class="library-choice"><input type="checkbox" name="highlight" value="1" checked={sent ? sent.get('highlight') === '1' : !!item?.highlight} />
+          Em destaque ("Mais escolhido")</label>
+        <div class="sheet-foot"><button>Salvar</button></div>
+      </form>
+    </Sheet>
+  );
+})}
+
+<style>
+  .block-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; }
+  .block-title h2 { margin: 0; font-size: 1.05rem; }
+  .block-title button { min-height: 0; padding: 4px 10px; font-size: .8rem; }
+</style>

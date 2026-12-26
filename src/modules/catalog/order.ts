@@ -52,6 +52,8 @@ const queries = {
   faqs: { table: 'store_faqs', filter: '', order: 'position, rowid', position: 'position', revision: '' },
   steps: { table: 'store_steps', filter: '', order: 'position, rowid', position: 'position', revision: '' },
   reviews: { table: 'store_reviews', filter: '', order: 'position, rowid', position: 'position', revision: '' },
+  portfolio: { table: 'store_portfolio', filter: '', order: 'position, rowid', position: 'position', revision: '' },
+  plans: { table: 'store_plans', filter: '', order: 'position, rowid', position: 'position', revision: '' },
   pages: {
     table: 'store_pages',
     filter: '',

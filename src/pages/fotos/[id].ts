@@ -15,6 +15,7 @@ export const GET: APIRoute = async ({ params, request, url }) => {
     OR EXISTS(SELECT 1 FROM tags WHERE image_id=m.id AND home_style>0)
     OR EXISTS(SELECT 1 FROM price_ranges WHERE image_id=m.id)
     OR EXISTS(SELECT 1 FROM store_about WHERE image_id=m.id)
+    OR EXISTS(SELECT 1 FROM store_portfolio WHERE image_id=m.id AND active=1)
     OR EXISTS(SELECT 1 FROM products p WHERE p.status='published' AND p.cover_id=m.id)
     OR EXISTS(SELECT 1 FROM storefront_highlights WHERE image_id=m.id OR mobile_image_id=m.id)
     OR EXISTS(SELECT 1 FROM product_images pi JOIN products p ON p.id=pi.product_id

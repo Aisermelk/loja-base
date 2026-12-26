@@ -37,7 +37,10 @@ const options = (item?.options ?? []).map((v) => ({
 const start = options.find((v) => v.left > 0)?.color ?? colors[0];
 // Mensalidade (serviços): a do produto ou a menor das variações; ao escolher a variação, o preço e a mensalidade mudam.
 const monthlies = options.map(v => v.monthly_cents).filter(c => c > 0);
-const monthly = perMonth(item?.monthly_cents || (monthlies.length ? Math.min(...monthlies) : null));
+const monthly = perMonth(monthlies.length ? Math.min(...monthlies) : null);
+const prices = options.map(v => v.price_cents);
+// Preços diferentes por variação: antes da escolha, mostra "a partir de" o menor.
+const fromPrice = prices.length && Math.max(...prices) > Math.min(...prices) ? Math.min(...prices) : null;
 const available = options.some((v) => v.stock > 0);
 // Conteúdo abaixo da compra: descrição longa, ficha técnica (material primeiro), medidas, cuidados e trocas.
 const specs = item ? [...(item.brand ? [['Marca', item.brand]] : []), ...(item.material ? [['Material', item.material]] : []), ...specsOf(item.specs)] : [];
@@ -127,8 +130,9 @@ const compareRows = item && compared.length ? (() => {
           ) : <h1>{item.name}</h1>}
           {item.material && <p class="material">{item.material}</p>}
           <p class="price product-price">
-            {item.compare_at_cents !== null && <del>{money(item.compare_at_cents)}</del>}
-            <span data-variant-price>{money(item.price_cents)}</span>
+            {item.compare_at_cents !== null && fromPrice === null && <del>{money(item.compare_at_cents)}</del>}
+            {fromPrice !== null && <small class="price-from" data-variant-from>a partir de</small>}
+            <span data-variant-price>{money(fromPrice ?? options[0]?.price_cents ?? item.price_cents)}</span>
             <small class="price-monthly" data-variant-monthly hidden={!monthly}>{monthly}</small>
           </p>
           {parcel && <p class="installments">ou {parcel.count}x de {money(parcel.value)} sem juros</p>}
@@ -353,6 +357,7 @@ const compareRows = item && compared.length ? (() => {
         const price = document.querySelector<HTMLElement>('[data-variant-price]');
         const month = document.querySelector<HTMLElement>('[data-variant-monthly]');
         if (price) price.textContent = brl(selected.price_cents);
+        document.querySelector<HTMLElement>('[data-variant-from]')?.remove();
         if (month) { month.hidden = !selected.monthly_cents; month.textContent = selected.monthly_cents ? '+ ' + brl(selected.monthly_cents) + '/mês' : ''; }
       }
       qty.max = String(selected?.left ?? 1);

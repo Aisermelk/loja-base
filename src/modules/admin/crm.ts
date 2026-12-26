@@ -43,7 +43,7 @@ const records = `WITH records AS (
     FROM customers c LEFT JOIN customer_crm crm ON crm.customer_id=c.id LEFT JOIN leads l ON l.email=c.email COLLATE NOCASE
     WHERE c.guest_email IS NULL OR EXISTS(SELECT 1 FROM orders WHERE customer_id=c.id)
     UNION ALL
-    SELECT l.id,l.name,l.email,l.phone,'lead',l.stage,l.notes,0,-l.rowid,0
+    SELECT l.id,l.name,coalesce(l.email,''),l.phone,'lead',l.stage,l.notes,0,-l.rowid,0
     FROM leads l WHERE NOT EXISTS(SELECT 1 FROM customers c WHERE c.email=l.email COLLATE NOCASE)
   )`;
 export type Contact = {

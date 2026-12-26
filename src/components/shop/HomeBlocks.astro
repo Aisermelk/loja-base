@@ -3,9 +3,10 @@
 import Icon from './Icon.astro';
 import { photo } from '../../modules/shop/catalog';
 import { rangeLink, type homeBlocks } from '../../modules/shop/blocks';
-interface Props { blocks: Awaited<ReturnType<typeof homeBlocks>>; part: 'ranges' | 'about' | 'benefits' | 'newsletter' | 'steps' | 'reviews' | 'faq'; whatsapp?: string }
+interface Props { blocks: Awaited<ReturnType<typeof homeBlocks>>; part: 'ranges' | 'about' | 'benefits' | 'newsletter' | 'steps' | 'reviews' | 'faq' | 'portfolio' | 'plans' | 'contact'; whatsapp?: string }
 const { blocks, part, whatsapp } = Astro.props;
-const { ranges, about, benefits, options, faqs, steps, reviews } = blocks;
+const { ranges, about, benefits, options, faqs, steps, reviews, portfolio, plans } = blocks;
+const sent = Astro.url.searchParams.get('contato');
 const featured = faqs.find(item => item.featured);
 const questions = faqs.filter(item => item !== featured);
 // Perguntas frequentes também vão para o Google (FAQPage); "<" escapado para não fechar o <script>.
@@ -137,6 +138,84 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
   </section>
 )}
 
+{part === 'portfolio' && portfolio.length > 0 && (
+  <section class="wrap home-portfolio" id="portfolio" aria-labelledby="portfolio-title">
+    <h2 id="portfolio-title">{options.portfolioTitle}</h2>
+    {options.portfolioText && <p class="home-block-intro">{options.portfolioText}</p>}
+    <ul class="home-portfolio-list">
+      {portfolio.map(item => (
+        <li>
+          {item.url ? (
+            <a class="home-portfolio-shot" href={item.url} target="_blank" rel="noopener noreferrer" aria-label={'Abrir ' + item.name}>
+              {item.image_id ? <img src={photo(item.image_id, 'sm')} alt="" loading="lazy" /> : <span>{item.name}</span>}
+            </a>
+          ) : (
+            <div class="home-portfolio-shot">{item.image_id ? <img src={photo(item.image_id, 'sm')} alt="" loading="lazy" /> : <span>{item.name}</span>}</div>
+          )}
+          <div class="home-portfolio-copy">
+            <strong>{item.name}</strong>
+            {item.detail && <small>{item.detail}</small>}
+            {item.quote && <blockquote>“{item.quote}”{item.quote_by && <cite>{item.quote_by}</cite>}</blockquote>}
+            {item.url && <a class="home-portfolio-link" href={item.url} target="_blank" rel="noopener noreferrer">Ver site <Icon name="arrow" size={14} /></a>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{part === 'plans' && plans.length > 0 && (
+  <section class="wrap home-plans" id="planos" aria-labelledby="plans-title">
+    <h2 id="plans-title">{options.plansTitle}</h2>
+    {options.plansText && <p class="home-block-intro">{options.plansText}</p>}
+    <ul class="home-plans-list">
+      {plans.map(plan => (
+        <li class:list={{ highlight: plan.highlight }}>
+          {plan.highlight === 1 && <small class="home-plan-tag">Mais escolhido</small>}
+          <h3>{plan.name}</h3>
+          {plan.note && <p class="home-plan-note">{plan.note}</p>}
+          {(plan.price || plan.monthly) && (
+            <p class="home-plan-price">{plan.price && <strong>{plan.price}</strong>}{plan.monthly && <span>{plan.monthly}</span>}</p>
+          )}
+          {plan.features && (
+            <ul class="home-plan-features">
+              {plan.features.split('\n').map(line => <li><Icon name="check" size={16} />{line}</li>)}
+            </ul>
+          )}
+          {plan.cta && plan.link && (
+            <a class="cta home-plan-cta" href={plan.link} target={external(plan.link) ? '_blank' : undefined}
+              rel={external(plan.link) ? 'noopener noreferrer' : undefined}>{plan.cta}</a>
+          )}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{part === 'contact' && options.contact && (
+  <section class="wrap home-contact" id="contato" aria-labelledby="contact-title">
+    <div>
+      <h2 id="contact-title">{options.contactTitle}</h2>
+      {options.contactText && <p>{options.contactText}</p>}
+    </div>
+    <form method="post" action="/api/contato" data-newsletter>
+      <input name="name" required minlength="2" maxlength="100" placeholder="Seu nome" aria-label="Seu nome" autocomplete="name" />
+      <input name="phone" type="tel" required maxlength="20" inputmode="tel" placeholder="WhatsApp com DDD" aria-label="WhatsApp com DDD" autocomplete="tel" />
+      {options.contactInterests.length > 0 && (
+        <select name="interest" aria-label="Interesse">
+          <option value="">Tenho interesse em…</option>
+          {options.contactInterests.map(item => <option>{item}</option>)}
+        </select>
+      )}
+      <textarea name="message" rows="2" maxlength="300" placeholder="Mensagem (opcional)" aria-label="Mensagem (opcional)"></textarea>
+      <input type="text" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="trap" />
+      <button class="cta">{options.contactButton}</button>
+      <small class="muted">Usamos seu contato só para responder.</small>
+    </form>
+    <p class="home-news-status" role="status" hidden={!sent}>{sent === 'ok' ? 'Recebemos seu contato. Obrigado!' : sent ? 'Confira os dados e tente de novo.' : ''}</p>
+  </section>
+)}
+
 {part === 'newsletter' && options.newsletter && (
   <section class="wrap home-news" aria-labelledby="news-title">
     <h2 id="news-title">{options.newsletterTitle}</h2>
@@ -222,6 +301,40 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
     .home-benefits li { flex-direction: column; align-items: flex-start; gap: 6px; }
   }
   @media (prefers-reduced-motion: reduce) { .home-range img { transition: none; } }
+  /* Portfólio, Planos e Contato (lojas que vendem serviço). */
+  .home-portfolio, .home-plans { padding-top: 56px; }
+  .home-portfolio h2, .home-plans h2, .home-contact h2 { font-size: clamp(24px, 3vw, 34px); }
+  .home-block-intro { margin: 6px 0 0; color: var(--color-text-muted); max-width: 60ch; }
+  .home-portfolio-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin: 20px 0 0; padding: 0; list-style: none; }
+  .home-portfolio-list > li { display: grid; align-content: start; gap: 12px; }
+  .home-portfolio-shot { display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-soft); }
+  .home-portfolio-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; transition: transform .4s; }
+  a.home-portfolio-shot:hover img { transform: scale(1.03); }
+  .home-portfolio-shot span { font-weight: 600; }
+  .home-portfolio-copy { display: grid; gap: 4px; }
+  .home-portfolio-copy small { color: var(--color-text-muted); font-size: 12px; }
+  .home-portfolio-copy blockquote { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
+  .home-portfolio-copy cite { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 12px; font-style: normal; }
+  .home-portfolio-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; font-weight: 600; }
+  .home-plans-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 20px 0 0; padding: 0; list-style: none; align-items: stretch; }
+  .home-plans-list > li { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 24px 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+  .home-plans-list > li.highlight { border: 2px solid var(--color-accent-text); }
+  .home-plan-tag { position: absolute; top: -11px; left: 20px; padding: 2px 10px; border-radius: 99px; background: var(--color-accent-text); color: var(--color-surface); font-size: 11px; font-weight: 600; }
+  .home-plans h3 { margin: 0; font-size: 20px; }
+  .home-plan-note { margin: 0; color: var(--color-text-muted); font-size: 13px; }
+  .home-plan-price { display: grid; gap: 2px; margin: 4px 0; }
+  .home-plan-price strong { font-size: 26px; }
+  .home-plan-price span { color: var(--color-text-muted); font-size: 14px; }
+  .home-plan-features { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .home-plan-features li { display: flex; gap: 8px; align-items: flex-start; }
+  .home-plan-features :global(svg) { flex: none; margin-top: 2px; color: var(--color-accent-text); }
+  .home-plan-cta { margin-top: auto; text-align: center; }
+  .home-contact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 56px; padding: 32px; background: var(--color-soft-2); border-radius: 12px; }
+  .home-contact p { color: var(--color-text-muted); }
+  .home-contact form { display: grid; gap: 10px; }
+  .home-contact input:not(.trap), .home-contact select, .home-contact textarea { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control, 0); background: var(--color-surface); font: inherit; }
+  .home-contact .home-news-status { grid-column: 1 / -1; margin: 0; }
+  @media (max-width: 760px) { .home-contact { grid-template-columns: 1fr; padding: 22px; } }
   /* Como comprar: passos com ícone, em linha no computador e em coluna no celular. */
   .home-steps { margin-top: 56px; background: var(--color-dark); color: var(--color-on-dark-strong); padding-block: 44px; }
   .home-steps h2 { font-size: clamp(24px, 3vw, 34px); }

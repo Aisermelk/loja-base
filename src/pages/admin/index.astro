@@ -18,6 +18,8 @@ import Coupons from '../../components/admin/Coupons.astro';
 import Notices from '../../components/admin/Notices.astro';
 import Blocks from '../../components/admin/Blocks.astro';
 import ExtraBlocks from '../../components/admin/ExtraBlocks.astro';
+import SiteBlocks from '../../components/admin/SiteBlocks.astro';
+import { contactOptions } from '../../modules/shop/contact';
 import Pages from '../../components/admin/Pages.astro';
 import InstallmentSettings from '../../components/admin/InstallmentSettings.astro';
 import { saveNotice } from '../../modules/admin/notices';
@@ -118,7 +120,7 @@ if (requested === 'checkout' || requested === 'mail') return Astro.redirect('/ad
 const view = requested;
 // Ordenar abre em pop-up em cada lista; o envio vai para ?ordenar=1 (limite maior para listas grandes).
 const sortGroups: Partial<Record<string, readonly OrderGroup[]>> = {
-  products: ['products'], taxonomy: ['categories', 'tags'], highlights: ['highlights'], notices: ['notices'], blocks: ['benefits', 'ranges', 'faqs', 'steps', 'reviews'], pages: ['pages'],
+  products: ['products'], taxonomy: ['categories', 'tags'], highlights: ['highlights'], notices: ['notices'], blocks: ['benefits', 'ranges', 'faqs', 'steps', 'reviews', 'portfolio', 'plans'], pages: ['pages'],
 };
 const ordering = !!sortGroups[view] && url.searchParams.get('ordenar') === '1';
 if (ordering && Astro.request.method !== 'POST') return Astro.redirect('/admin/?view=' + view + '&abrir=sheet-order', 302);
@@ -143,10 +145,12 @@ if (logged && (view === 'login' || view === 'esqueci')) return Astro.redirect('/
 if (supportSections.includes(view) && !isSupport) return new Response(null, { status: 404 });
 const mode = logged ? await storeMode(env.DB) : 'loja';
 const plan = features(mode);
+// No Catálogo não há pedidos, mas os leads do bloco Contato aparecem em Vendas › Clientes quando ele está ligado.
+const contactLeads = logged && !plan.orders ? (await contactOptions(env.DB)).contact : false;
 // O que o plano não tem não aparece no menu e responde 404 (os dados ficam guardados).
 const inPlan = (section: string) => ({
   coupons: plan.coupons,
-  orders: plan.orders, customers: plan.orders, delivery: plan.orders, finance: plan.orders,
+  orders: plan.orders, customers: plan.orders || contactLeads, delivery: plan.orders, finance: plan.orders,
   integrations: plan.integrations, optimization: plan.optimization,
 } as Record<string, boolean>)[section] ?? true;
 if (logged && !inPlan(view)) return new Response(null, { status: 404 });
@@ -661,7 +665,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'coupons' && <Coupons {form} />}
           {view === 'notices' && <Notices {form} />}
           {view === 'pages' && <Pages {form} />}
-          {view === 'blocks' && <><Blocks {media} {form} newsletter={plan.orders} /><ExtraBlocks {form} /></>}
+          {view === 'blocks' && <><Blocks {media} {form} newsletter={plan.orders} /><ExtraBlocks {form} /><SiteBlocks {media} {form} /></>}
           {view === 'mode' && <ModeSettings {form} />}
           {view === 'access' && <Access list={accessList} created={flashLink} {form} max={maxAccesses} />}
           {view === 'integrations' && <Integrations {form} storeName={config.name} storeMail={plan.storeMail} />}
