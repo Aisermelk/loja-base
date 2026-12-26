@@ -117,7 +117,7 @@ export async function saveCarrierAccount(env: Env & IntegrationEnv, form: FormDa
 
 /** Disconnects an account: removes only the stored key; rules and history stay. */
 export async function removeIntegrationKey(db: D1Database, name: 'infinitepay' | 'carrier' | 'asaas' | 'mercado_pago') {
-  const keys = { infinitepay: ['infinitepay_key'], carrier: ['shipping_token'], asaas: ['asaas_key', 'asaas_callback'],
+  const keys = { infinitepay: ['infinitepay_key'], carrier: ['shipping_token'], asaas: ['asaas_key', 'asaas_callback', 'asaas_email'],
     mercado_pago: ['mercado_pago_token', 'mercado_pago_secret'] }[name];
   await db.prepare('DELETE FROM integration_settings WHERE name IN (SELECT value FROM json_each(?))').bind(JSON.stringify(keys)).run();
 }
@@ -128,17 +128,23 @@ const secretText = (text: string, min: number, max: number) => text.length >= mi
  * Asaas: guarda a chave e registra na conta do Asaas o aviso de pagamento desta loja, com um token
  * gerado aqui. Avisos antigos para o mesmo endereço são trocados, para não acumular (o Asaas permite 10).
  */
-export async function saveAsaas(env: Env & IntegrationEnv, form: FormData, origin: string, email: string) {
+export async function saveAsaas(env: Env & IntegrationEnv, form: FormData, origin: string, storeEmail: string) {
   const apiKey = value(form, 'api_key');
   const sandbox = form.get('sandbox') === '1';
-  const current = await integrationSettings(env.DB, ['asaas_key', 'asaas_sandbox']);
+  // E-mail dos avisos do Asaas (opcional): sem ele, vale o e-mail de atendimento de Configurações › Dados.
+  const notify = value(form, 'notify_email').toLowerCase();
+  if (notify && (notify.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notify))) throw new CatalogError('Confira o e-mail para os avisos do Asaas.');
+  const current = await integrationSettings(env.DB, ['asaas_key', 'asaas_sandbox', 'asaas_email']);
+  const email = notify || current.get('asaas_email') || storeEmail;
+  if (!apiKey && current.has('asaas_key') && notify && notify !== current.get('asaas_email'))
+    throw new CatalogError('Para trocar o e-mail dos avisos, cole a chave da API de novo.');
   if (!apiKey && (!current.has('asaas_key') || (current.get('asaas_sandbox') === '1') !== sandbox))
     throw new CatalogError(current.has('asaas_key') ? 'Cole a chave do ambiente escolhido (teste ou produção).' : 'Cole a chave da API do Asaas.');
   if (!apiKey) return;
   if (!secretText(apiKey, 20, 512)) throw new CatalogError('Confira a chave da API do Asaas.');
   if (!origin.startsWith('https://')) throw new CatalogError('Informe o endereço oficial HTTPS da loja em Configurações › Dados antes de conectar o Asaas.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-    throw new CatalogError('Informe o e-mail da loja em Configurações › Dados: o Asaas avisa nele se os avisos de pagamento falharem.');
+    throw new CatalogError('Informe o e-mail para os avisos do Asaas (ou o e-mail de atendimento em Configurações › Dados).');
   const callback = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
   const account: AsaasConfig = { ASAAS_API_KEY: apiKey, ASAAS_SANDBOX: sandbox ? '1' : undefined };
   const url = origin + '/api/webhooks/asaas';
@@ -158,6 +164,7 @@ export async function saveAsaas(env: Env & IntegrationEnv, form: FormData, origi
     save(env.DB, 'asaas_key', await encryptSetting(env, 'asaas_key', apiKey)),
     save(env.DB, 'asaas_callback', await encryptSetting(env, 'asaas_callback', callback)),
     save(env.DB, 'asaas_sandbox', sandbox ? '1' : '0'),
+    save(env.DB, 'asaas_email', email),
     save(env.DB, 'store_origin', origin),
   ]);
 }

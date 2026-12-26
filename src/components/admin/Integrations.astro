@@ -16,7 +16,7 @@ const { form, storeName, storeMail = false } = Astro.props;
 const { method, pix } = await payment(env.DB);
 const origin = officialStoreUrl(Astro.url)?.origin ?? Astro.url.origin;
 const config = await checkoutConfiguration(env.DB, env as Env & IntegrationEnv, origin);
-const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'asaas_key', 'asaas_sandbox',
+const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'asaas_key', 'asaas_sandbox', 'asaas_email',
   'mercado_pago_token', 'shipping_contact', 'shipping_token']);
 const monthly = await subscriptionSettings(env.DB);
 const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
@@ -143,6 +143,10 @@ const banks: { id: Provider; text: string; off: string }[] = [
     </label>
     <label class="switch-row"><span>Modo teste <small class="muted">Use a chave da conta de testes (sandbox) do Asaas.</small></span>
       <input type="checkbox" name="sandbox" value="1" checked={sandbox} role="switch" />
+    </label>
+    <label>E-mail para os avisos do Asaas
+      <input type="email" name="notify_email" maxlength="254" autocomplete="email" value={String(sent('asaas')?.get('notify_email') ?? settings.get('asaas_email') ?? '')} />
+      <small class="muted">O Asaas escreve nele se um aviso de pagamento falhar. Em branco, vale o e-mail de atendimento (Configurações › Dados).</small>
     </label>
     <p class="muted">Ao salvar, a loja cadastra no Asaas o aviso de pagamento, para os pedidos serem confirmados sozinhos. O comprador paga por Pix ou cartão (parcelas conforme Vitrine › Parcelas, até 12x).</p>
     <div class="sheet-foot"><button>Salvar</button></div>

@@ -138,6 +138,25 @@ test('conectar o Asaas cadastra o aviso com token novo, troca o antigo e guarda 
   await assert.rejects(saveAsaas(env, form({ api_key: '' }), origin, 'loja@example.test'), /ambiente/);
 });
 
+test('Asaas: e-mail dos avisos no próprio pop-up; em branco vale o e-mail de atendimento', async t => {
+  const { sqlite, env } = store(t);
+  const hooks = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.method === 'POST') hooks.push(JSON.parse(init.body).email);
+    return Response.json(init.method === 'GET' ? { data: [] } : { id: 'wh' });
+  });
+  const stored = () => sqlite.prepare("SELECT value FROM integration_settings WHERE name='asaas_email'").get()?.value;
+  await assert.rejects(saveAsaas(env, form({ api_key: '$aact_simulated_key_123456', notify_email: 'sem-arroba' }), origin, ''), /avisos do Asaas/);
+  await saveAsaas(env, form({ api_key: '$aact_simulated_key_123456', notify_email: 'Avisos@Ezer.test' }), origin, '');
+  assert.equal(hooks.at(-1), 'avisos@ezer.test');
+  assert.equal(stored(), 'avisos@ezer.test');
+  // Nova chave sem e-mail: mantém o salvo, não troca pelo de atendimento.
+  await saveAsaas(env, form({ api_key: '$aact_simulated_key_654321' }), origin, 'loja@example.test');
+  assert.equal(hooks.at(-1), 'avisos@ezer.test');
+  // Trocar o e-mail sem a chave pede a chave (o aviso precisa ser cadastrado de novo).
+  await assert.rejects(saveAsaas(env, form({ notify_email: 'outro@ezer.test' }), origin, ''), /cole a chave/);
+});
+
 test('Asaas que recusa a chave não salva nada', async t => {
   const { sqlite, env } = store(t);
   t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 401 }));
