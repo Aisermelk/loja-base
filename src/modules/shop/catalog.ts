@@ -229,6 +229,19 @@ export async function relatedProducts(db: D1Database, id: string, categoryId: st
   return rows.results;
 }
 
+/** "Compre junto": um produto com estoque de outra categoria, de preferência do mesmo ramo (mesma categoria-mãe) e em destaque. */
+export async function companionProduct(db: D1Database, id: string, categoryId: string | null, branch?: string | null) {
+  if (!categoryId) return null;
+  return db.prepare(`SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},${cardExtras},
+    1 AS available FROM products p
+    WHERE p.status='published' AND p.deleted_at IS NULL AND p.id<>? AND p.category_id IS NOT ? AND ${inStock}${branchProducts(branch)}
+    ORDER BY (p.category_id IN (SELECT id FROM categories WHERE parent_id=(SELECT parent_id FROM categories WHERE id=?)
+      OR id=(SELECT parent_id FROM categories WHERE id=?))) DESC,
+      ${highlighted} DESC,
+      p.created_at DESC LIMIT 1`)
+    .bind(id, categoryId, categoryId, categoryId).first<Card>();
+}
+
 /** Marcas dos produtos publicados (modelo Eletro: faixa "Marcas" que busca pela marca). */
 export async function brands(db: D1Database, branch?: string | null) {
   const rows = await db.prepare(`SELECT p.brand, count(*) total FROM products p

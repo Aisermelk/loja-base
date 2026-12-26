@@ -1,10 +1,10 @@
 import { saveTerm } from '../catalog/taxonomy.ts';
 import { deleteImage, discardStagedImages, insertImage, stageImage, thumbSuffix } from './media.ts';
 
-/** Categoria ou tag; uma foto nova (categoria em círculo) vai para a Biblioteca antes de salvar. */
+/** Categoria ou tag; uma foto nova (categoria em círculo ou coleção) vai para a Biblioteca antes de salvar. */
 export async function saveTermWithImage(env: Env, form: FormData) {
   const upload = form.get('image_upload');
-  const staged = upload && typeof upload !== 'string' && upload.size && form.get('type') === 'categories'
+  const staged = upload && typeof upload !== 'string' && upload.size
     ? await stageImage(env.MEDIA, upload, form.get('image_upload' + thumbSuffix)) : null;
   if (!staged) return saveTerm(env.DB, form);
   try {

@@ -21,6 +21,11 @@ export const demoStores: Record<Template, { name: string; slogan: string; logo: 
   joias: { name: 'Ezer Joias', slogan: 'Joias banhadas a ouro 18k com garantia', logo: 'joias' },
   eletro: { name: 'Ezer Eletro', slogan: 'Tecnologia com garantia e entrega rápida', logo: 'eletro' },
 };
+/** Opções de Aparência que cada loja de demonstração mostra ligadas, além das salvas no banco da demonstração. */
+export const demoDisplay: Record<Template, Partial<Record<'lightHeader' | 'bundle' | 'gift', boolean>>> = {
+  padrao: { lightHeader: true, bundle: true }, moda: { bundle: true }, joias: { gift: true }, eletro: {},
+};
+
 export const demoLogo = (template: Template, dark = false) => `/brand/ezer-${demoStores[template].logo}${dark ? '-escura' : ''}.webp`;
 export const demoLogoFile = /^ezer-(shop|moda|joias|eletro)(-escura)?\.webp$/;
 /** Troca nome e frase da loja pelos da loja de demonstração do modelo; sem modelo, devolve igual. */

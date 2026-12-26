@@ -4,7 +4,8 @@ import { env } from 'cloudflare:workers';
 import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
 import Icon from '../../components/shop/Icon.astro';
-import { money, photo, product, relatedProducts, sizeOrder } from '../../modules/shop/catalog';
+import { companionProduct, detail, money, photo, product, relatedProducts, sizeOrder } from '../../modules/shop/catalog';
+import QuickBuy from '../../components/shop/QuickBuy.astro';
 import ProductCard from '../../components/shop/ProductCard.astro';
 import { demoBranches } from '../../modules/shop/demo';
 import { maxNote, messages as cartMessages, readCart, variantQuantity } from '../../modules/shop/cart';
@@ -18,8 +19,13 @@ const [item, cart, display] = await Promise.all([
 ]);
 const parcel = item ? installmentsFor(item.price_cents, display) : null;
 // "Você também pode gostar" (Aparência): só com a opção ligada.
-const related = item && display.related
-  ? await relatedProducts(env.DB, item.id, item.category_id, Astro.locals.preview ? demoBranches[Astro.locals.preview] : null) : [];
+const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
+// Eletro: "Compare com" usa os parecidos mesmo com "Você também pode gostar" desligado. "Compre junto" (Aparência): uma peça de outra categoria.
+const [similar, companion] = item ? await Promise.all([
+  display.related || display.template === 'eletro' ? relatedProducts(env.DB, item.id, item.category_id, branch) : [],
+  display.bundle ? companionProduct(env.DB, item.id, item.category_id, branch) : null,
+]) : [[], null];
+const related = display.related ? similar : [];
 if (!item) Astro.response.status = 404;
 const first = item?.images[0];
 const colors = [...new Set(item?.options.map((v) => v.color))];
@@ -43,6 +49,15 @@ const sections = item ? [
 const electro = display.template === 'eletro';
 if (electro) sections.sort((a, b) => Number(b.key === 'specs') - Number(a.key === 'specs'));
 const keySpecs = electro ? specs.slice(0, 4) : [];
+// Eletro: "Compare com" lado a lado (este produto e até 2 parecidos), com preço, marca e as especificações deste produto.
+const compared = electro && item && specs.length ? similar.filter(p => p.specs).slice(0, 2) : [];
+const compareRows = item && compared.length ? (() => {
+  const names = specs.map(([name]) => name).filter(name => name !== 'Marca').slice(0, 6);
+  const values = (raw: string | null | undefined) => new Map(specsOf(raw));
+  const columns = [{ id: item.id, name: item.name, price: item.price_cents, brand: item.brand, specs: values(item.specs), cover: first ?? null, self: true },
+    ...compared.map(p => ({ id: p.id, name: p.name, price: p.price_cents, brand: p.brand ?? null, specs: values(p.specs), cover: p.cover, self: false }))];
+  return { columns, names };
+})() : null;
 ---
 
 <Shop title={item?.name ?? 'Produto indisponível'} cart={cart} publicPage={item ? {
@@ -194,11 +209,33 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
               Ver minha sacola ({cart.count})
             </a>
           )}
+          {display.gift && <p class="gift-note"><Icon name="bag" size={18} /> <span><strong>Embalagem para presente</strong> Toda peça vai embalada e pronta para presentear.</span></p>}
+          {companion && (
+            <div class="bundle" aria-labelledby="bundle-title">
+              <h2 id="bundle-title">Compre junto</h2>
+              <div class="bundle-row">
+                {first && <img src={photo(first, 'sm')} alt="" loading="lazy" width="72" height="72" />}
+                <span class="bundle-plus" aria-hidden="true">+</span>
+                <a href={detail(companion.id)}>{companion.cover && <img src={photo(companion.cover, 'sm')} alt="" loading="lazy" width="72" height="72" />}</a>
+                <div class="bundle-info">
+                  <a href={detail(companion.id)}>{companion.name}</a>
+                  <small>{money(companion.price_cents)}</small>
+                  <strong>Os dois por {money(item.price_cents + companion.price_cents)}</strong>
+                </div>
+              </div>
+              <button type="button" class="secondary bundle-add" data-quick-buy={companion.id} data-product-name={companion.name} hidden>
+                <Icon name="bag" size={17} /> Adicionar {companion.name}
+              </button>
+            </div>
+          )}
         </section>
         {sections.length > 0 && (
-          <section class="product-content" aria-label="Detalhes do produto">
+          <section class:list={['product-content', { 'as-tabs': electro && sections.length > 1 }]} aria-label="Detalhes do produto">
+            {electro && sections.length > 1 && <div class="content-tabs" role="tablist" aria-label="Detalhes do produto" hidden>
+              {sections.map((section, index) => <button type="button" role="tab" aria-selected={index === 0 ? 'true' : 'false'} data-tab={section.key}>{section.title}</button>)}
+            </div>}
             {sections.map((section, index) => (
-              <details class="content-block" open={index === 0 || (electro && section.key === 'description')}>
+              <details class="content-block" data-panel={section.key} open={index === 0 || (electro && section.key === 'description')}>
                 <summary><h2>{section.title}</h2><Icon name="plus" size={16} /></summary>
                 <div class="content-body">
                   {section.key === 'description' && <div class="rich" set:html={richText(item.description)} />}
@@ -220,6 +257,25 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
         )}
       </div>
     )}
+    {compareRows && (
+      <section class="compare" aria-labelledby="compare-title">
+        <h2 id="compare-title">Compare com</h2>
+        <div class="compare-scroll">
+          <table>
+            <thead><tr><td aria-hidden="true"></td>{compareRows.columns.map(column => (
+              <th scope="col" class:list={{ self: column.self }}>
+                {column.cover && <img src={photo(column.cover, 'sm')} alt="" loading="lazy" width="96" height="96" />}
+                {column.self ? <span>{column.name}</span> : <a href={detail(column.id)}>{column.name}</a>}
+              </th>))}</tr></thead>
+            <tbody>
+              <tr><th scope="row">Preço</th>{compareRows.columns.map(column => <td class:list={{ self: column.self }}><strong>{money(column.price)}</strong></td>)}</tr>
+              {compareRows.columns.some(column => column.brand) && <tr><th scope="row">Marca</th>{compareRows.columns.map(column => <td class:list={{ self: column.self }}>{column.brand ?? '—'}</td>)}</tr>}
+              {compareRows.names.map(name => <tr><th scope="row">{name}</th>{compareRows.columns.map(column => <td class:list={{ self: column.self }}>{column.specs.get(name!) ?? "—"}</td>)}</tr>)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
     {related.length > 0 && (
       <section class="related" aria-labelledby="related-title">
         <h2 id="related-title">Você também pode gostar</h2>
@@ -227,7 +283,27 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
       </section>
     )}
   </div>
+  {companion && <QuickBuy />}
 </Shop>
+<script>
+  // Eletro: detalhes do produto em abas (sem JavaScript, ficam como lista de seções que abrem e fecham).
+  const content = document.querySelector<HTMLElement>('.product-content.as-tabs');
+  const tabs = content?.querySelector<HTMLElement>('.content-tabs');
+  if (content && tabs) {
+    const panels = [...content.querySelectorAll<HTMLDetailsElement>('[data-panel]')];
+    const show = (key: string) => {
+      for (const panel of panels) panel.open = panel.dataset.panel === key;
+      for (const button of tabs.querySelectorAll('button')) button.setAttribute('aria-selected', String(button.dataset.tab === key));
+    };
+    tabs.hidden = false;
+    content.classList.add('tabbed');
+    tabs.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
+      if (button) show(button.dataset.tab!);
+    });
+    show(panels[0]!.dataset.panel!);
+  }
+</script>
 <script>
   import type { Option } from '../../modules/shop/catalog';
   const image = document.querySelector<HTMLImageElement>('#main-photo');
@@ -361,4 +437,31 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
   @media (prefers-reduced-motion: reduce) { .content-block summary :global(svg) { transition: none; } }
   .related { padding-block: clamp(32px, 5vw, 64px) 16px; }
   .related h2 { margin-bottom: 18px; font-size: clamp(22px, 2.6vw, 30px); }
+  .gift-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 13px; }
+  .gift-note strong { display: block; font-size: 14px; }
+  .bundle { margin-top: 18px; padding: 14px; border: 1px solid var(--color-border); border-radius: 8px; }
+  .bundle h2 { font-size: 16px; margin-bottom: 10px; }
+  .bundle-row { display: flex; align-items: center; gap: 10px; }
+  .bundle-row img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--color-soft); }
+  .bundle-plus { font-size: 20px; color: var(--color-text-muted); }
+  .bundle-info { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+  .bundle-info a { font-weight: 600; }
+  .bundle-info small { color: var(--color-text-muted); }
+  .bundle-add { margin-top: 12px; }
+  .bundle-add[hidden] { display: none; }
+  .content-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--color-border); scrollbar-width: none; }
+  .content-tabs button { flex: none; padding: 12px 16px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--color-text-muted); cursor: pointer; }
+  .content-tabs button[aria-selected='true'] { color: var(--color-text); border-bottom-color: currentColor; }
+  .product-content.tabbed .content-block > summary { display: none; }
+  .product-content.tabbed .content-block:not([open]) { display: none; }
+  .product-content.tabbed .content-block { border: 0; }
+  .compare { padding-top: clamp(32px, 5vw, 64px); }
+  .compare h2 { margin-bottom: 16px; font-size: clamp(22px, 2.6vw, 30px); }
+  .compare-scroll { overflow-x: auto; }
+  .compare table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 14px; }
+  .compare th, .compare td { padding: 10px 12px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+  .compare thead th { font-weight: 600; }
+  .compare thead img { display: block; width: 96px; height: 96px; object-fit: contain; margin-bottom: 8px; border-radius: 8px; background: #fff; }
+  .compare tbody th { color: var(--color-text-muted); font-weight: 400; width: 22%; }
+  .compare .self { background: color-mix(in srgb, var(--color-soft) 70%, transparent); }
 </style>

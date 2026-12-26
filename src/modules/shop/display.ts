@@ -1,4 +1,5 @@
 import { CatalogError } from '../catalog/input.ts';
+import { demoDisplay } from './demo.ts';
 
 // Opções de exibição da vitrine, guardadas em integration_settings('storefront_display') como JSON.
 // Tudo desligado por padrão: categorias só com nomes, sem parcelas no cartão, sem coração de favoritos e modelo Padrão.
@@ -9,15 +10,17 @@ export type Display = { circles: boolean; installments: number; minInstallment: 
   /** Selo "Site seguro" no rodapé e botão flutuante do WhatsApp (Aparência). */
   seal: boolean; whatsappButton: boolean;
   /** Etiqueta "-20%" nos cartões em promoção e "Você também pode gostar" na página do produto (Aparência). */
-  discount: boolean; related: boolean };
-export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao', seal: false, whatsappButton: false, discount: false, related: false };
+  discount: boolean; related: boolean;
+  /** "Compre junto" e "Embalagem para presente" na página do produto, e topo claro com logo escura (Aparência). */
+  bundle: boolean; gift: boolean; lightHeader: boolean };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao', seal: false, whatsappButton: false, discount: false, related: false, bundle: false, gift: false, lightHeader: false };
 
 export const isTemplate = (value: unknown): value is Template => typeof value === 'string' && Object.hasOwn(templates, value);
 
 /** preview: modelo escolhido pelo link (?modelo=), só na loja de demonstração (TEMPLATE_PREVIEW=1). */
 export async function display(db: D1Database, preview?: Template | null): Promise<Display> {
   const saved = await stored(db);
-  return preview ? { ...saved, template: preview } : saved;
+  return preview ? { ...saved, ...demoDisplay[preview], template: preview } : saved;
 }
 
 async function stored(db: D1Database): Promise<Display> {
@@ -53,8 +56,11 @@ export async function saveWhatsappButton(db: D1Database, form: FormData) {
   await store(db, { ...await stored(db), whatsappButton: form.get('whatsapp_button') === '1' });
 }
 
-/** Liga ou desliga a etiqueta de desconto (discount) ou os produtos relacionados (related). */
-export async function saveShowcaseFlag(db: D1Database, form: FormData, flag: 'discount' | 'related') {
+/** Liga ou desliga uma opção de vitrine de Aparência (o campo do formulário tem o nome da opção). */
+export const showcaseFlags = ['discount', 'related', 'bundle', 'gift', 'lightHeader'] as const;
+export type ShowcaseFlag = typeof showcaseFlags[number];
+export const isShowcaseFlag = (value: unknown): value is ShowcaseFlag => showcaseFlags.includes(value as ShowcaseFlag);
+export async function saveShowcaseFlag(db: D1Database, form: FormData, flag: ShowcaseFlag) {
   await store(db, { ...await stored(db), [flag]: form.get(flag) === '1' });
 }
 

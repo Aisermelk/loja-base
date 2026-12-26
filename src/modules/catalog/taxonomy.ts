@@ -5,7 +5,8 @@ import { CatalogError } from './input.ts';
 
 export type Term = { id: string; name: string; slug: string };
 export type Category = Term & { parent_id: string | null; seo_title: string; seo_description: string; is_featured: number; image_id?: string | null };
-export type Tag = Term & { badge?: number; position?: number | null };
+/** home_style: 0 não aparece, 1 cartão de coleção, 2 Compre o look (foto + produtos da tag). */
+export type Tag = Term & { badge?: number; position?: number | null; image_id?: string | null; home_style?: number; blurb?: string };
 
 function groupCategories(rows: Category[]) {
   const children = new Map<string, Category[]>();
@@ -37,6 +38,16 @@ export async function usedCategories(db: D1Database, includeFeatured = false, br
 }
 
 /** image: foto já gravada na Biblioteca (envio novo); sem ela, vale a escolha da Biblioteca no formulário. */
+/** Coleção da página inicial na tag: onde aparece, foto e texto curto. Cartão e look precisam de foto. */
+function collection(form: FormData, picture: string | null): [number, string | null, string] {
+  const style = Number(form.get('home_style') ?? 0);
+  if (![0, 1, 2].includes(style)) throw new CatalogError('Escolha onde a coleção aparece.');
+  const blurb = String(form.get('blurb') ?? '').trim();
+  if (blurb.length > 120) throw new CatalogError('Escreva o texto da coleção com até 120 caracteres.');
+  if (style && !picture) throw new CatalogError('Escolha uma foto para a coleção aparecer na página inicial.');
+  return [style, picture, blurb];
+}
+
 export async function saveTerm(db: D1Database, form: FormData, image?: string) {
   const type = form.get('type');
   if (type !== 'categories' && type !== 'tags') throw new CatalogError('Selecione categoria ou tag.');
@@ -71,6 +82,10 @@ export async function saveTerm(db: D1Database, form: FormData, image?: string) {
       if (type === 'tags' && form.has('tag_settings')) {
         fields.push('badge=?');
         args.push(badge);
+        if (form.has('home_style')) {
+          fields.push('home_style=?', 'image_id=?', 'blurb=?');
+          args.push(...collection(form, picture));
+        }
       }
       const update = db.prepare(`UPDATE ${type} SET ${fields.join(',')} WHERE id=?`).bind(...args, id);
       const result = await update.run();
@@ -80,7 +95,7 @@ export async function saveTerm(db: D1Database, form: FormData, image?: string) {
       const insert = type === 'categories'
         ? db.prepare('INSERT INTO categories(id,name,slug,is_featured,parent_id,image_id) VALUES(?,?,?,?,?,?)')
           .bind(newId, name, slug, Number(form.get('featured_category') === '1'), parent, picture)
-        : db.prepare('INSERT INTO tags(id,name,slug,badge) VALUES(?,?,?,?)').bind(newId, name, slug, badge);
+        : db.prepare('INSERT INTO tags(id,name,slug,badge,home_style,image_id,blurb) VALUES(?,?,?,?,?,?,?)').bind(newId, name, slug, badge, ...collection(form, picture));
       await insert.run();
     }
   } catch (error) {

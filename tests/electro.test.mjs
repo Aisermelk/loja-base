@@ -162,3 +162,32 @@ test('vitrine: relacionados da mesma categoria, marcas, tamanhos no cartão e op
   await saveShowcaseFlag(db, form({ related: '1' }), 'related');
   assert.equal((await display(db)).related, true);
 });
+
+test('coleções: tag com foto vira cartão ou Compre o look; Compre junto pega outra categoria', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const { saveTerm } = await import('../src/modules/catalog/taxonomy.ts');
+  const { homeCollections } = await import('../src/modules/shop/collections.ts');
+  const { companionProduct } = await import('../src/modules/shop/catalog.ts');
+  const photo = '44444444-4444-4444-8444-444444444444';
+  sqlite.exec(`INSERT INTO media(id,name,mime,bytes) VALUES('${photo}','foto.webp','image/webp',10)`);
+  await assert.rejects(saveTerm(db, form({ type: 'tags', name: 'Sem foto', home_style: '1' })), /foto/);
+  await saveTerm(db, form({ type: 'tags', name: 'Verão', home_style: '1', image_id: photo, blurb: 'Leve e fresco' }));
+  await saveTerm(db, form({ type: 'tags', name: 'Look Praia', home_style: '2', image_id: photo }));
+  await saveTerm(db, form({ type: 'tags', name: 'Vazia', home_style: '1', image_id: photo }));
+  for (const name of ['Vestidos', 'Bolsas']) await saveTerm(db, form({ type: 'categories', name }));
+  const cat = name => sqlite.prepare('SELECT id FROM categories WHERE name=?').get(name).id;
+  const tag = name => sqlite.prepare('SELECT id FROM tags WHERE name=?').get(name).id;
+  let n = 1;
+  for (const [name, category] of [['Vestido', 'Vestidos'], ['Vestido 2', 'Vestidos'], ['Bolsa', 'Bolsas']]) {
+    const f = form({ cover: photo, name, price: '10', status: 'published', category_id: cat(category) });
+    f.append('tag', tag('Verão')); f.append('tag', tag('Look Praia'));
+    f.append('sku', 'C' + n++); f.append('color', 'Preto'); f.append('size', 'Único'); f.append('stock', '2'); f.append('variant_id', '');
+    await saveProductWithImages({ DB: db }, f);
+  }
+  const { cards, look } = await homeCollections(db);
+  assert.deepEqual(cards.map(c => [c.name, c.blurb]), [['Verão', 'Leve e fresco']]);
+  assert.equal(look.name, 'Look Praia');
+  assert.equal(look.products.length, 3);
+  const id = name => sqlite.prepare('SELECT id FROM products WHERE name=?').get(name).id;
+  assert.equal((await companionProduct(db, id('Vestido'), cat('Vestidos'))).name, 'Bolsa');
+});

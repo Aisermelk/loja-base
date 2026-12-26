@@ -18,6 +18,8 @@ import { features } from '../config/store';
 import { demoBranches, withDemoStore } from '../modules/shop/demo';
 import { brands } from '../modules/shop/catalog';
 import { notices } from '../modules/shop/notices';
+import { homeCollections } from '../modules/shop/collections';
+import Collections from '../components/shop/Collections.astro';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
@@ -63,6 +65,7 @@ const showCircles = featuredCategories.length > 0 && (display.circles || jewel);
 // Modelo Moda: faixa corrida com as vantagens logo abaixo do banner.
 const electro = display.template === 'eletro';
 const fashion = display.template === 'moda';
+const sets = isHome ? await homeCollections(env.DB, branch) : { cards: [], look: null };
 const [brandList, offerNotices] = electro && isHome ? await Promise.all([brands(env.DB, branch), notices(env.DB, true)]) : [[], []];
 const offersEnd = offerNotices.find(notice => notice.ends_at)?.ends_at ?? null;
 const marquee = fashion && isHome && blocks ? blocks.benefits.map(benefit => benefit.title + (benefit.text ? ' · ' + benefit.text : '')) : [];
@@ -104,6 +107,7 @@ const link = (n: number) => {
       </nav>
     </section>
   )}
+  <Collections cards={sets.cards} {display} />
   {jewel && launches.length > 0 && (
     <section class="wrap jw-row" aria-labelledby="launches-title">
       <div class="between">
@@ -122,6 +126,7 @@ const link = (n: number) => {
     </section>
   )}
   <Showcase items={offers} endsAt={electro ? offersEnd : null} />
+  <Collections look={sets.look} {display} />
   {blocks && <HomeBlocks {blocks} part="ranges" />}
   <section class="wrap collection" id="colecao" aria-labelledby="title">
     <div class="between">

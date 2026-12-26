@@ -97,7 +97,7 @@ export async function library(db: D1Database) {
   return (await db.prepare(`SELECT *, (${productUsesImage}) AS in_use,
     EXISTS(SELECT 1 FROM store_settings WHERE logo_id=media.id) AS is_logo,
     EXISTS(SELECT 1 FROM storefront_highlights WHERE image_id=media.id OR mobile_image_id=media.id) AS is_feature_banner,
-    EXISTS(SELECT 1 FROM categories WHERE image_id=media.id) AS is_category,
+    (EXISTS(SELECT 1 FROM categories WHERE image_id=media.id) OR EXISTS(SELECT 1 FROM tags WHERE image_id=media.id)) AS is_category,
     (EXISTS(SELECT 1 FROM price_ranges WHERE image_id=media.id) OR EXISTS(SELECT 1 FROM store_about WHERE image_id=media.id)) AS is_block
     FROM media ORDER BY created_at DESC, rowid DESC`).all<Media & { in_use: number; is_logo: number; is_feature_banner: number; is_category: number; is_block: number }>()).results;
 }

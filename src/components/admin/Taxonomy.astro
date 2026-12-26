@@ -102,7 +102,7 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
   <ul class="rows terms">
     {terms.tags.map(tag => (
       <li>
-        <div class="main"><span>{tag.name}</span>{!!(tag as Tag).badge && <small class="muted">etiqueta no cartão</small>}</div>
+        <div class="main"><span>{tag.name}</span>{!!(tag as Tag).badge && <small class="muted">etiqueta no cartão</small>}{(tag as Tag).home_style === 1 && <small class="muted">coleção na página inicial</small>}{(tag as Tag).home_style === 2 && <small class="muted">Compre o look</small>}</div>
         <div class="side">
           <details class="more">
             <summary aria-label={'Ações de ' + tag.name}><Icon name="more" /></summary>
@@ -143,12 +143,29 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
 </Sheet>
 
 <Sheet id="sheet-tag-new" title="Nova tag" open={!!sentTag} size="small">
-  <form method="post" class="stack">
+  <form method="post" class="stack" enctype="multipart/form-data">
     <input type="hidden" name="type" value="tags" />
     <label>Nome <input name="name" required maxlength="60" value={String(sentTag?.get('name') ?? '')} /></label>
     <div class="switch-row">
       <span><strong>Mostrar como etiqueta</strong><small class="muted">Aparece sobre a foto no cartão do produto (ex.: Novo, Exclusivo).</small></span>
       <label class="switch"><input type="checkbox" name="badge" value="1" checked={sentTag?.get('badge') === '1'} /><span class="sr-only">Mostrar como etiqueta</span></label>
+    </div>
+    <div class="field wide">
+      <span class="field-label">Na página inicial</span>
+      <select name="home_style">
+        <option value="0">Não aparece</option>
+        <option value="1" selected={sentTag?.get('home_style') === '1'}>Cartão de coleção (foto grande com link)</option>
+        <option value="2" selected={sentTag?.get('home_style') === '2'}>Compre o look (foto + produtos da tag)</option>
+      </select>
+    </div>
+    <label>Texto curto (opcional) <input name="blurb" maxlength="120" value={String(sentTag?.get('blurb') ?? '')} /></label>
+    <div class="field wide">
+      <span class="field-label">Foto da coleção</span>
+      <select name="image_id" aria-label="Foto da biblioteca">
+        <option value="">Sem foto</option>
+        {media.map(image => <option value={image.id} selected={image.id === String(sentTag?.get('image_id') ?? '')}>{image.name}</option>)}
+      </select>
+      <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1200" aria-label="Carregar foto" />
     </div>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>
@@ -161,7 +178,7 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
   const selectedParent = String(edit?.get('parent_id') ?? category?.parent_id ?? '');
   return (
     <Sheet id={'sheet-term-' + item.id} title={category ? (category.parent_id ? 'Editar subcategoria' : 'Editar categoria') : 'Editar tag'} open={!!edit} size="small">
-      <form method="post" class="stack" enctype={category ? 'multipart/form-data' : undefined}>
+      <form method="post" class="stack" enctype="multipart/form-data">
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="term_id" value={item.id} />
         <label>Nome <input name="name" required maxlength="60" value={String(edit?.get('name') ?? item.name)} /></label>
@@ -202,6 +219,23 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
               <span><strong>Mostrar como etiqueta</strong><small class="muted">Aparece sobre a foto no cartão do produto.</small></span>
               <label class="switch"><input type="checkbox" name="badge" value="1" checked={edit ? edit.get('badge') === '1' : !!(item as Tag).badge} /><span class="sr-only">Mostrar como etiqueta</span></label>
             </div>
+            <div class="field wide">
+              <span class="field-label">Na página inicial</span>
+              <select name="home_style">
+                {[['0', 'Não aparece'], ['1', 'Cartão de coleção (foto grande com link)'], ['2', 'Compre o look (foto + produtos da tag)']].map(([key, label]) =>
+                  <option value={key} selected={String(edit?.get('home_style') ?? (item as Tag).home_style ?? 0) === key}>{label}</option>)}
+              </select>
+            </div>
+            <label>Texto curto (opcional) <input name="blurb" maxlength="120" value={String(edit?.get('blurb') ?? (item as Tag).blurb ?? '')} /></label>
+            <div class="field wide">
+              <span class="field-label">Foto da coleção</span>
+              {(item as Tag).image_id && <img class="term-photo square" src={'/admin/media/' + (item as Tag).image_id + '?t=sm'} alt="" loading="lazy" />}
+              <select name="image_id" aria-label="Foto da biblioteca">
+                <option value="">Sem foto</option>
+                {media.map(image => <option value={image.id} selected={image.id === String(edit?.get('image_id') ?? (item as Tag).image_id ?? '')}>{image.name}</option>)}
+              </select>
+              <input name="image_upload" type="file" accept="image/jpeg,image/png,image/webp" data-max-size="1200" aria-label="Carregar foto" />
+            </div>
           </>
         )}
         <div class="sheet-foot"><button>Salvar</button></div>
@@ -214,5 +248,6 @@ const everything: { type: 'categories' | 'tags'; item: Term }[] = [
   .terms li.child { padding-left: 32px; background: #fcfbf9; }
   .terms li.child .main span { font-weight: 400; }
   .term-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+  .term-photo.square { border-radius: 8px; }
   .switch-row small { display: block; font-weight: 400; }
 </style>

@@ -74,7 +74,9 @@ const seo = publicPage && optimize ? {
       availability: 'https://schema.org/' + (publicPage.product.available ? 'InStock' : 'OutOfStock') },
   },
 } : undefined;
-const logo = preview ? demoLogo(preview, preview === 'joias') : config.logo_id ? '/fotos/' + config.logo_id : store.logo;
+// Topo claro (Aparência): o modelo Joias já tem topo claro.
+const lightHead = display.lightHeader && display.template !== 'joias';
+const logo = preview ? demoLogo(preview, preview === 'joias' || lightHead) : config.logo_id ? '/fotos/' + config.logo_id : store.logo;
 const footLogo = preview ? demoLogo(preview) : logo;
 const drawerLogo = preview ? demoLogo(preview, true) : logo;
 const customLogo = !!(config.logo_id || preview);
@@ -102,7 +104,7 @@ const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug)
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={display.template === 'padrao' ? undefined : 'tpl-' + display.template}>
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={[display.template === 'padrao' ? '' : 'tpl-' + display.template, lightHead ? 'light-head' : ''].join(' ').trim() || undefined}>
   <a class="skip" href="#conteudo">
     Pular para o conteúdo
   </a>

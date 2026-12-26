@@ -972,3 +972,8 @@ legend {
 .demo-note { padding-block: 14px 18px; font-size: 12px; opacity: .7; text-align: center; }
 @media (max-width: 760px) { .mark:has(.demo-logo) { width: 132px; height: 52px; } }
 .jw-logo img.demo-logo, .jw-foot-logo img.demo-logo { filter: none; }
+
+/* Topo claro (Configurações › Aparência): fundo da loja, texto escuro e linha fina embaixo. */
+body.light-head .mast { background: var(--color-surface); color: var(--color-text); border-bottom: 1px solid var(--color-border); }
+body.light-head .mark { mix-blend-mode: normal; }
+body.light-head.tpl-eletro .el-search { background: var(--color-soft); border: 1px solid var(--color-border); }

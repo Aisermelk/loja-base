@@ -1,0 +1,68 @@
+---
+// Coleções da página inicial (tags com foto): cartões grandes com link e o bloco "Compre o look".
+import ProductCard from './ProductCard.astro';
+import { photo, photoSet } from '../../modules/shop/catalog';
+import type { Collection, Look } from '../../modules/shop/collections';
+import type { Display } from '../../modules/shop/display';
+interface Props { cards?: Collection[]; look?: Look | null; display: Display }
+const { cards = [], look = null, display } = Astro.props;
+const title = display.template === 'moda' ? 'Compre por estilo' : 'Coleções';
+const tagLink = (slug: string) => '/?tag=' + encodeURIComponent(slug) + '#colecao';
+---
+{cards.length > 0 && (
+  <section class:list={['wrap collections', 'n' + Math.min(cards.length, 4)]} aria-labelledby="collections-title">
+    <h2 id="collections-title">{title}</h2>
+    <div class="collection-grid">
+      {cards.map(card => (
+        <a class="collection-card" href={tagLink(card.slug)}>
+          <img src={photo(card.image_id)} srcset={photoSet(card.image_id)} sizes="(max-width: 760px) 80vw, 33vw" alt="" loading="lazy" />
+          <span class="collection-text"><strong>{card.name}</strong>{card.blurb && <small>{card.blurb}</small>}<em>Ver coleção</em></span>
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+{look && look.products.length > 0 && (
+  <section class="wrap look" aria-labelledby="look-title">
+    <a class="look-photo" href={tagLink(look.slug)}>
+      <img src={photo(look.image_id)} srcset={photoSet(look.image_id)} sizes="(max-width: 760px) 100vw, 50vw" alt="" loading="lazy" />
+    </a>
+    <div class="look-side">
+      <small class="look-kicker">Compre o look</small>
+      <h2 id="look-title">{look.name}</h2>
+      {look.blurb && <p>{look.blurb}</p>}
+      <div class="look-products">{look.products.map(p => <ProductCard product={p} {display} />)}</div>
+      <a class="under" href={tagLink(look.slug)}>Ver todas as peças</a>
+    </div>
+  </section>
+)}
+<style>
+  .collections { padding-top: clamp(28px, 5vw, 60px); }
+  .collections h2 { margin-bottom: 18px; text-align: center; }
+  .collection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .n2 .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .n4 .collection-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .collection-card { position: relative; display: block; overflow: hidden; aspect-ratio: 3 / 4; border-radius: var(--radius-card, 0); background: var(--color-soft); color: #fff; text-decoration: none; }
+  .collection-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+  .collection-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .55), transparent 55%); }
+  .collection-text { position: absolute; left: 18px; right: 18px; bottom: 18px; z-index: 1; display: grid; gap: 4px; }
+  .collection-text strong { font-family: var(--font-display, inherit); font-size: clamp(22px, 2.2vw, 30px); font-weight: 400; line-height: 1.1; }
+  .collection-text small { font-size: 13px; opacity: .9; }
+  .collection-text em { margin-top: 6px; font-style: normal; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
+  .collection-card:hover img { transform: scale(1.04); }
+  .look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); align-items: center; padding-top: clamp(32px, 5vw, 72px); }
+  .look-photo { display: block; overflow: hidden; aspect-ratio: 4 / 5; border-radius: var(--radius-card, 0); background: var(--color-soft); }
+  .look-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .look-kicker { color: var(--color-text-muted); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .look-side h2 { margin: 6px 0 8px; }
+  .look-side > p { color: var(--color-text-muted); }
+  .look-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+  .look-products :global(.card h3) { font-size: 15px; }
+  @media (prefers-reduced-motion: reduce) { .collection-card img { transition: none; } }
+  @media (max-width: 760px) {
+    .collection-grid, .n2 .collection-grid, .n4 .collection-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .collection-card { flex: 0 0 72%; scroll-snap-align: start; }
+    .look { grid-template-columns: 1fr; }
+    .look-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

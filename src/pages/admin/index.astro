@@ -24,7 +24,7 @@ import { saveNotice } from '../../modules/admin/notices';
 import { saveBlocks } from '../../modules/admin/blocks';
 import { savePage } from '../../modules/admin/pages';
 import { saveTermWithImage } from '../../modules/admin/terms';
-import { display as displayOptions, saveCircles, saveFavoritesOption, saveInstallments, saveSeal, saveShowcaseFlag, saveTemplate, saveWhatsappButton } from '../../modules/shop/display';
+import { display as displayOptions, saveCircles, saveFavoritesOption, saveInstallments, saveSeal, saveShowcaseFlag, isShowcaseFlag, saveTemplate, saveWhatsappButton } from '../../modules/shop/display';
 import ModeSettings from '../../components/admin/ModeSettings.astro';
 import { indexingUpdate, originUpdate, parseOrigin, saveSeo, saveTag } from '../../modules/shop/optimization';
 import { removeCoupon, saveCoupon, toggleCoupon } from '../../modules/shop/coupons';
@@ -263,7 +263,7 @@ if (request.method === 'POST') {
           else if (action === 'installments') await saveInstallments(env.DB, form);
           else if (action === 'favorites') await saveFavoritesOption(env.DB, form);
           else if (action === 'seal') await saveSeal(env.DB, form);
-          else if (action === 'discount' || action === 'related') await saveShowcaseFlag(env.DB, form, action);
+          else if (isShowcaseFlag(action)) await saveShowcaseFlag(env.DB, form, action);
           else if (action === 'whatsapp_button') await saveWhatsappButton(env.DB, form);
           else return new Response(null, { status: 400 });
         }
@@ -781,28 +781,25 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
                   <noscript><button class="secondary">Salvar</button></noscript>
                 </div>
               </form>
-              <form method="post" class="panel tile" data-autosubmit>
-                <input type="hidden" name="action" value="discount" />
-                <div class="tile-text">
-                  <h2>Desconto em % no cartão</h2>
-                  <small class="muted">{storeDisplay!.discount ? 'Produtos em promoção mostram a etiqueta "-20%" na foto.' : 'Desligado.'}</small>
-                </div>
-                <div class="tile-actions">
-                  <label class="switch" title="Desconto em %"><input type="checkbox" name="discount" value="1" checked={storeDisplay!.discount} /><span class="sr-only">Mostrar desconto em % nos cartões</span></label>
-                  <noscript><button class="secondary">Salvar</button></noscript>
-                </div>
-              </form>
-              <form method="post" class="panel tile" data-autosubmit>
-                <input type="hidden" name="action" value="related" />
-                <div class="tile-text">
-                  <h2>Você também pode gostar</h2>
-                  <small class="muted">{storeDisplay!.related ? 'Na página do produto, 4 produtos da mesma categoria.' : 'Desligado.'}</small>
-                </div>
-                <div class="tile-actions">
-                  <label class="switch" title="Produtos relacionados"><input type="checkbox" name="related" value="1" checked={storeDisplay!.related} /><span class="sr-only">Mostrar produtos relacionados na página do produto</span></label>
-                  <noscript><button class="secondary">Salvar</button></noscript>
-                </div>
-              </form>
+              {([
+                ['discount', 'Desconto em % no cartão', 'Produtos em promoção mostram a etiqueta "-20%" na foto.'],
+                ['related', 'Você também pode gostar', 'Na página do produto, 4 produtos da mesma categoria.'],
+                ['bundle', 'Compre junto', 'Na página do produto, sugere uma peça de outra categoria, com o total dos dois.'],
+                ['gift', 'Embalagem para presente', 'Na página do produto, o aviso "Vai em embalagem para presente".'],
+                ['lightHeader', 'Topo claro', 'Topo branco em vez de escuro. Use uma logo escura ou colorida.'],
+              ] as const).map(([flag, title, text]) => (
+                <form method="post" class="panel tile" data-autosubmit>
+                  <input type="hidden" name="action" value={flag} />
+                  <div class="tile-text">
+                    <h2>{title}</h2>
+                    <small class="muted">{storeDisplay![flag] ? text : 'Desligado.'}</small>
+                  </div>
+                  <div class="tile-actions">
+                    <label class="switch" title={title}><input type="checkbox" name={flag} value="1" checked={storeDisplay![flag]} /><span class="sr-only">{title}</span></label>
+                    <noscript><button class="secondary">Salvar</button></noscript>
+                  </div>
+                </form>
+              ))}
               <p class="muted">O banner da página inicial é feito em Extras › <a href="?view=highlights">Destaques</a>.</p>
             </div>
           </>}

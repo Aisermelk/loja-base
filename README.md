@@ -54,6 +54,7 @@ Em `https://loja-modelos.aisermelk.workers.dev` fica uma cópia da loja-base com
 - Cada modelo vira uma loja Ezer com nome, frase e logo próprios (`demoStores` em `src/modules/shop/demo.ts`): Padrão → Ezer Shop, Moda → Ezer Moda, Joias → Ezer Joias, Eletroeletrônicos → Ezer Eletro. As logos ficam no R2 em `demo/ezer-<loja>.webp` (e `-escura` para fundo claro) e saem por `/brand/` só com `TEMPLATE_PREVIEW=1`. O rodapé mostra "Loja de demonstração · Ezer Agência Digital". As fotos dos produtos são do Pexels (licença gratuita, sem marcas visíveis).
 - Cada modelo mostra só os produtos do seu ramo, pela categoria principal (e subcategorias): Padrão → `variedades`, Moda → `moda`, Joias → `joias`, Eletroeletrônicos → `eletronicos` (lista em `src/modules/shop/demo.ts`). Banners e ofertas seguem o produto vinculado.
 - A troca pelo link só existe com a variável `TEMPLATE_PREVIEW=1`, definida apenas em `wrangler.demo.jsonc`. Nas lojas das clientes o `?modelo=` é ignorado.
+- Opções de Aparência ligadas só em uma loja de demonstração (`demoDisplay` em `demo.ts`): Ezer Shop com topo claro e Compre junto, Ezer Moda com Compre junto, Ezer Joias com Embalagem para presente.
 - Plano Catálogo (sem conta de comprador nem pedidos) e sem painel: não há `ADMIN_VERIFIER`, então `/admin` responde 404.
 - Worker `loja-modelos`, D1 `loja-modelos-db` e R2 `loja-modelos-storage`. Para atualizar com a base: `npx wrangler d1 migrations apply DB --remote -c wrangler.demo.jsonc` (se houver migração nova) e `npm run deploy:demo`.
 
@@ -216,6 +217,12 @@ Tudo desligado por padrão e disponível em todos os planos:
 - **Você também pode gostar** (Configurações › Aparência, desligado): na página do produto, 4 produtos da mesma categoria (depois das categorias irmãs e dos mais recentes).
 - **Fotos nos círculos de categoria**: cada categoria usa a foto escolhida em Catálogo › Categorias; sem foto, aparece a inicial.
 - **Por modelo, sem configurar nada**: Moda mostra os tamanhos com estoque no cartão, fotos em retrato 3:4, banner mais alto e as vantagens numa faixa corrida abaixo do banner. Eletro mostra até 3 especificações no cartão, a faixa **Marcas** (busca pela marca) e **Ofertas relâmpago** com contagem quando há aviso com data de término. Joias tira o botão de sacola do cartão (a compra fica na página da peça) e dá zoom suave na foto.
+- **Compre junto** (Aparência, desligado): na página do produto, sugere uma peça com estoque de outra categoria (de preferência do mesmo ramo e em destaque), mostra o total dos dois e adiciona a segunda peça pela compra rápida.
+- **Embalagem para presente** (Aparência, desligado): aviso "Toda peça vai embalada e pronta para presentear" na página do produto.
+- **Topo claro** (Aparência, desligado): topo branco em vez de escuro (o modelo Joias já é claro). Use uma logo escura ou colorida.
+- **Coleções** (Vitrine › Categorias e tags, em cada tag): escolha "Na página inicial": *Cartão de coleção* (foto grande com link para a tag; aparece como "Compre por estilo" na Moda e "Coleções" nos outros modelos, até 6) ou *Compre o look* (a primeira tag assim: foto grande e até 3 produtos dela). Precisa de foto; tags sem produto publicado não aparecem. Migração `0044_collections.sql`.
+- **Eletro, na página do produto**: detalhes em abas (Especificações, Descrição, Trocas e garantia; sem JavaScript viram seções que abrem e fecham) e **Compare com**: este produto e até 2 da mesma categoria lado a lado, com preço, marca e as especificações deste produto.
+- **Desconto no Pix**: ainda não. Com Mercado Pago, Asaas ou InfinitePay o comprador escolhe o Pix dentro da página do banco, e a loja não consegue garantir o preço menor; mostrar um preço que o checkout não cobra seria enganoso.
 - **Favoritos** (Configurações › Aparência): coração no cartão e no produto, ícone com contador no topo e a página `/favoritos/`. Sem login, a lista fica num cookie do aparelho (até 60 peças, por um ano). Na Loja, com login, fica na conta (**Minha conta › Favoritos**), e ao entrar o que estava no aparelho passa para a conta.
 
 ## Páginas
