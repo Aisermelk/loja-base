@@ -4,7 +4,7 @@ import { payment } from '../modules/checkout/pix';
 import { env } from 'cloudflare:workers';
 import Shop from '../layouts/Shop.astro';
 import Icon from '../components/shop/Icon.astro';
-import { money, photo, detail } from '../modules/shop/catalog';
+import { money, photo, detail, variantText } from '../modules/shop/catalog';
 import { readCart, saveCart, messages } from '../modules/shop/cart';
 import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 import { features } from '../modules/admin/mode';
@@ -73,7 +73,7 @@ const autoMonthly = cart.monthly > 0 && plan.orders && (await payment(env.DB)).m
                   <a href={detail(v.product_id)}>{v.name}</a>
                 </h2>
                 <p>
-                  {v.option_label ? <>{v.option_label}: {v.size}</> : <><span class="cap">{v.color}</span> · {v.size}</>}
+                  {variantText(v)}
                 </p>
                 {v.note && <p class="order-note">Observação: <strong>{v.note}</strong></p>}
                 <p>{money(v.price_cents)} por unidade</p>

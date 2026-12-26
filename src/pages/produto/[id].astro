@@ -29,10 +29,11 @@ const related = display.related ? similar : [];
 if (!item) Astro.response.status = 404;
 const first = item?.images[0];
 const colors = [...new Set(item?.options.map((v) => v.color))];
-// Com nome da escolha ("Plano"…), as opções seguem a ordem em que foram cadastradas e a primeira já vem marcada.
-const choiceLabel = item?.option_label || 'Tamanho';
-const ownOrder = !!item?.option_label;
-const sizes = ownOrder ? [...new Set(item?.options.map((v) => v.size))] : [...new Set(item?.options.map((v) => v.size))].sort(sizeOrder);
+// Tipo (ex.: Loja, Catálogo) é outra escolha além do tamanho. Com Tipo, as opções seguem a ordem de cadastro,
+// a primeira (principal) já vem marcada e, com uma cor só, a escolha de cor fica escondida.
+const ownOrder = !!item?.options.some((v) => v.kind);
+const sizes = [...new Set(item?.options.map((v) => v.size).filter(Boolean))].sort(ownOrder ? () => 0 : sizeOrder);
+const kinds = [...new Set(item?.options.map((v) => v.kind).filter(Boolean))];
 const hideColor = ownOrder && colors.length === 1;
 const service = !!item?.no_delivery;
 const options = (item?.options ?? []).map((v) => ({
@@ -150,7 +151,7 @@ const compareRows = item && compared.length ? (() => {
             {keySpecs.map(([name, value]) => <div><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>}
           {available ? (
-            <form method="post" action="/api/sacola" data-choice={choiceLabel.toLowerCase()} data-service={service ? '1' : undefined} data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
+            <form method="post" action="/api/sacola" data-service={service ? '1' : undefined} data-options={JSON.stringify(options)} data-messages={JSON.stringify(cartMessages)} id="options">
               <input name="action" value="add" type="hidden" />
               <input name="id" type="hidden" />
               <fieldset hidden={hideColor}>
@@ -164,8 +165,8 @@ const compareRows = item && compared.length ? (() => {
                   ))}
                 </div>
               </fieldset>
-              <fieldset>
-                <legend>{choiceLabel}</legend>
+              {sizes.length > 0 && <fieldset>
+                <legend>Tamanho</legend>
                 <div class="choices">
                   {sizes.map((s, i) => (
                     <label>
@@ -174,7 +175,18 @@ const compareRows = item && compared.length ? (() => {
                     </label>
                   ))}
                 </div>
-              </fieldset>
+              </fieldset>}
+              {kinds.length > 0 && <fieldset>
+                <legend>Tipo</legend>
+                <div class="choices">
+                  {kinds.map((k, i) => (
+                    <label>
+                      <input type="radio" name="kind" value={k} required checked={i === 0} />
+                      <span>{k}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>}
               {features.notes && (
                 <label class="order-note-field">
                   <span>Observação (opcional)</span>
@@ -183,7 +195,7 @@ const compareRows = item && compared.length ? (() => {
                 </label>
               )}
               <p role="status" id="availability">
-                {'Selecione: ' + choiceLabel.toLowerCase() + '.'}
+                {sizes.length ? 'Selecione um tamanho.' : 'Selecione um tipo.'}
               </p>
               <div class="buy-actions">
                 <div class="quantity">
@@ -341,6 +353,7 @@ const compareRows = item && compared.length ? (() => {
   if (form) {
     const options: (Option & { left: number })[] = JSON.parse(form.dataset.options!);
     const sizeButtons = form.querySelectorAll<HTMLInputElement>('[name=size]');
+    const kindButtons = form.querySelectorAll<HTMLInputElement>('[name=kind]');
     const qty = form.querySelector<HTMLInputElement>('[name=quantity]')!;
     const id = form.querySelector<HTMLInputElement>('[name=id]')!;
     const status = document.getElementById('availability')!;
@@ -350,13 +363,18 @@ const compareRows = item && compared.length ? (() => {
     const sync = () => {
       const color = form.querySelector<HTMLInputElement>('[name=color]:checked')?.value;
       const choices = options.filter((v) => v.color === color);
+      // Tamanho e tipo: cada opção só fica ativa se existir com saldo na cor (e no tamanho) escolhidos.
       for (const radio of sizeButtons) {
-        const option = choices.find((v) => v.size === radio.value);
-        radio.disabled = !option?.left;
+        radio.disabled = !choices.some((v) => v.size === radio.value && v.left > 0);
         if (radio.disabled) radio.checked = false;
       }
-      const size = form.querySelector<HTMLInputElement>('[name=size]:checked')?.value;
-      const selected = choices.find((v) => v.size === size);
+      const size = sizeButtons.length ? form.querySelector<HTMLInputElement>('[name=size]:checked')?.value : '';
+      for (const radio of kindButtons) {
+        radio.disabled = !choices.some((v) => v.kind === radio.value && (size === undefined || v.size === size) && v.left > 0);
+        if (radio.disabled) radio.checked = false;
+      }
+      const kind = kindButtons.length ? form.querySelector<HTMLInputElement>('[name=kind]:checked')?.value : '';
+      const selected = size === undefined || kind === undefined ? undefined : choices.find((v) => v.size === size && v.kind === kind);
       id.value = selected?.id ?? '';
       if (selected) {
         const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -380,7 +398,7 @@ const compareRows = item && compared.length ? (() => {
             ? '1 unidade disponível'
             : selected.left + ' unidades disponíveis'
         : choices.some((v) => v.left > 0)
-          ? 'Selecione: ' + form.dataset.choice + '.'
+          ? size === undefined ? 'Selecione um tamanho.' : 'Selecione um tipo.'
           : choices.some((v) => v.stock > 0)
             ? 'Todas as unidades desta cor já estão na sacola.'
             : 'Cor esgotada.';

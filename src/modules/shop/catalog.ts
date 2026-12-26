@@ -17,6 +17,11 @@ export const photo = (id: string, size?: 'sm') => '/fotos/' + id + (size ? '?t='
 export const photoSet = (id: string) => photo(id, 'sm') + ' 800w, ' + photo(id) + ' 1800w';
 export const detail = (id: string) => '/produto/' + id + '/';
 const order = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'XXG', 'EG', 'EGG'];
+/** Texto da variação: cor, tamanho e tipo preenchidos; a cor some quando o produto tem uma cor só e usa Tipo. */
+export function variantText(v: { color: string; size: string; kind?: string | null; one_color?: number | boolean | null }) {
+  return [v.kind && v.one_color ? '' : v.color, v.size, v.kind ?? ''].filter(Boolean).join(' · ');
+}
+
 export function sizeOrder(a: string, b: string) {
   const first = order.indexOf(a),
     second = order.indexOf(b);
@@ -45,7 +50,7 @@ export type Card = {
   /** Preço por variação: menor preço efetivo, maior preço efetivo e menor mensalidade (null = não tem). */
   card_variant_min?: number | null; card_variant_max?: number | null; card_monthly?: number | null;
 };
-export type Option = { id: string; color: string; size: string; stock: number; price_cents: number; compare_at_cents: number | null; monthly_cents: number };
+export type Option = { id: string; color: string; size: string; kind: string; stock: number; price_cents: number; compare_at_cents: number | null; monthly_cents: number };
 export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
 
@@ -174,7 +179,7 @@ export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
       `SELECT id,name,description,material,brand,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
-      summary,specs,sizes,sizes_image_id,care,returns,category_id,monthly_cents,option_label,no_delivery FROM products
+      summary,specs,sizes,sizes_image_id,care,returns,category_id,monthly_cents,no_delivery FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -194,12 +199,12 @@ export async function product(db: D1Database, id: string) {
       summary: string; specs: string | null; sizes: string; sizes_image_id: string | null; care: string; returns: string;
       category_id: string | null;
       monthly_cents: number | null;
-      option_label: string | null; no_delivery: number;
+      no_delivery: number;
     }>();
   if (!item) return null;
   const [options, extra, terms, storeReturns] = await Promise.all([
     db
-      .prepare(`SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,
+      .prepare(`SELECT id,color,size,kind,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,
         CASE WHEN price_cents IS NULL THEN ? ELSE compare_at_cents END AS compare_at_cents,
         coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color,rowid`)
       .bind(item.price_cents, item.compare_at_cents, item.monthly_cents, id)
@@ -218,7 +223,8 @@ export async function product(db: D1Database, id: string) {
     ...item,
     returns: item.returns || storeReturns || '',
     tags: terms.results,
-    options: item.option_label ? options.results : options.results.sort((a, b) => sizeOrder(a.size, b.size)),
+    // Com Tipo, as opções seguem a ordem de cadastro (a primeira é a principal); só com tamanho, a ordem de vestuário.
+    options: options.results.some(o => o.kind) ? options.results : options.results.sort((a, b) => sizeOrder(a.size, b.size)),
     images: [...(item.cover_id ? [item.cover_id] : []), ...extra.results.map((m) => m.media_id)],
   };
 }

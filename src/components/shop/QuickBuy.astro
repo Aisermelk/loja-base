@@ -61,7 +61,7 @@ import Icon from './Icon.astro';
       try {
         const response = await fetch('/api/sacola?produto=' + encodeURIComponent(button.dataset.quickBuy!));
         if (!response.ok) throw new Error();
-        const options = await response.json() as Omit<Option, 'stock'>[];
+        const options = await response.json() as (Omit<Option, 'stock'> & { one_color: number })[];
         if (options.length === 0) announce('Este produto está esgotado.');
         else if (options.length === 1) {
           const result = await add(options[0]!.id);
@@ -73,7 +73,7 @@ import Icon from './Icon.astro';
           error.textContent = '';
           select.replaceChildren(new window.Option('Selecione uma opção', ''));
           for (const option of options)
-            select.add(new window.Option(option.color + ' · ' + option.size, option.id));
+            select.add(new window.Option([option.kind && option.one_color ? '' : option.color, option.size, option.kind].filter(Boolean).join(' · '), option.id));
           dialog.showModal();
           select.focus();
         }

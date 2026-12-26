@@ -60,6 +60,10 @@ const monthlyTotal = (items: { quantity: number; monthly_cents?: number }[]) => 
   return total ? ['Mensalidade: ' + brl(total) + '/mês (cobrada à parte)'] : [];
 };
 
+/** Tamanho e tipo (o que houver) e a cor entre parênteses, ex.: "M (preta)" ou "Loja (Padrão)". */
+const choiceText = (item: { color: string; size: string; kind?: string }) =>
+  [item.size, item.kind].filter(Boolean).join(' ') + ' (' + item.color + ')';
+
 /** Resumo do pedido para o WhatsApp: itens, cupom, entrega, total, comprador e o link do pedido. */
 export function orderSummary(intro: string, order: MessageOrder, items: MessageItem[], store: string,
   buyer: { name: string; phone: string }, link: string) {
@@ -68,7 +72,7 @@ export function orderSummary(intro: string, order: MessageOrder, items: MessageI
     intro,
     '',
     'Pedido ' + order.number + ' – ' + store,
-    ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
+    ...items.map(item => '• ' + item.name + ' – ' + choiceText(item) + ' ×' + item.quantity + ' – ' +
       brl(item.quantity * item.price_cents) + monthlyText(item) + (item.note ? '\n  Obs.: ' + item.note : '')),
     'Subtotal: ' + brl(order.subtotal_cents),
     ...(order.discount_cents ? ['Cupom ' + (order.coupon_code ?? '') + ': −' + brl(order.discount_cents)] : []),
@@ -85,14 +89,14 @@ export function orderSummary(intro: string, order: MessageOrder, items: MessageI
 
 export const whatsappLink = (phone: string, text: string) => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
 
-export type CartLine = { name: string; color: string; size: string; quantity: number; price_cents: number; note?: string; monthly_cents?: number };
+export type CartLine = { name: string; color: string; size: string; kind?: string; quantity: number; price_cents: number; note?: string; monthly_cents?: number };
 
 /** Catálogo: a sacola vira uma mensagem para a loja, sem pedido salvo. */
 export function cartSummary(intro: string, items: CartLine[], store: string, subtotal: number, link: string) {
   return [
     intro,
     '',
-    ...items.map(item => '• ' + item.name + ' – ' + item.size + ' (' + item.color + ') ×' + item.quantity + ' – ' +
+    ...items.map(item => '• ' + item.name + ' – ' + choiceText(item) + ' ×' + item.quantity + ' – ' +
       brl(item.quantity * item.price_cents) + monthlyText(item) + (item.note ? '\n  Obs.: ' + item.note : '')),
     '',
     'Total: ' + brl(subtotal),

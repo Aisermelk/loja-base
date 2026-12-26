@@ -264,14 +264,14 @@ Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
 
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
-### Variações por Tamanho ou por Tipo, e preço promocional na variação
+### Tamanho e Tipo na variação, e preço promocional na variação
 
-No produto, **Variações por** escolhe **Tamanho** (padrão, nada muda) ou **Tipo** (planos, modelos, voltagens…), migrações `0049_option_label.sql` e `0050_variant_promo.sql`. Com Tipo:
-- a primeira variação é a **principal**: o campo **Tipo principal** fica junto do preço normal, do promocional e da mensalidade do produto, e a lista **Variações** mostra só as outras;
-- o texto do tipo fica como foi escrito ("Loja", "Catálogo"); em Tamanho continua em maiúsculas;
-- no site, a escolha se chama "Tipo", as opções seguem a ordem cadastrada (a principal já vem marcada), a cor some quando há uma cor só, a sacola mostra "Tipo: Loja" e produtos sem entrega mostram "Disponível".
-
-Cada variação tem **Preço promocional desta variação (R$)** (opcional, menor que o preço da variação): o site risca o preço normal e a sacola cobra o promocional. Vale nos dois modos.
+Cada variação tem **Cor**, **Tamanho** e **Tipo** (planos, modelos, voltagens…); Tamanho e Tipo são campos separados e cada variação precisa de pelo menos um dos dois (migração `0051_variant_kind.sql`, que recria a tabela `variants` com a coluna `kind` e mantém pedidos e estoque; os produtos que estavam em "Variações por Tipo" das migrações `0049`/`0050` passam o texto para Tipo).
+- **Tipo (opcional)** junto do preço do produto: é o tipo da **principal** (a primeira variação), que usa o preço normal, o promocional e a mensalidade do produto; a lista **Variações** mostra só as outras.
+- O tamanho é gravado em maiúsculas; o tipo, como foi escrito.
+- **Preço promocional desta variação**: cobrado no lugar do preço da variação, que aparece riscado. Exige o preço normal da variação e precisa ser menor que ele.
+- No site, cada grupo (Tamanho, Tipo) só aparece se houver opção preenchida. Com Tipo, as opções seguem a ordem cadastrada (a principal já vem marcada) e a cor some quando há uma cor só; a sacola e o WhatsApp mostram o tipo (ex.: "Catálogo"), e o pedido guarda tamanho e tipo juntos.
+- A caixa **Produto digital** marca o produto sem entrega: se a sacola tiver só produtos assim, o checkout não pede endereço nem frete e o site mostra "Disponível".
 
 ### Página inicial como site
 

@@ -30,8 +30,8 @@ test('variações preservam o saldo de cada tamanho', () => {
   const item = readDraft(makeForm());
   assert.equal(item.name, 'Camiseta');
   assert.deepEqual(item.variants, [
-    { sku: 'ITEM-M', color: 'preta', size: 'M', stock: 0, price_cents: null, compare_at_cents: null, monthly_cents: null },
-    { sku: 'ITEM-G', color: 'preta', size: 'G', stock: 5, price_cents: null, compare_at_cents: null, monthly_cents: null },
+    { sku: 'ITEM-M', color: 'preta', size: 'M', kind: '', stock: 0, price_cents: null, compare_at_cents: null, monthly_cents: null },
+    { sku: 'ITEM-G', color: 'preta', size: 'G', kind: '', stock: 5, price_cents: null, compare_at_cents: null, monthly_cents: null },
   ]);
   assert.equal(item.monthly, null);
 });

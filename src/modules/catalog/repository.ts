@@ -22,7 +22,6 @@ export type Product = {
   monthly_cents?: number | null;
   no_delivery?: number;
   demo_url?: string | null;
-  option_label?: string | null;
   category_id: string | null;
   video_id: string | null;
   revision: number;
@@ -39,6 +38,8 @@ export type Variant = {
   sku: string;
   color: string;
   size: string;
+  /** Tipo (ex.: "Loja"), outro campo além do tamanho; vazio quando não usado. */
+  kind: string;
   stock: number;
   available: number;
   price_cents?: number | null;
@@ -47,10 +48,6 @@ export type Variant = {
 };
 export type Movement = { sku: string; delta: number; reason: string; created_at: string };
 
-/** Variação por Tamanho (padrão, null) ou por Tipo (planos, modelos, voltagens…). */
-export function optionLabel(form: FormData) {
-  return form.get('option_label') === 'Tipo' ? 'Tipo' : null;
-}
 
 export async function catalog(db: D1Database, storefrontOrder = false) {
   const result = await db
@@ -172,14 +169,14 @@ export async function saveProduct(
   const fields = [draft.name, price, status, description, material, cover, regularPrice, category,
     content.summary, content.specs, content.sizes, content.sizes_image_id, content.care, content.returns,
     content.weight_g, content.length_cm, content.width_cm, content.height_cm, brand, draft.monthly,
-    Number(form.get('no_delivery') === '1'), demoLink(String(form.get('demo_url') ?? '')), optionLabel(form)];
+    Number(form.get('no_delivery') === '1'), demoLink(String(form.get('demo_url') ?? ''))];
   const changes = [
     ...imageInserts,
     id
       ? db
           .prepare(
             `UPDATE products SET name=?,price_cents=?,status=?,description=?,material=?,cover_id=?,compare_at_cents=?,category_id=?,
-        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,brand=?,monthly_cents=?,no_delivery=?,demo_url=?,option_label=?,
+        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,brand=?,monthly_cents=?,no_delivery=?,demo_url=?,
         seo_title=coalesce(?,seo_title),seo_description=coalesce(?,seo_description),
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
@@ -191,9 +188,9 @@ export async function saveProduct(
       : db
           .prepare(
             `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,
-        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,brand,monthly_cents,no_delivery,demo_url,option_label,
+        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,brand,monthly_cents,no_delivery,demo_url,
         seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
           .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, cost, productId),
   ];
@@ -230,11 +227,11 @@ export async function saveProduct(
     changes.push(
       variantId
         ? db
-            .prepare('UPDATE variants SET sku=?,color=?,size=?,price_cents=?,compare_at_cents=?,monthly_cents=? WHERE id=? AND product_id=?')
-            .bind(v.sku, v.color, v.size, v.price_cents, v.compare_at_cents, v.monthly_cents, variantId, productId)
+            .prepare('UPDATE variants SET sku=?,color=?,size=?,kind=?,price_cents=?,compare_at_cents=?,monthly_cents=? WHERE id=? AND product_id=?')
+            .bind(v.sku, v.color, v.size, v.kind, v.price_cents, v.compare_at_cents, v.monthly_cents, variantId, productId)
         : db
-            .prepare('INSERT INTO variants (id,product_id,sku,color,size,stock,price_cents,compare_at_cents,monthly_cents) VALUES (?,?,?,?,?,?,?,?,?)')
-            .bind(crypto.randomUUID(), productId, v.sku, v.color, v.size, v.stock, v.price_cents, v.compare_at_cents, v.monthly_cents),
+            .prepare('INSERT INTO variants (id,product_id,sku,color,size,kind,stock,price_cents,compare_at_cents,monthly_cents) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            .bind(crypto.randomUUID(), productId, v.sku, v.color, v.size, v.kind, v.stock, v.price_cents, v.compare_at_cents, v.monthly_cents),
     );
   });
   try {

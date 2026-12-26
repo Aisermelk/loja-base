@@ -18,7 +18,7 @@ const saldo = ['low', 'empty'].includes(requested) ? requested : '';
 const variants = compact || !saldo ? all : all.filter(v => saldo === 'low' ? balance(v) !== 'ok' : balance(v) === 'empty');
 const sent = form?.get('variant') ? form : undefined;
 const sentVariant = sent ? all.find(v => v.id === sent.get('variant')) : undefined;
-const info = (v: Variant) => v.name + ' · ' + v.color + ' · ' + v.size + ' · ' + v.sku + ' (' + v.stock + ' un.)';
+const info = (v: Variant) => [v.name, v.color, v.size, v.kind, v.sku].filter(Boolean).join(' · ') + ' (' + v.stock + ' un.)';
 const date = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
   day: '2-digit',
@@ -53,13 +53,13 @@ const date = new Intl.DateTimeFormat('pt-BR', {
   {variants.map((v) => (
     <div
       class="item"
-      data-find={[v.name, v.sku, v.color, v.size].join(' ')}
+      data-find={[v.name, v.sku, v.color, v.size, v.kind].join(' ')}
       data-status={balance(v)}
     >
       <div class="details">
         <strong>{v.name}</strong>
         <small>
-          {v.sku} · {v.color} · {v.size}
+          {[v.sku, v.color, v.size, v.kind].filter(Boolean).join(' · ')}
         </small>
       </div>
       <span class={'tag ' + (v.stock === 0 ? 'out' : v.stock <= limit ? 'low' : 'published')}>

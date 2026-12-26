@@ -2,7 +2,7 @@
 // Sacola em pop-up lateral: abre pelo ícone da sacola e logo depois de adicionar um produto.
 // Sem JavaScript, o ícone leva para /carrinho/ e os botões enviam o formulário normalmente.
 import Icon from './Icon.astro';
-import { detail, money, photo } from '../../modules/shop/catalog';
+import { detail, money, photo, variantText } from '../../modules/shop/catalog';
 import type { Cart } from '../../modules/shop/cart';
 interface Props { cart: Cart; checkout: boolean }
 const { cart, checkout } = Astro.props;
@@ -29,7 +29,7 @@ const { cart, checkout } = Astro.props;
               </a>
               <div class="cart-drawer-info">
                 <a href={detail(item.product_id)}>{item.name}</a>
-                <small>{[item.color, item.size].filter(Boolean).join(' · ')}</small>
+                <small>{variantText(item)}</small>
                 {item.note && <small>Obs.: {item.note}</small>}
                 <form method="post" action="/api/sacola" class="cart-drawer-actions">
                   <input type="hidden" name="id" value={item.id} />

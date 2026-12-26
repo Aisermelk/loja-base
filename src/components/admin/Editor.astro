@@ -21,8 +21,8 @@ const { product, variants, media, form, categories, tags, productTags, seo = tru
 const field = (key: string, fallback: string | number = '', i = 0) =>
   String(form?.getAll(key)[i] ?? fallback);
 const money = (c: number | null | undefined) => c ? (c / 100).toFixed(2).replace('.', ',') : '';
-// Variação por Tipo: a primeira variação é a principal, com o campo Tipo junto do preço do produto.
-const byType = field('option_label', product?.option_label ?? '') === 'Tipo';
+// Principal: quando a primeira variação tem Tipo, ela aparece aqui em cima (Tipo junto do preço do produto) e sai da lista.
+const byType = form ? form.get('main_row') === '1' : !!variants[0]?.kind;
 const count = form ? Math.max(1, Math.min(50, form.getAll('sku').length)) : Math.max(variants.length, 1);
 const selected = form ? form.getAll('gallery').map(String) : Astro.props.gallery;
 const coverField = field('cover', product?.cover_id ?? '');
@@ -108,19 +108,12 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
       </label>
       <label class="library-choice wide">
         <input type="checkbox" name="no_delivery" value="1" checked={form ? form.get('no_delivery') === '1' : !!product?.no_delivery} />
-        Serviço ou produto digital (sem entrega): se a sacola tiver só produtos assim, o checkout não pede endereço nem frete.
+        Produto digital
       </label>
-      <label>Variações por
-        <select name="option_label">
-          <option value="" selected={!byType}>Tamanho</option>
-          <option value="Tipo" selected={byType}>Tipo (planos, modelos, voltagens…)</option>
-        </select>
-        <small class="muted">Com Tipo, a principal ganha o campo Tipo aqui e já vem marcada no site; com uma cor só, a cor fica escondida. Salve para organizar.</small>
+      <label>Tipo (opcional)
+        <input name="main_type" maxlength="40" value={field('main_type', byType ? variants[0]?.kind ?? '' : '')} placeholder="Ex.: Loja" />
+        {byType && <input type="hidden" name="main_row" value="1" />}
       </label>
-      {byType && <label>Tipo principal
-        <input name="main_type" maxlength="16" required value={field('main_type', variants[0]?.size ?? '')} placeholder="Ex.: Loja" />
-        <small class="muted">Usa o preço normal, o promocional e a mensalidade acima.</small>
-      </label>}
       <label class="wide">Link de demonstração (opcional)
         <input name="demo_url" type="url" maxlength="300" placeholder="https://" value={String(form?.get('demo_url') ?? product?.demo_url ?? '')} />
         <small class="muted">Na página inicial como site, o cartão do produto ganha o botão "Ver demonstração".</small>
@@ -349,8 +342,12 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
               <input name="color" value={field('color', current?.color, i)} maxlength="40" required />
             </label>
             <label>
-              {byType ? 'Tipo' : 'Tamanho'}
-              <input name="size" value={field('size', current?.size, i)} maxlength="16" required />
+              Tamanho
+              <input name="size" value={field('size', current?.size, i)} maxlength="16" placeholder="Opcional" />
+            </label>
+            <label>
+              Tipo
+              <input name="kind" value={field('kind', current?.kind, i)} maxlength="40" placeholder="Opcional" />
             </label>
             <label>
               Estoque

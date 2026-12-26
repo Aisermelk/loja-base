@@ -8,11 +8,12 @@ import {
 export const GET: APIRoute = async ({ url }) => {
   const product = url.searchParams.get('produto') ?? '';
   if (!product || product.length > 120) return new Response(null, { status: 400 });
-  const options = await env.DB.prepare(`SELECT v.id,v.color,v.size FROM variants v
+  const options = await env.DB.prepare(`SELECT v.id,v.color,v.size,v.kind,
+    (SELECT COUNT(DISTINCT color) FROM variants w WHERE w.product_id=p.id AND w.removed_at IS NULL)=1 AS one_color FROM variants v
     JOIN products p ON p.id=v.product_id WHERE p.id=? AND p.status='published' AND p.deleted_at IS NULL
-    AND v.removed_at IS NULL AND v.stock>v.reserved ORDER BY v.color COLLATE NOCASE,v.id`)
-    .bind(product).all<Omit<Option, 'stock'>>();
-  options.results.sort((a,b) => a.color.localeCompare(b.color, 'pt-BR') || sizeOrder(a.size,b.size));
+    AND v.removed_at IS NULL AND v.stock>v.reserved ORDER BY v.color COLLATE NOCASE,v.rowid`)
+    .bind(product).all<Omit<Option, 'stock'> & { one_color: number }>();
+  if (!options.results.some(o => o.kind)) options.results.sort((a,b) => a.color.localeCompare(b.color, 'pt-BR') || sizeOrder(a.size,b.size));
   return Response.json(options.results, { headers: { 'Cache-Control': 'private, no-store' } });
 };
 
