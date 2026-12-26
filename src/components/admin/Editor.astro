@@ -21,6 +21,8 @@ const { product, variants, media, form, categories, tags, productTags, seo = tru
 const field = (key: string, fallback: string | number = '', i = 0) =>
   String(form?.getAll(key)[i] ?? fallback);
 const money = (c: number | null | undefined) => c ? (c / 100).toFixed(2).replace('.', ',') : '';
+// Variação por Tipo: a primeira variação é a principal, com o campo Tipo junto do preço do produto.
+const byType = field('option_label', product?.option_label ?? '') === 'Tipo';
 const count = form ? Math.max(1, Math.min(50, form.getAll('sku').length)) : Math.max(variants.length, 1);
 const selected = form ? form.getAll('gallery').map(String) : Astro.props.gallery;
 const coverField = field('cover', product?.cover_id ?? '');
@@ -108,10 +110,17 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
         <input type="checkbox" name="no_delivery" value="1" checked={form ? form.get('no_delivery') === '1' : !!product?.no_delivery} />
         Serviço ou produto digital (sem entrega): se a sacola tiver só produtos assim, o checkout não pede endereço nem frete.
       </label>
-      <label>Nome da escolha (opcional)
-        <input name="option_label" maxlength="20" placeholder="Tamanho" value={String(form?.get('option_label') ?? product?.option_label ?? '')} />
-        <small class="muted">Ex.: Plano, Voltagem. Com uma cor só, a página do produto esconde a cor e já marca a primeira opção.</small>
+      <label>Variações por
+        <select name="option_label">
+          <option value="" selected={!byType}>Tamanho</option>
+          <option value="Tipo" selected={byType}>Tipo (planos, modelos, voltagens…)</option>
+        </select>
+        <small class="muted">Com Tipo, a principal ganha o campo Tipo aqui e já vem marcada no site; com uma cor só, a cor fica escondida. Salve para organizar.</small>
       </label>
+      {byType && <label>Tipo principal
+        <input name="main_type" maxlength="16" required value={field('main_type', variants[0]?.size ?? '')} placeholder="Ex.: Loja" />
+        <small class="muted">Usa o preço normal, o promocional e a mensalidade acima.</small>
+      </label>}
       <label class="wide">Link de demonstração (opcional)
         <input name="demo_url" type="url" maxlength="300" placeholder="https://" value={String(form?.get('demo_url') ?? product?.demo_url ?? '')} />
         <small class="muted">Na página inicial como site, o cartão do produto ganha o botão "Ver demonstração".</small>
@@ -328,8 +337,8 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
         const id = field('variant_id', variants[i]?.id ?? '', i);
         const current = variants.find((v) => v.id === id);
         return (
-          <fieldset>
-            <legend>Variação {i + 1}</legend>
+          <fieldset hidden={byType && i === 0} data-main={byType && i === 0 ? '1' : undefined}>
+            <legend>{byType && i === 0 ? 'Principal' : 'Variação ' + (byType ? i : i + 1)}</legend>
             <input type="hidden" name="variant_id" value={id} />
             <label>
               SKU
@@ -340,7 +349,7 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
               <input name="color" value={field('color', current?.color, i)} maxlength="40" required />
             </label>
             <label>
-              {product?.option_label || 'Tamanho'}
+              {byType ? 'Tipo' : 'Tamanho'}
               <input name="size" value={field('size', current?.size, i)} maxlength="16" required />
             </label>
             <label>
@@ -357,13 +366,17 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
             </label>
             <label>
               Preço desta variação (R$)
-              <input name="variant_price" inputmode="decimal" maxlength="9" placeholder="Igual ao produto" value={field('variant_price', money(current?.price_cents), i)} />
+              <input name="variant_price" inputmode="decimal" maxlength="9" placeholder="Igual ao produto" value={field('variant_price', money(current?.compare_at_cents ?? current?.price_cents), i)} />
+            </label>
+            <label>
+              Preço promocional desta variação (R$)
+              <input name="variant_promo" inputmode="decimal" maxlength="9" placeholder="Opcional" value={field('variant_promo', current?.compare_at_cents ? money(current.price_cents) : '', i)} />
             </label>
             <label>
               Mensalidade desta variação (R$)
               <input name="variant_monthly" inputmode="decimal" maxlength="9" placeholder="Igual ao produto" value={field('variant_monthly', money(current?.monthly_cents), i)} />
             </label>
-            <button type="button" class="secondary remove" hidden={count === 1}>
+            <button type="button" class="secondary remove" hidden={count === 1 || (byType && i === 0)}>
               Remover variação
             </button>
           </fieldset>
@@ -558,14 +571,19 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
   const add = document.querySelector<HTMLButtonElement>('#add')!;
   function update() {
     const rows = variants.querySelectorAll('fieldset');
+    const main = variants.querySelector('fieldset[data-main]') ? 1 : 0;
     rows.forEach((row, i) => {
-      row.querySelector('legend')!.textContent = 'Variação ' + (i + 1);
+      if (main && i === 0) return;
+      row.querySelector('legend')!.textContent = 'Variação ' + (i + 1 - main);
       row.querySelector('button')!.hidden = rows.length === 1;
     });
     add.disabled = rows.length >= 50;
   }
   add.addEventListener('click', () => {
     const next = variants.querySelector('fieldset')!.cloneNode(true) as HTMLFieldSetElement;
+    next.hidden = false;
+    delete next.dataset.main;
+    next.querySelector('button')!.hidden = false;
     next.querySelectorAll('input').forEach((input) => {
       input.value = input.name === 'stock' ? '0' : '';
       input.readOnly = false;

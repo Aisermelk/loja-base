@@ -41,7 +41,8 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
     form.append('color', variant?.color ?? '');
     form.append('size', variant?.size ?? '');
     form.append('stock', '0');
-    form.append('variant_price', variant?.price_cents ? price(variant.price_cents) : '');
+    form.append('variant_price', variant?.price_cents ? price(variant.compare_at_cents ?? variant.price_cents) : '');
+    form.append('variant_promo', variant?.compare_at_cents && variant.price_cents ? price(variant.price_cents) : '');
     form.append('variant_monthly', variant?.monthly_cents ? price(variant.monthly_cents) : '');
   }
   return form;

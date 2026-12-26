@@ -135,7 +135,8 @@ const compareRows = item && compared.length ? (() => {
           ) : <h1>{item.name}</h1>}
           {item.material && <p class="material">{item.material}</p>}
           <p class="price product-price">
-            {item.compare_at_cents !== null && fromPrice === null && <del>{money(item.compare_at_cents)}</del>}
+            {(() => { const was = fromPrice === null ? (options[0] ? options[0].compare_at_cents : item.compare_at_cents) : null;
+              return <del data-variant-compare hidden={!was}>{was ? money(was) : ''}</del>; })()}
             {fromPrice !== null && <small class="price-from" data-variant-from>a partir de</small>}
             <span data-variant-price>{money(fromPrice ?? options[0]?.price_cents ?? item.price_cents)}</span>
             <small class="price-monthly" data-variant-monthly hidden={!monthly}>{monthly}</small>
@@ -362,6 +363,8 @@ const compareRows = item && compared.length ? (() => {
         const price = document.querySelector<HTMLElement>('[data-variant-price]');
         const month = document.querySelector<HTMLElement>('[data-variant-monthly]');
         if (price) price.textContent = brl(selected.price_cents);
+        const was = document.querySelector<HTMLElement>('[data-variant-compare]');
+        if (was) { was.hidden = !selected.compare_at_cents; was.textContent = selected.compare_at_cents ? brl(selected.compare_at_cents) : ''; }
         document.querySelector<HTMLElement>('[data-variant-from]')?.remove();
         if (month) { month.hidden = !selected.monthly_cents; month.textContent = selected.monthly_cents ? '+ ' + brl(selected.monthly_cents) + '/mês' : ''; }
       }

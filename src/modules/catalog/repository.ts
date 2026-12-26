@@ -42,15 +42,14 @@ export type Variant = {
   stock: number;
   available: number;
   price_cents?: number | null;
+  compare_at_cents?: number | null;
   monthly_cents?: number | null;
 };
 export type Movement = { sku: string; delta: number; reason: string; created_at: string };
 
-/** Nome da escolha do produto ("Plano", "Voltagem"…); vazio volta para "Tamanho". */
+/** Variação por Tamanho (padrão, null) ou por Tipo (planos, modelos, voltagens…). */
 export function optionLabel(form: FormData) {
-  const label = String(form.get('option_label') ?? '').trim().replace(/\s+/g, ' ');
-  if (label.length > 20) throw new CatalogError('Escreva o nome da escolha com até 20 caracteres.');
-  return label || null;
+  return form.get('option_label') === 'Tipo' ? 'Tipo' : null;
 }
 
 export async function catalog(db: D1Database, storefrontOrder = false) {
@@ -66,7 +65,8 @@ export async function catalog(db: D1Database, storefrontOrder = false) {
 }
 export async function inventory(db: D1Database, id?: string, includeArchived = false) {
   const sql = `SELECT v.*, v.stock-v.reserved AS available, p.name FROM variants v JOIN products p ON p.id=v.product_id
-    WHERE p.deleted_at IS NULL AND v.removed_at IS NULL AND ${id ? 'p.id=?' : includeArchived ? '1' : "p.status <> 'archived'"} ORDER BY v.stock, p.name, v.sku`;
+    WHERE p.deleted_at IS NULL AND v.removed_at IS NULL AND ${id ? 'p.id=?' : includeArchived ? '1' : "p.status <> 'archived'"} ORDER BY ${id ? 'v.rowid' : 'v.stock, p.name, v.sku'}`;
+  // Um produto (editor, duplicar): na ordem em que as variações foram cadastradas; a primeira é a principal.
   const stmt = db.prepare(sql);
   return (await (id ? stmt.bind(id) : stmt).all<Variant>()).results;
 }
@@ -230,11 +230,11 @@ export async function saveProduct(
     changes.push(
       variantId
         ? db
-            .prepare('UPDATE variants SET sku=?,color=?,size=?,price_cents=?,monthly_cents=? WHERE id=? AND product_id=?')
-            .bind(v.sku, v.color, v.size, v.price_cents, v.monthly_cents, variantId, productId)
+            .prepare('UPDATE variants SET sku=?,color=?,size=?,price_cents=?,compare_at_cents=?,monthly_cents=? WHERE id=? AND product_id=?')
+            .bind(v.sku, v.color, v.size, v.price_cents, v.compare_at_cents, v.monthly_cents, variantId, productId)
         : db
-            .prepare('INSERT INTO variants (id,product_id,sku,color,size,stock,price_cents,monthly_cents) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(crypto.randomUUID(), productId, v.sku, v.color, v.size, v.stock, v.price_cents, v.monthly_cents),
+            .prepare('INSERT INTO variants (id,product_id,sku,color,size,stock,price_cents,compare_at_cents,monthly_cents) VALUES (?,?,?,?,?,?,?,?,?)')
+            .bind(crypto.randomUUID(), productId, v.sku, v.color, v.size, v.stock, v.price_cents, v.compare_at_cents, v.monthly_cents),
     );
   });
   try {

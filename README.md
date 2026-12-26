@@ -264,9 +264,14 @@ Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
 
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
-### Nome da escolha (no lugar de "Tamanho")
+### Variações por Tamanho ou por Tipo, e preço promocional na variação
 
-No produto, **Nome da escolha (opcional)** troca "Tamanho" por outro nome, como **Plano** ou **Voltagem** (até 20 letras; migração `0049_option_label.sql`). Com o nome preenchido: as opções aparecem na ordem em que foram cadastradas (a primeira é a principal e já vem marcada), a escolha de cor some quando o produto tem uma cor só, a sacola mostra "Plano: Loja" e produtos sem entrega mostram "Disponível" em vez da quantidade em estoque. Vazio, nada muda.
+No produto, **Variações por** escolhe **Tamanho** (padrão, nada muda) ou **Tipo** (planos, modelos, voltagens…), migrações `0049_option_label.sql` e `0050_variant_promo.sql`. Com Tipo:
+- a primeira variação é a **principal**: o campo **Tipo principal** fica junto do preço normal, do promocional e da mensalidade do produto, e a lista **Variações** mostra só as outras;
+- o texto do tipo fica como foi escrito ("Loja", "Catálogo"); em Tamanho continua em maiúsculas;
+- no site, a escolha se chama "Tipo", as opções seguem a ordem cadastrada (a principal já vem marcada), a cor some quando há uma cor só, a sacola mostra "Tipo: Loja" e produtos sem entrega mostram "Disponível".
+
+Cada variação tem **Preço promocional desta variação (R$)** (opcional, menor que o preço da variação): o site risca o preço normal e a sacola cobra o promocional. Vale nos dois modos.
 
 ### Página inicial como site
 

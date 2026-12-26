@@ -45,7 +45,7 @@ export type Card = {
   /** Preço por variação: menor preço efetivo, maior preço efetivo e menor mensalidade (null = não tem). */
   card_variant_min?: number | null; card_variant_max?: number | null; card_monthly?: number | null;
 };
-export type Option = { id: string; color: string; size: string; stock: number; price_cents: number; monthly_cents: number };
+export type Option = { id: string; color: string; size: string; stock: number; price_cents: number; compare_at_cents: number | null; monthly_cents: number };
 export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
 
@@ -199,8 +199,10 @@ export async function product(db: D1Database, id: string) {
   if (!item) return null;
   const [options, extra, terms, storeReturns] = await Promise.all([
     db
-      .prepare('SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color,rowid')
-      .bind(item.price_cents, item.monthly_cents, id)
+      .prepare(`SELECT id,color,size,stock-reserved AS stock,coalesce(price_cents,?) AS price_cents,
+        CASE WHEN price_cents IS NULL THEN ? ELSE compare_at_cents END AS compare_at_cents,
+        coalesce(monthly_cents,?,0) AS monthly_cents FROM variants WHERE product_id=? AND removed_at IS NULL ORDER BY color,rowid`)
+      .bind(item.price_cents, item.compare_at_cents, item.monthly_cents, id)
       .all<Option>(),
     db
       .prepare('SELECT media_id FROM product_images WHERE product_id=? ORDER BY position')

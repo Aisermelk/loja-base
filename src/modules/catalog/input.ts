@@ -45,10 +45,18 @@ export function readDraft(form: FormData) {
   const name = field(form.get('name'), 120, 'nome');
   const price = priceInCents(field(form.get('price'), 9, 'preço'));
   const monthly = optionalCents(String(form.get('monthly') ?? ''), 'a mensalidade');
-  const [variantPrices, variantMonthly] = [form.getAll('variant_price').map(String), form.getAll('variant_monthly').map(String)];
+  const [variantPrices, variantPromos, variantMonthly] = [form.getAll('variant_price').map(String), form.getAll('variant_promo').map(String), form.getAll('variant_monthly').map(String)];
+  // Variação por Tipo: o texto fica como foi escrito ("Loja", "Catálogo"); por Tamanho, em maiúsculas ("P", "GG").
+  const byType = form.get('option_label') === 'Tipo';
+  const sizeName = byType ? 'tipo' : 'tamanho';
   const [skus, colors, sizes, stocks] = [
     form.getAll('sku'), form.getAll('color'), form.getAll('size'), form.getAll('stock'),
   ];
+  // A principal (primeira variação) recebe o Tipo escrito junto do preço e usa os preços do produto.
+  if (byType && form.has('main_type') && sizes.length) {
+    sizes[0] = form.get('main_type')!;
+    variantPrices[0] = ''; variantPromos[0] = ''; variantMonthly[0] = '';
+  }
   if (skus.length < 1 || skus.length > 50 ||
       [colors, sizes, stocks].some(values => values.length !== skus.length)) {
     throw new CatalogError('Cadastre de 1 a 50 variações completas por envio.');
@@ -58,16 +66,22 @@ export function readDraft(form: FormData) {
   const variants = skus.map((value, index) => {
     const sku = field(value, 48, 'SKU').toUpperCase();
     const color = field(colors[index], 40, 'cor').toLocaleLowerCase('pt-BR').normalize();
-    const size = field(sizes[index], 16, 'tamanho').toUpperCase().normalize();
+    const typed = field(sizes[index], 16, sizeName).normalize();
+    const size = byType ? typed.replace(/\s+/g, ' ') : typed.toUpperCase();
     const units = field(stocks[index], 6, 'estoque');
     if (!/^[A-Z0-9._-]{1,48}$/.test(sku)) throw new CatalogError('Use letras sem acento, números, ponto, hífen ou sublinhado no SKU.');
     if (!/^\d{1,6}$/.test(units)) throw new CatalogError('O estoque deve ser um número inteiro entre 0 e 999999.');
     const pair = JSON.stringify([color, size]);
-    if (codes.has(sku) || pairs.has(pair)) throw new CatalogError('Cada variação precisa de um SKU exclusivo e de uma combinação diferente de cor e tamanho.');
+    if (codes.has(sku) || pairs.has(pair)) throw new CatalogError(`Cada variação precisa de um SKU exclusivo e de uma combinação diferente de cor e ${sizeName}.`);
     codes.add(sku);
     pairs.add(pair);
+    // Preço promocional da variação: cobrado no lugar do preço normal, que aparece riscado.
+    const regular = optionalCents(variantPrices[index] ?? '', 'o preço da variação');
+    const promo = optionalCents(variantPromos[index] ?? '', 'o preço promocional da variação');
+    if (promo !== null && regular === null) throw new CatalogError('Informe o preço normal da variação antes do promocional.');
+    if (promo !== null && promo >= regular!) throw new CatalogError('O preço promocional da variação precisa ser menor que o preço normal dela.');
     return { sku, color, size, stock: Number(units),
-      price_cents: optionalCents(variantPrices[index] ?? '', 'o preço da variação'),
+      price_cents: promo ?? regular, compare_at_cents: promo === null ? null : regular,
       monthly_cents: optionalCents(variantMonthly[index] ?? '', 'a mensalidade da variação') };
   });
   return { name, price, monthly, variants };
