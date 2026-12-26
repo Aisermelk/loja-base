@@ -13,7 +13,7 @@ import NoticeBar from '../components/shop/NoticeBar.astro';
 import CartDrawer from '../components/shop/CartDrawer.astro';
 import { footerColumns, footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
-import { display as displayOptions, templates } from '../modules/shop/display';
+import { display as displayOptions } from '../modules/shop/display';
 import { demoBranches } from '../modules/shop/demo';
 import { readFavorites } from '../modules/shop/favorites';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
@@ -94,9 +94,6 @@ const electro = display.template === 'eletro';
 const topCategories = categories.filter(term => !term.parent_id);
 const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug) + '#colecao';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
-// Loja de demonstração (TEMPLATE_PREVIEW=1): barra pequena para trocar o modelo pelo link.
-const previewOn = Astro.locals.preview !== undefined;
-const previewLink = (key: string) => { const link = new URL(Astro.url); link.searchParams.set('modelo', key); return link.pathname + link.search; };
 ---
 
 <Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={display.template === 'padrao' ? undefined : 'tpl-' + display.template}>
@@ -221,10 +218,6 @@ const previewLink = (key: string) => { const link = new URL(Astro.url); link.sea
     </form>
   </dialog>
   <CartDrawer {cart} checkout={plan.orders} />
-  {previewOn && <nav class="model-switch" aria-label="Ver outro modelo">
-    <span>Modelo</span>
-    {Object.entries(templates).map(([key, label]) => <a href={previewLink(key)} aria-current={display.template === key ? 'true' : undefined}>{label}</a>)}
-  </nav>}
   <main id="conteudo">
     <slot />
   </main>
