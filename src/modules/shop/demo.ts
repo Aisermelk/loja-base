@@ -27,7 +27,8 @@ export const demoDisplay: Record<Template, Partial<Record<'lightHeader' | 'bundl
 };
 
 export const demoLogo = (template: Template, dark = false) => `/brand/ezer-${demoStores[template].logo}${dark ? '-escura' : ''}.webp`;
-export const demoLogoFile = /^ezer-(shop|moda|joias|eletro)(-escura)?\.webp$/;
+/** Logos das lojas Ezer e fotos das telas (vitrine-*), usadas no portfólio do site da agência. */
+export const demoLogoFile = /^(?:ezer-(shop|moda|joias|eletro)(-escura)?|vitrine-(shop|moda|joias|eletro)(-sm)?)\.webp$/;
 /** Troca nome e frase da loja pelos da loja de demonstração do modelo; sem modelo, devolve igual. */
 export const withDemoStore = <T extends { name: string; slogan: string }>(config: T, template?: Template | null): T =>
   template ? { ...config, name: demoStores[template].name, slogan: demoStores[template].slogan } : config;

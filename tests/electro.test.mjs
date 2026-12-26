@@ -120,6 +120,7 @@ test('loja de demonstração: nome, frase e logo da loja Ezer de cada modelo', a
   assert.equal(demoLogo('joias', true), '/brand/ezer-joias-escura.webp');
   assert.ok(demoLogoFile.test('ezer-moda.webp'));
   assert.ok(!demoLogoFile.test('../ezer-moda.webp') && !demoLogoFile.test('logo.svg'));
+  assert.ok(demoLogoFile.test('vitrine-moda-sm.webp') && !demoLogoFile.test('vitrine-x.webp'));
 });
 
 test('recusa do banco: registra código e mensagem sem chaves', async () => {
