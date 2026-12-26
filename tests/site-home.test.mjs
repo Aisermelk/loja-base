@@ -37,3 +37,15 @@ test('link de demonstração só https', () => {
   assert.equal(demoLink('https://loja-modelos.example/?modelo=moda'), 'https://loja-modelos.example/?modelo=moda');
   assert.throws(() => demoLink('http://inseguro.example'), /https/);
 });
+
+test('destaques (até 4, 40 letras) e cor dos detalhes neon ou da loja', async t => {
+  const { db } = fixture(t);
+  assert.deepEqual([(await siteHome(db)).chips, (await siteHome(db)).accent], [[], 'theme']);
+  await saveSite(db, form({ action: 'site_texts', title: 'Oi', chips: 'Pix e cartão\n\nNo seu domínio\nA\nB\nC', accent: 'neon' }));
+  const site = await siteHome(db);
+  assert.deepEqual(site.chips, ['Pix e cartão', 'No seu domínio', 'A', 'B']);
+  assert.equal(site.accent, 'neon');
+  await saveSite(db, form({ action: 'site_texts', title: 'Oi', accent: 'roxo' }));
+  assert.equal((await siteHome(db)).accent, 'theme');
+  await assert.rejects(saveSite(db, form({ action: 'site_texts', title: 'Oi', chips: 'x'.repeat(41) })), /40/);
+});

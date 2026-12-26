@@ -277,6 +277,8 @@ Para quem vende serviço (por exemplo, a própria agência vendendo modelos de l
 
 O menu (hambúrguer e, no modelo Joias, a faixa do computador) passa a levar às seções que têm conteúdo; categorias, destaques, ofertas e a faixa de avisos somem. Busca, página do produto, sacola e checkout continuam iguais. A prévia dos modelos (`?modelo=`) ignora a opção.
 
+Visual de site (não de catálogo): fundo branco, topo e rodapé pretos, títulos em fonte sem serifa e os produtos como telas de site (moldura de navegador, preço "a partir de" e mensalidade, **Escolher** e **Ver demonstração**). A abertura mostra a tela do primeiro produto com foto. Os blocos de Extras (vantagens, portfólio, como funciona, planos, perguntas e contato) seguem a mesma paleta. Em **Editar** também: **Destaques curtos** (até 4 frases de até 40 letras, embaixo dos botões) e **Cor dos detalhes** (a cor da loja ou Neon, o degradê do logo EZER). Estilos em `src/styles/site.css`.
+
 ### Produto sem entrega (serviço ou digital)
 
 Opção desligada por padrão no editor do produto: **Serviço ou produto digital (sem entrega)** (`products.no_delivery`, migração `0047_service_checkout.sql`). Quando **todos** os itens da sacola são assim, o checkout troca "Entrega" por **Seus dados**: pede só nome e contato (quem compra sem conta), não pede endereço nem calcula frete, e o pedido fica com frete zero, "Sem entrega" e `orders.no_delivery = 1`. Com um item que tem entrega, vale o checkout normal. No painel, o pedido segue **Iniciar o trabalho** (Em andamento) e **Marcar como entregue**, sem rastreio.

@@ -37,6 +37,15 @@ const field = (key: string, fallback: unknown) => String(sent?.get(key) ?? fallb
     <label>Link do botão principal <input name="cta_link" maxlength="300" value={field('cta_link', site.ctaLink)} />
       <small class="muted">/#contato abre o formulário de contato. Também aceita um endereço https (por exemplo, o WhatsApp).</small>
     </label>
+    <label>Destaques curtos (opcional, um por linha, até 4)
+      <textarea name="chips" rows="3" maxlength="200" placeholder={'Pix e cartão em até 12x\nNo seu domínio\nSuporte no WhatsApp'}>{field('chips', site.chips.join('\n'))}</textarea>
+    </label>
+    <label>Cor dos detalhes
+      <select name="accent">
+        <option value="theme" selected={field('accent', site.accent) === 'theme'}>A cor da loja</option>
+        <option value="neon" selected={field('accent', site.accent) === 'neon'}>Neon (roxo, azul, amarelo e laranja)</option>
+      </select>
+    </label>
     <label>Segundo botão (leva aos produtos) <input name="secondary" maxlength="30" value={field('secondary', site.secondary)} /></label>
     <h3>Serviços (opcional, até {maxServices})</h3>
     {Array.from({ length: maxServices }, (_, i) => (

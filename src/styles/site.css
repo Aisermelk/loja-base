@@ -1,0 +1,103 @@
+/*
+  Página inicial como site (Aparência › Página inicial como site): <body class="site-mode">.
+  Fundo branco, topo e rodapé pretos, títulos firmes em fonte sem serifa e a cor de destaque só em detalhes.
+  Com "Neon", o destaque é o degradê do logo EZER (body.site-neon). Vale em qualquer modelo visual.
+*/
+body.site-mode {
+  --site-ink: #0d0d0d; --site-paper: #fff; --site-soft: #f5f5f4; --site-muted: #5c5c5c; --site-line: #e7e5e4;
+  --site-accent: var(--color-accent, #0d0d0d); --site-accent-solid: var(--color-accent, #0d0d0d);
+  --site-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--site-paper); color: var(--site-ink);
+  /* Paleta neutra do site por cima do tema da loja: blocos de Extras ficam brancos e cinza, títulos sem serifa */
+  --color-bg: #fff; --color-soft: #f5f5f4; --color-soft-2: #f5f5f4; --color-highlight: #f5f5f4; --color-cream: #f5f5f4;
+  --color-text: #0d0d0d; --color-text-muted: #5c5c5c; --color-accent-text: #0d0d0d; --color-border: #e7e5e4; --color-border-strong: #d6d3d1;
+  --color-primary: #0d0d0d; --color-primary-hover: #333; --color-dark: #0d0d0d;
+  --font-display: var(--site-sans); --jewel-serif: var(--site-sans); --fashion-serif: var(--site-sans);
+  /* topo do modelo Joias em preto */
+  --jewel-head-bg: #0d0d0d; --jewel-head-ink: #fff; --jewel-gold: var(--site-accent-solid); --jewel-logo-filter: brightness(0) invert(1);
+}
+body.site-neon { --site-accent: linear-gradient(90deg, #b23cff, #00d2ff 45%, #ffd500 80%, #ff8a00); --site-accent-solid: #b23cff; }
+
+body.site-mode :is(h1, h2, h3) { font-family: var(--site-sans); font-weight: 750; letter-spacing: -.025em; }
+body.site-mode .jw-head, body.site-mode .mast { position: sticky; top: 0; z-index: 3; background: #0d0d0d; color: #fff; border: 0; }
+body.site-mode .jw-head::after, body.site-mode .mast::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--site-accent); }
+body.site-mode .jw-head .count, body.site-mode .mast .count { background: var(--site-accent-solid); color: #fff; }
+body.site-mode .jw-search { display: none !important; }
+body.site-mode .jw-nav a { color: #fff; opacity: .82; }
+body.site-mode .jw-nav a:hover { opacity: 1; border-color: var(--site-accent-solid); }
+
+/* Botões e links do site */
+.site-button { display: inline-flex; align-items: center; gap: .5rem; padding: .95rem 1.4rem; border-radius: 999px; background: var(--site-ink, #0d0d0d); color: #fff; font: 600 .95rem/1 var(--site-sans, inherit); text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
+.site-button:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgb(0 0 0 / .16); }
+.site-link { font-weight: 600; color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .3em; text-decoration-color: var(--site-accent-solid, currentColor); }
+
+/* Abertura */
+.site-hero { padding: clamp(2.5rem, 8vw, 6rem) 0 clamp(2rem, 6vw, 4.5rem); overflow: hidden; }
+.site-hero-grid { display: grid; gap: clamp(2rem, 5vw, 4rem); align-items: center; }
+.site-kicker { display: flex; align-items: center; gap: .7rem; margin: 0 0 1.1rem; font: 600 .78rem/1.2 var(--site-sans, inherit); letter-spacing: .14em; text-transform: uppercase; color: var(--site-muted, #555); }
+.site-dash { flex: none; width: 28px; height: 4px; border-radius: 4px; background: var(--site-accent, currentColor); }
+.site-hero h2 { margin: 0; font-size: clamp(2.4rem, 7.2vw, 4.6rem); line-height: 1.02; max-width: 15ch; }
+.site-lead { margin: 1.3rem 0 0; max-width: 36rem; font-size: clamp(1.05rem, 2.2vw, 1.22rem); line-height: 1.6; color: var(--site-muted, #555); }
+.site-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; margin-top: 2rem; }
+.site-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.site-chips li { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .8rem; border: 1px solid var(--site-line, #e5e5e5); border-radius: 999px; font-size: .85rem; background: #fff; }
+.site-hero-shot { display: block; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--site-line, #e5e5e5); box-shadow: 0 30px 60px -20px rgb(0 0 0 / .28); position: relative; }
+.site-hero-shot::before { content: ''; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--site-accent, transparent); z-index: 1; }
+.site-hero-shot img { display: block; width: 100%; height: auto; aspect-ratio: 10 / 7; object-fit: cover; object-position: top; }
+.site-browser { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #f3f3f2; border-bottom: 1px solid var(--site-line, #e5e5e5); }
+.site-browser i { width: 9px; height: 9px; border-radius: 50%; background: #d6d3d1; }
+.site-browser b { margin-left: 8px; padding: 2px 10px; border-radius: 6px; background: #fff; font: 500 11px/1.4 var(--site-sans, inherit); color: #777; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Serviços */
+.site-services { display: grid; gap: 1rem; padding-bottom: clamp(2.5rem, 6vw, 4rem); }
+.site-services article { padding: 1.5rem; border-radius: 16px; background: var(--site-soft, #f5f5f5); }
+.site-number { display: inline-block; font: 700 .8rem/1 var(--site-sans, inherit); letter-spacing: .1em; padding-bottom: .4rem; border-bottom: 3px solid; border-image: var(--site-accent, currentColor) 1; }
+.site-services h3 { margin: .9rem 0 .4rem; font-size: 1.2rem; }
+.site-services p { margin: 0; line-height: 1.6; color: var(--site-muted, #555); }
+
+/* Produtos como telas de site */
+.site-models { padding: clamp(3rem, 7vw, 5rem) 0; background: var(--site-soft, #f5f5f5); }
+.site-head { max-width: 40rem; }
+.site-head h2 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+.site-head p { margin: .7rem 0 0; color: var(--site-muted, #555); line-height: 1.6; }
+.site-models-grid { display: grid; gap: 1.25rem; margin-top: 2rem; }
+.site-model { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--site-line, #e5e5e5); transition: transform .2s ease, box-shadow .2s ease; }
+.site-model:hover { transform: translateY(-3px); box-shadow: 0 24px 40px -24px rgb(0 0 0 / .35); }
+.site-model-shot { display: block; color: inherit; text-decoration: none; }
+.site-model-shot img { display: block; width: 100%; height: auto; aspect-ratio: 10 / 7; object-fit: cover; object-position: top; }
+.site-model-empty { display: grid; place-items: center; aspect-ratio: 10 / 7; font-weight: 600; background: #fafaf9; }
+.site-model-body { display: flex; flex-direction: column; flex: 1; padding: 1.25rem 1.35rem 1.4rem; }
+.site-model h3 { margin: 0; font-size: 1.3rem; }
+.site-model h3 a { color: inherit; text-decoration: none; }
+.site-model-summary { margin: .45rem 0 0; color: var(--site-muted, #555); line-height: 1.55; font-size: .95rem; }
+.site-model-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; margin: auto 0 0; padding-top: 1.1rem; }
+.site-model-price strong { font: 750 1.35rem/1 var(--site-sans, inherit); letter-spacing: -.02em; }
+.site-model-price small { color: var(--site-muted, #555); font-size: .85rem; }
+.site-model-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 1.1rem; }
+.site-model .site-button { padding: .8rem 1.2rem; }
+
+@media (min-width: 48rem) {
+  .site-services { grid-template-columns: repeat(3, 1fr); }
+  .site-models-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 60rem) {
+  .site-hero-grid { grid-template-columns: 1.05fr 1fr; }
+}
+@media (min-width: 80rem) { .site-models-grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* Blocos de Extras no visual do site */
+body.site-mode .benefit-cards li { background: #fff; border: 1px solid var(--site-line); border-radius: 16px; }
+body.site-mode .benefit-cards strong { font-weight: 700; font-size: 1.2rem; }
+body.site-mode .benefit-cards svg { color: var(--site-accent-solid); opacity: 1; }
+body.site-mode .home-steps { position: relative; }
+body.site-mode :is(.home-steps, .home-contact)::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--site-accent); }
+body.site-mode .home-step-icon { background: rgb(255 255 255 / .1); }
+body.site-mode .home-steps strong::before { color: #fff; }
+body.site-mode .home-plans-list > li { border-radius: 16px; }
+body.site-mode .home-plans-list > li.highlight { border: 2px solid var(--site-ink); box-shadow: 0 24px 40px -28px rgb(0 0 0 / .4); }
+body.site-mode .home-plans-list > li.highlight::before { content: ''; position: absolute; left: 24px; right: 24px; top: -2px; height: 3px; border-radius: 3px; background: var(--site-accent); }
+body.site-mode .home-plan-tag { background: var(--site-ink); color: #fff; }
+body.site-mode :is(.home-plan-cta, .home-contact .cta) { border-radius: 999px; letter-spacing: .02em; text-transform: none; font-size: .95rem; }
+body.site-mode .home-contact { position: relative; overflow: hidden; border-radius: 20px; }
+body.site-mode .home-contact :is(input:not(.trap), select, textarea) { border-radius: 12px; }
+body.site-mode .home-portfolio-shot { border-radius: 14px; }

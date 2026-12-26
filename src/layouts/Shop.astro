@@ -23,6 +23,7 @@ import '../styles/shop.css';
 import '../styles/jewelry.css';
 import '../styles/fashion.css';
 import '../styles/electro.css';
+import '../styles/site.css';
 interface Props {
   title: string;
   config?: Settings;
@@ -123,7 +124,7 @@ const categoryHref = (slug: string) => '/?categoria=' + encodeURIComponent(slug)
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={[display.template === 'padrao' ? '' : 'tpl-' + display.template, lightHead ? 'light-head' : ''].join(' ').trim() || undefined}>
+<Base title={Astro.props.title} brand={config.name} seo={seo} icon={config.logo_id ? logo : undefined} bodyClass={[display.template === 'padrao' ? '' : 'tpl-' + display.template, lightHead ? 'light-head' : '', asSite ? 'site-mode' : '', asSite && site.accent === 'neon' ? 'site-neon' : ''].join(' ').trim() || undefined}>
   <a class="skip" href="#conteudo">
     Pular para o conteúdo
   </a>

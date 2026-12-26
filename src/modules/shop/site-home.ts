@@ -9,11 +9,15 @@ export type SiteHome = {
   enabled: boolean; kicker: string; title: string; text: string;
   cta: string; ctaLink: string; secondary: string;
   services: SiteService[]; modelsTitle: string; modelsText: string;
+  /** Frases curtas abaixo dos botões (até 4), como "Pix e cartão em até 12x". */
+  chips: string[];
+  /** Cor dos detalhes: a da loja ou o neon (degradê roxo, azul, amarelo e laranja). */
+  accent: 'theme' | 'neon';
 };
 export const defaultSite: SiteHome = {
   enabled: false, kicker: '', title: '', text: '',
   cta: 'Fale com a gente', ctaLink: '/#contato', secondary: 'Ver produtos',
-  services: [], modelsTitle: 'Produtos', modelsText: '',
+  services: [], modelsTitle: 'Produtos', modelsText: '', chips: [], accent: 'theme',
 };
 export const maxServices = 3;
 /** Seções do menu: só as que existem na página aparecem (o índice diz qual bloco precisa ter conteúdo). */
@@ -26,7 +30,9 @@ export function readSite(raw: string | null | undefined): SiteHome {
   if (!raw) return defaultSite;
   try {
     const saved = JSON.parse(raw) as Partial<SiteHome>;
-    return { ...defaultSite, ...saved, services: Array.isArray(saved.services) ? saved.services.slice(0, maxServices) : [] };
+    return { ...defaultSite, ...saved, services: Array.isArray(saved.services) ? saved.services.slice(0, maxServices) : [],
+      chips: Array.isArray(saved.chips) ? saved.chips.filter(chip => typeof chip === 'string').slice(0, 4) : [],
+      accent: saved.accent === 'neon' ? 'neon' : 'theme' };
   } catch { return defaultSite; }
 }
 
@@ -66,7 +72,10 @@ export async function saveSite(db: D1Database, form: FormData) {
       services,
       modelsTitle: text(form, 'models_title', 'o título dos produtos', 40) || defaultSite.modelsTitle,
       modelsText: text(form, 'models_text', 'o texto dos produtos', 200),
+      chips: text(form, 'chips', 'os destaques', 200).split('\n').map(chip => chip.trim()).filter(Boolean).slice(0, 4),
+      accent: form.get('accent') === 'neon' ? 'neon' : 'theme',
     };
+    if (next.chips.some(chip => chip.length > 40)) throw new CatalogError('Escreva cada destaque com até 40 caracteres.');
     if (!next.title) throw new CatalogError('Escreva o título da abertura.');
   }
   await db.prepare(`INSERT INTO integration_settings(name,value) VALUES('site_home',?)
