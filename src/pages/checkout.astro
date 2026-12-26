@@ -13,7 +13,7 @@ import { encodeBag, key, parseBag, readCart, saveCart, writeBag } from '../modul
 import { money } from '../modules/shop/catalog';
 import { cartCoupon, readCouponCode } from '../modules/shop/coupons';
 import { buyerWhatsAppEnabled, whatsappContact, type WhatsAppConfig } from '../modules/checkout/notifications';
-import { createOrder, getOrder, getQuote, makeQuote, optionDays, pickupAddress, renewOrderLink } from '../modules/checkout/orders';
+import { createOrder, getOrder, getQuote, makeQuote, noDeliveryAddress, onlyNoDelivery, optionDays, pickupAddress, renewOrderLink } from '../modules/checkout/orders';
 import { deliverySettings, districts, postalOptional, shipsToAddress as shipsTo } from '../modules/checkout/delivery';
 import { activeProvider, providerLink, providerNames, providerReady, type CheckoutConfig } from '../modules/checkout/providers';
 import { payment, pixReady } from '../modules/checkout/pix';
@@ -112,6 +112,14 @@ if (request.method === 'POST') {
       const quote = await makeQuote(db, config, user!, pickupAddress, couponCode);
       return Astro.redirect('/checkout/?cotacao=' + quote, 303);
     }
+    // Só serviços ou produtos digitais: sem endereço e sem frete, só os dados de contato.
+    if (action === 'service') {
+      pickupForm = form;
+      if (!user || guest) await contact(form, 'name');
+      await syncGuestCart();
+      const quote = await makeQuote(db, config, user!, noDeliveryAddress, couponCode);
+      return Astro.redirect('/checkout/?cotacao=' + quote, 303);
+    }
     if (!user) return new Response(null, { status: 404 });
     if (action === 'pay' && !manual) {
       const order = await getOrder(db, user.id, id);
@@ -162,6 +170,7 @@ const delivery_address = order ? JSON.parse(order.delivery_address) as string[] 
 const defaultAddress = list[0]?.id;
 const shipsToAddress = shipsTo(delivery);
 const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
+const serviceOnly = onlyNoDelivery(cart.items);
 ---
 
 <Shop title={order ? 'Detalhe do pedido' : 'Finalizar compra'} cart={cart}>
@@ -176,7 +185,7 @@ const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
         {lines.map(line => <div class="between"><span>{line.quantity} × {line.name}{line.note && <small class="order-note"> · Obs.: {line.note}</small>}</span><strong>{money(line.quantity * line.price_cents)}</strong></div>)}
         {order.discount_cents > 0 && <p>Cupom {order.coupon_code} <strong>−{money(order.discount_cents)}</strong></p>}
         <p>{order.shipping_label}{order.delivery_days ? ' · ' + order.delivery_days + ' dias úteis' : ''} · {order.shipping_cents ? money(order.shipping_cents) : 'grátis'}</p>
-        <p>{delivery_address.filter(Boolean).join(' · ')}</p>
+        {!order.no_delivery && <p>{delivery_address.filter(Boolean).join(' · ')}</p>}
         {order.tracking && <p>Rastreio: <strong>{order.tracking}</strong></p>}
         <p>Total <strong>{money(order.total_cents)}</strong></p>
         {order.status === 'pending' && (order.expires > now() && !order.needs_review &&
@@ -194,15 +203,26 @@ const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
     ) : (
       <div class="checkout-grid">
         <section>
-          <h2>Entrega</h2>
+          <h2>{serviceOnly || quote?.none ? 'Seus dados' : 'Entrega'}</h2>
           {guest && !user && accounts && <p>Você pode comprar sem conta. <a class="under" href="/conta/?aba=entrar&origem=checkout">Já tem conta? Entrar</a></p>}
           {quote ? (
             <>
-              {quote.pickup
+              {quote.none ? <p>Sem entrega: serviço ou produto digital.</p> : quote.pickup
                 ? <p>Retirada no local · {quote.address.slice(2).filter(Boolean).join(' · ')}</p>
                 : <p>{quote.address[0]} · {quote.address[2]}, {quote.address[3]} · {quote.address[5]} · {quote.address[6]}–{quote.address[7]}</p>}
-              <a class="under" href="/checkout/">Mudar a entrega</a>
+              <a class="under" href="/checkout/">{quote.none ? 'Mudar os dados' : 'Mudar a entrega'}</a>
             </>
+          ) : serviceOnly ? (
+            <form method="post" class="account-form">
+              <input type="hidden" name="action" value="service" />
+              <p class="muted">Não precisa de endereço: o que você comprou não tem entrega.</p>
+              {contactKind && <>
+                <label>Seu nome <input name="name" maxlength="100" autocomplete="name" required value={String(pickupForm?.get('name') ?? user?.name ?? '')} /></label>
+                {manual && <label>WhatsApp com DDD <input name="phone" type="tel" autocomplete="tel" maxlength="22" required placeholder="(11) 99999-0000" value={String(pickupForm?.get('phone') ?? '')} /></label>}
+                <label>E-mail{manual && <small> (opcional)</small>} <input name="email" type="email" autocomplete="email" maxlength="254" required={!manual} value={String(pickupForm?.get('email') ?? '')} /></label>
+              </>}
+              <button class="cta">Continuar</button>
+            </form>
           ) : (
             <>
               {quoteID && <p>A entrega precisa ser calculada novamente.</p>}
@@ -253,13 +273,15 @@ const contactKind = guest ? (manual ? 'whatsapp' : 'email') : false;
           {!quote && <a class="under" href="/carrinho/#cupom">{couponCode ? 'Trocar ou remover o cupom' : 'Tem um cupom? Aplique na sacola'}</a>}
           {quote && (
             <form method="post" class="account-form">
-              <fieldset>
+              {quote.none && <input type="hidden" name="shipping" value={noDeliveryAddress} />}
+              <p hidden={!quote.none}>Total <strong>{money(subtotal - discount)}</strong></p>
+              <fieldset hidden={quote.none}>
                 <legend>Escolha a entrega</legend>
                 {quote.options.map(option => (
                   <label class="checkout-option">
-                    <input type="radio" name="shipping" value={option.id} required checked={quote.options.length === 1} />
+                    <input type="radio" name="shipping" value={option.id} required={!quote.none} disabled={quote.none} checked={quote.options.length === 1} />
                     <span>{option.label}{optionDays(option) && ' · ' + optionDays(option)}<br />
-                      {option.kind === 'pickup' ? 'Grátis' : 'Frete ' + (option.cents ? money(option.cents) : 'grátis')} · Total {money(subtotal - discount + option.cents)}</span>
+                      {option.id === noDeliveryAddress ? 'Sem frete' : option.kind === 'pickup' ? 'Grátis' : 'Frete ' + (option.cents ? money(option.cents) : 'grátis')} · Total {money(subtotal - discount + option.cents)}</span>
                   </label>
                 ))}
               </fieldset>

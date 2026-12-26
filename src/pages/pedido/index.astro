@@ -49,7 +49,7 @@ const address = (JSON.parse(order.delivery_address) as string[]).slice(1).filter
 <Shop title={'Pedido ' + order.number}>
   <div class="checkout order-page">
     <h1>Pedido {order.number}</h1>
-    <p class="status">{statusLabel(order.status, order.delivery_kind, 'vitrine', showPix)}</p>
+    <p class="status">{statusLabel(order.status, order.no_delivery ? 'service' : order.delivery_kind, 'vitrine', showPix)}</p>
     <div class="order-grid">
       {showPix && (
         <section class="summary pix">

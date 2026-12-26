@@ -1,6 +1,7 @@
 ---
 // Recursos › Integrações: forma de pagamento (checkout, preferido, OU Pix manual, opcional) e as contas da loja.
 // Checkout usa um banco por vez: InfinitePay, Asaas ou Mercado Pago (Usar este). As regras de entrega ficam em Entregas.
+import { subscriptionSettings } from '../../modules/checkout/asaas-subscription';
 import { env } from 'cloudflare:workers';
 import { checkoutConfiguration, integrationSettings, type IntegrationEnv } from '../../modules/admin/integrations';
 import { officialStoreUrl } from '../../config/store';
@@ -17,6 +18,7 @@ const origin = officialStoreUrl(Astro.url)?.origin ?? Astro.url.origin;
 const config = await checkoutConfiguration(env.DB, env as Env & IntegrationEnv, origin);
 const settings = await integrationSettings(env.DB, ['infinitepay_handle', 'infinitepay_key', 'asaas_key', 'asaas_sandbox',
   'mercado_pago_token', 'shipping_contact', 'shipping_token']);
+const monthly = await subscriptionSettings(env.DB);
 const sent = (action: string) => (form && form.get('action') === action ? form : undefined);
 const payForm = sent('infinitepay') ?? sent('infinitepay_remove');
 const carrierForm = sent('carrier_account') ?? sent('carrier_remove');
@@ -142,9 +144,23 @@ const banks: { id: Provider; text: string; off: string }[] = [
     <label class="switch-row"><span>Modo teste <small class="muted">Use a chave da conta de testes (sandbox) do Asaas.</small></span>
       <input type="checkbox" name="sandbox" value="1" checked={sandbox} role="switch" />
     </label>
-    <p class="muted">Ao salvar, a loja cadastra no Asaas o aviso de pagamento, para os pedidos serem confirmados sozinhos. O comprador paga por Pix ou cartão.</p>
+    <p class="muted">Ao salvar, a loja cadastra no Asaas o aviso de pagamento, para os pedidos serem confirmados sozinhos. O comprador paga por Pix ou cartão (parcelas conforme Vitrine › Parcelas, até 12x).</p>
     <div class="sheet-foot"><button>Salvar</button></div>
   </form>
+  {connected.asaas && (
+    <form method="post" class="stack">
+      <input type="hidden" name="action" value="asaas_subscription" />
+      <h3>Mensalidade automática</h3>
+      <label class="switch-row"><span>Cobrar a mensalidade pelo Asaas <small class="muted">Quando o pedido é marcado como entregue, a loja cria a assinatura mensal no Asaas para o mesmo cliente. O Asaas envia a cobrança todo mês.</small></span>
+        <input type="checkbox" name="enabled" value="1" checked={monthly.enabled} role="switch" />
+      </label>
+      <label>Dias até a primeira mensalidade
+        <input type="number" name="days" min="0" max="60" step="1" value={monthly.days} />
+        <small class="muted">Contados a partir da entrega. Padrão: 30.</small>
+      </label>
+      <div class="sheet-foot"><button>Salvar mensalidade</button></div>
+    </form>
+  )}
 </Sheet>
 
 <Sheet id="sheet-mercado_pago" title="Mercado Pago" open={!!sent('mercado_pago')}>

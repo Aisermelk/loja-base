@@ -260,9 +260,27 @@ O editor do produto tem as abas **Básico | Descrição | Especificações | Mai
 Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
 
 - **Preço desta variação**: em branco, vale o preço do produto. Com preços diferentes, o cartão mostra "a partir de" o menor e a página do produto troca o preço ao escolher a variação. O checkout cobra o preço da variação.
-- **Mensalidade** (no produto ou na variação): para quem vende serviço com planos. Aparece como "+ R$ 119,00/mês" no cartão, no produto, na sacola, no pedido e na mensagem do WhatsApp, com o total "Mensalidade: … (cobrada à parte)". **Não entra no total nem no checkout**: a cobrança mensal é feita fora da loja. Fica gravada em `order_items.monthly_cents` no pedido.
+- **Mensalidade** (no produto ou na variação): para quem vende serviço com planos. Aparece como "+ R$ 119,00/mês" no cartão, no produto, na sacola, no pedido e na mensagem do WhatsApp, com o total "Mensalidade: … (cobrada à parte)". **Não entra no total nem no checkout.** Fica gravada em `order_items.monthly_cents` no pedido. Com o Asaas, a loja pode criar a assinatura mensal sozinha (veja **Mensalidade automática pelo Asaas**, abaixo); sem isso, a cobrança mensal é feita fora da loja.
 
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
+
+### Produto sem entrega (serviço ou digital)
+
+Opção desligada por padrão no editor do produto: **Serviço ou produto digital (sem entrega)** (`products.no_delivery`, migração `0047_service_checkout.sql`). Quando **todos** os itens da sacola são assim, o checkout troca "Entrega" por **Seus dados**: pede só nome e contato (quem compra sem conta), não pede endereço nem calcula frete, e o pedido fica com frete zero, "Sem entrega" e `orders.no_delivery = 1`. Com um item que tem entrega, vale o checkout normal. No painel, o pedido segue **Iniciar o trabalho** (Em andamento) e **Marcar como entregue**, sem rastreio.
+
+### Mensalidade automática pelo Asaas
+
+Desligada por padrão, em **Integrações › Asaas › Mensalidade automática** (aparece depois de conectar o Asaas). Ligada, quando um pedido pago no Asaas e com mensalidade é marcado como **entregue** (para serviços, o dia em que a loja do cliente vai ao ar), a loja:
+
+1. busca o cliente do Asaas da cobrança do pedido (`GET /v3/payments/{id}`, ou a primeira parcela no parcelado);
+2. cria a assinatura (`POST /v3/subscriptions`, `cycle: MONTHLY`, `billingType: UNDEFINED`, valor = soma de `quantidade × mensalidade` dos itens, primeiro vencimento em **Dias até a primeira mensalidade**, padrão 30, contados da entrega no horário de Brasília);
+3. guarda só o código da assinatura em `orders.subscription_id`. Os dados do comprador ficam no Asaas.
+
+As cobranças do mês o Asaas gera e envia sozinho; elas não mexem nos pedidos (o aviso com `subscription` é ignorado). Uma marca no pedido impede criar duas assinaturas; se o Asaas recusar, o pedido continua entregue e o detalhe mostra **Criar mensalidade** para tentar de novo (uma tentativa interrompida libera depois de 10 minutos). Cancelar ou mudar a assinatura é feito no próprio Asaas.
+
+### Parcelas no Asaas
+
+O checkout do Asaas oferece o cartão parcelado com o mesmo número de **Vitrine › Parcelas**, limitado a 12x (vale para todas as bandeiras). Sem parcelas ligadas, fica só à vista. No parcelado, cada parcela tem o próprio valor: a loja soma todas (`GET /v3/installments/{id}/payments`) e confere com o total do pedido antes de marcar como pago; o pedido guarda `asaas:parcelado:{id}` como pagamento. Antes de vender, faça uma compra parcelada no modo teste.
 
 ## Cupons
 
@@ -414,7 +432,7 @@ Use um endereço HTTPS para o retorno do provedor e para o webhook. Os testes lo
 
 Em **Recursos › Integrações**, cada banco tem **Configurar**, e os conectados ganham **Usar este**; o que está ativo mostra **Em uso**. Sem escolha, vale o primeiro conectado (InfinitePay, Asaas, Mercado Pago). O pedido guarda o banco em que foi criado (`orders.payment_provider`) e termina nele, mesmo que a loja troque depois. O Pix manual é opcional em Vitrine e Loja; para vender, basta um banco conectado ou o Pix.
 
-- **Asaas**: a cliente cola só a chave da API (Integrações › Chaves de API, no Asaas) e escolhe **Modo teste** para a conta sandbox. Ao salvar, a loja cadastra o aviso `/api/webhooks/asaas` na conta do Asaas com um token gerado aqui (troca o aviso antigo do mesmo endereço) e usa o e-mail de **Configurações › Dados** como contato do aviso. O pedido abre um Checkout do Asaas (`POST /v3/checkouts`, Pix e cartão à vista, sem boleto) que vence junto com a reserva; `orders.payment_ref` guarda o id do checkout. O aviso só aponta a cobrança: a loja consulta `GET /v3/payments/{id}` e confere o checkout e o valor antes de marcar como pago. Valor diferente ou pagamento depois do vencimento ficam em revisão; estorno e chargeback marcam o pedido como estornado. A migração `0037_asaas_checkout.sql` recria a tabela de pedidos para aceitar `asaas`. Antes de vender, faça uma compra no modo teste.
+- **Asaas**: a cliente cola só a chave da API (Integrações › Chaves de API, no Asaas) e escolhe **Modo teste** para a conta sandbox. Ao salvar, a loja cadastra o aviso `/api/webhooks/asaas` na conta do Asaas com um token gerado aqui (troca o aviso antigo do mesmo endereço) e usa o e-mail de **Configurações › Dados** como contato do aviso. O pedido abre um Checkout do Asaas (`POST /v3/checkouts`, Pix e cartão, à vista ou parcelado conforme **Parcelas no Asaas**, sem boleto) que vence junto com a reserva; `orders.payment_ref` guarda o id do checkout. O aviso só aponta a cobrança: a loja consulta `GET /v3/payments/{id}` e confere o checkout e o valor antes de marcar como pago. Valor diferente ou pagamento depois do vencimento ficam em revisão; estorno e chargeback marcam o pedido como estornado. A migração `0037_asaas_checkout.sql` recria a tabela de pedidos para aceitar `asaas`. Antes de vender, faça uma compra no modo teste.
 - **Mercado Pago**: Access Token e a assinatura secreta (Suas integrações › Webhooks, com o endereço `/api/webhooks/mercado-pago` e o evento Pagamentos), criptografados no D1.
 
 ### Custo e faturamento

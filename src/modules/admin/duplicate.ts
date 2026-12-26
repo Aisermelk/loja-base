@@ -13,6 +13,7 @@ export function duplicateForm(product: Product, variants: Variant[], gallery: st
   form.set('price', price(product.compare_at_cents ?? product.price_cents));
   form.set('promotion_price', product.compare_at_cents ? price(product.price_cents) : '');
   form.set('cost', product.cost_cents == null ? '' : price(product.cost_cents));
+  if (product.no_delivery) form.set('no_delivery', '1');
   form.set('monthly', product.monthly_cents ? price(product.monthly_cents) : '');
   form.set('status', 'draft');
   form.set('shopee_url', product.shopee_url ?? '');

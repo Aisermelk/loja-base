@@ -37,6 +37,8 @@ import { saveFreeShipping, saveLocal, saveLocalEnabled, saveNationalSettings, sa
 import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
+import { checkoutConfiguration, type IntegrationEnv } from '../../modules/admin/integrations';
+import { saveSubscriptionSettings, startSubscription, subscriptionSettings } from '../../modules/checkout/asaas-subscription';
 import { removeIntegrationKey, saveAsaas, saveCarrierAccount, saveCheckout, saveMercadoPago, saveProvider } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
 import { orderItems, saveOrder, type Group as OrderGroup } from '../../modules/catalog/order';
@@ -304,6 +306,7 @@ if (request.method === 'POST') {
           else if (action === 'asaas') await saveAsaas(env, form, payOrigin, (await settings(env.DB)).details?.email ?? '');
           else if (action === 'mercado_pago') await saveMercadoPago(env, form, payOrigin);
           else if (action === 'checkout_provider') await saveProvider(env, form, payOrigin);
+          else if (action === 'asaas_subscription') await saveSubscriptionSettings(env.DB, form);
           else if (action === 'carrier_account') await saveCarrierAccount(env, form);
           else if (action === 'mail_save' || action === 'mail_test') {
             const result = await saveMail(env, form);
@@ -330,7 +333,15 @@ if (request.method === 'POST') {
             if (printUrl) return Astro.redirect(printUrl, 303);
             return Astro.redirect('/admin/?view=orders&saved=label&pedido=' + encodeURIComponent(value(form, 'order')), 303);
           }
-          await updateOrder(env.DB, form);
+          const orderId = value(form, 'order');
+          // Mensalidade pelo Asaas: criada ao marcar como entregue ou, se falhou, pelo botão do pedido.
+          const retry = form.get('action') === 'subscription';
+          if (!retry) await updateOrder(env.DB, form);
+          const monthly = await subscriptionSettings(env.DB);
+          if (monthly.enabled && (retry || form.get('status') === 'delivered')) {
+            const payOrigin = officialStoreUrl(url)?.origin ?? url.origin;
+            await startSubscription(env.DB, await checkoutConfiguration(env.DB, env as Env & IntegrationEnv, payOrigin), orderId, monthly.days);
+          }
           return Astro.redirect('/admin/?view=orders&saved=1&pedido=' + encodeURIComponent(value(form, 'order')), 303);
         }
         else if (view === 'settings') {

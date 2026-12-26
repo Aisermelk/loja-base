@@ -9,6 +9,8 @@ export type Choice = {
   price_cents: number;
   /** Mensalidade informativa (0 = não tem); não entra no total. */
   monthly_cents: number;
+  /** 1 = serviço ou produto digital, sem entrega. */
+  no_delivery?: number;
   color: string;
   size: string;
   stock: number;
@@ -89,7 +91,7 @@ export async function choices(db: D1Database, lines: string[]) {
   const result = await db
     .prepare(
       `SELECT v.id,v.product_id,v.color,v.size,v.stock-v.reserved AS stock,p.name,
-    coalesce(v.price_cents,p.price_cents) AS price_cents,coalesce(v.monthly_cents,p.monthly_cents,0) AS monthly_cents,
+    coalesce(v.price_cents,p.price_cents) AS price_cents,coalesce(v.monthly_cents,p.monthly_cents,0) AS monthly_cents,p.no_delivery,
     coalesce(p.cover_id,(SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover
     FROM variants v JOIN products p ON p.id=v.product_id
     WHERE p.status='published' AND v.removed_at IS NULL AND v.id IN (SELECT value FROM json_each(?))`,

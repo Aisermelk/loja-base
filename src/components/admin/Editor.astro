@@ -102,7 +102,11 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
         Mensalidade (R$)
         <input name="monthly" inputmode="decimal" maxlength="9" placeholder="Opcional"
           value={field('monthly', money(product?.monthly_cents))} />
-        <small class="muted">Para serviços: aparece como "+ R$ …/mês". Não é cobrada no checkout.</small>
+        <small class="muted">Para serviços: aparece como "+ R$ …/mês". Não entra no total do checkout.</small>
+      </label>
+      <label class="library-choice wide">
+        <input type="checkbox" name="no_delivery" value="1" checked={form ? form.get('no_delivery') === '1' : !!product?.no_delivery} />
+        Serviço ou produto digital (sem entrega): se a sacola tiver só produtos assim, o checkout não pede endereço nem frete.
       </label>
       <label>
         Situação

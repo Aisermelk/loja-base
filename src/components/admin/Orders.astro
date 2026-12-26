@@ -8,6 +8,7 @@ import { canIssueLabel, isCarrierCompany, labelAgencies } from '../../modules/ch
 import { shippingSettings, type ShippingDefaults } from '../../modules/checkout/shipping-settings';
 import { nextSteps, statusLabel } from '../../modules/checkout/status';
 import { phoneLabel } from '../../modules/checkout/whatsapp-order';
+import { staleClaim, subscriptionSettings } from '../../modules/checkout/asaas-subscription';
 import ShippingLabel from './ShippingLabel.astro';
 import Filters from './Filters.astro';
 
@@ -23,6 +24,7 @@ const [rows, counts] = await Promise.all([
 ]);
 const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 const detail = requestedOrder ? rows[0] : undefined;
+const monthlySetting = detail?.monthly_cents ? await subscriptionSettings(env.DB) : null;
 const packageDefaults = detail ? await shippingSettings(env.DB, env as Env & ShippingDefaults) : null;
 // Etiqueta de transportadora: depois do primeiro envio do formulário, lista as agências na cidade do remetente.
 const agencies = detail && form?.get('action') === 'label_stage' && isCarrierCompany(detail.shipping_label)
@@ -59,7 +61,11 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
     const carrier = canIssueLabel(order.shipping_label, order.shipping_service);
     const canStage = !order.needs_review && !order.tracking && ['paid', 'preparing'].includes(order.status) && carrier;
     const label = statusLabel(order.status, order.delivery_kind, order.channel, manual);
-    const needsTracking = order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
+    const needsTracking = order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup' && order.delivery_kind !== 'service';
+    const service = order.delivery_kind === 'service';
+    const subscription = order.subscription_id && order.subscription_id.startsWith('sub_') ? order.subscription_id : null;
+    const creating = !subscription && !!order.subscription_id && Number(order.subscription_id.slice(8)) > Date.now() - staleClaim;
+    const canSubscribe = !!monthlySetting?.enabled && order.payment_provider === 'asaas' && order.status === 'delivered' && !subscription && !creating;
     return (
       <>
         <a class="link back" href={backLink}>← Pedidos</a>
@@ -111,9 +117,9 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
             </div>
             <div>
               <h3>Entrega</h3>
-              <p>{order.shipping_label}{order.shipping_cents ? ' · ' + money(order.shipping_cents) : ''}
+              {service ? <p>Sem entrega <small class="muted">(serviço ou produto digital)</small></p> : <p>{order.shipping_label}{order.shipping_cents ? ' · ' + money(order.shipping_cents) : ''}
                 {order.delivery_kind !== 'pickup' && address.filter(Boolean).length > 0 && <><br /><small class="muted">{address.filter(Boolean).join(' · ')}</small></>}
-                {order.tracking && <><br /><small>Rastreio: {order.tracking}</small></>}</p>
+                {order.tracking && <><br /><small>Rastreio: {order.tracking}</small></>}</p>}
             </div>
           </div>
           <div>
@@ -123,6 +129,24 @@ const backLink = Astro.request.headers.get('referer')?.includes('view=orders') &
             </ul>
             {order.discount_cents > 0 && <p class="muted">Desconto{order.coupon_code ? ' (' + order.coupon_code + ')' : ''}: − {money(order.discount_cents)}</p>}
           </div>
+          {!!order.monthly_cents && (
+            <div class="tile monthly">
+              <div class="tile-text">
+                <strong>Mensalidade {money(order.monthly_cents)}/mês</strong>
+                <small class="muted">{subscription ? 'Assinatura criada no Asaas: ' + subscription
+                  : creating ? 'Criando a assinatura no Asaas…'
+                  : monthlySetting?.enabled && order.payment_provider === 'asaas'
+                    ? order.status === 'delivered' ? 'A assinatura não foi criada. Tente de novo.' : 'O Asaas começa a cobrar quando o pedido for marcado como entregue.'
+                    : 'Cobrada à parte (a cobrança automática fica em Integrações › Asaas).'}</small>
+              </div>
+              {canSubscribe && (
+                <form method="post" class="tile-actions">
+                  <input type="hidden" name="order" value={order.id} />
+                  <button name="action" value="subscription" class="secondary">Criar mensalidade</button>
+                </form>
+              )}
+            </div>
+          )}
           {(order.payment_id || !manual) && (
             <p class="muted">{order.payment_id && 'Pagamento ' + provider + ': ' + order.payment_id.replace(/^infinitepay:/, '') + ' · '}
               {!manual && <a class="link" href={'?view=finance&pedido=' + encodeURIComponent(order.id)}>Ver no Financeiro</a>}</p>

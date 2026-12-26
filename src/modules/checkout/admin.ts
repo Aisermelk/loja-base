@@ -2,9 +2,9 @@ import type { Provider } from './providers.ts';
 import { CatalogError } from '../catalog/input.ts';
 import { statusNames } from '../customer/account.ts';
 import { canIssueLabel } from './shipping-labels.ts';
-import { nextSteps } from './status.ts';
-
-type Kind = 'pickup' | 'local' | 'national' | null;
+import { nextSteps, type Kind } from './status.ts';
+/** No painel, pedido sem entrega aparece como o tipo 'service'. */
+const kindSql = "CASE WHEN o.no_delivery=1 THEN 'service' ELSE o.delivery_kind END";
 const tracked = /^[a-z0-9 -]{3,80}$/i;
 
 /**
@@ -15,7 +15,7 @@ export async function updateOrder(db: D1Database, form: FormData) {
   const id = String(form.get('order') ?? '');
   const next = String(form.get('status') ?? '');
   const tracking = String(form.get('tracking') ?? '').trim();
-  const order = await db.prepare(`SELECT status,channel,delivery_kind,shipping_label,shipping_service,tracking FROM orders
+  const order = await db.prepare(`SELECT status,channel,${kindSql} AS delivery_kind,shipping_label,shipping_service,tracking FROM orders o
     WHERE id=? AND needs_review=0 AND checkout IS NOT NULL`).bind(id)
     .first<{ status: string; channel: 'checkout' | 'vitrine'; delivery_kind: Kind; shipping_label: string; shipping_service: number | null; tracking: string | null }>();
   if (!order) throw new CatalogError('O pedido mudou ou está em revisão. Atualize a página.');
@@ -26,7 +26,7 @@ export async function updateOrder(db: D1Database, form: FormData) {
   if (!vitrine && order.status === 'pending') allowed.clear();
   if (!allowed.has(next)) throw new CatalogError('Confira o status do pedido.');
   const carrier = canIssueLabel(order.shipping_label, order.shipping_service);
-  const wantsTracking = next === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup';
+  const wantsTracking = next === 'shipped' && order.delivery_kind !== 'local' && order.delivery_kind !== 'pickup' && order.delivery_kind !== 'service';
   if (wantsTracking && (carrier || tracking) && !tracked.test(tracking))
     throw new CatalogError('Informe o código de rastreio (3 a 80 letras ou números).');
   try {
@@ -70,7 +70,8 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
   const unlabeled = status === 'sem_etiqueta' ? 1 : 0;
   const result = await db.prepare(`SELECT o.id,o.number,o.status,o.total_cents,o.created_at,o.tracking,
     o.needs_review,o.shipping_label,o.shipping_service,o.delivery_address,o.payment_id,o.payment_provider,o.rowid seq,c.name,
-    coalesce(c.guest_email,c.email) AS email,c.phone,o.channel,o.delivery_kind,o.discount_cents,o.coupon_code,
+    coalesce(c.guest_email,c.email) AS email,c.phone,o.channel,${kindSql} AS delivery_kind,o.discount_cents,o.coupon_code,o.subscription_id,
+    (SELECT sum(i.quantity*i.monthly_cents) FROM order_items i WHERE i.order_id=o.id) AS monthly_cents,
     o.shipping_cents,o.paid_notice_at,o.help_at,
     l.state AS label_state,l.price_cents AS label_price,l.provider_id AS label_id,
     (SELECT json_group_object(n.recipient,n.state) FROM order_notifications n WHERE n.order_id=o.id) notifications,
@@ -90,6 +91,7 @@ export async function adminOrders(db: D1Database, status: string, cursor: string
       name: string; email: string; phone: string | null; channel: 'checkout' | 'vitrine'; delivery_kind: Kind;
       discount_cents: number; coupon_code: string | null; shipping_cents: number | null;
       paid_notice_at: number | null; help_at: number | null; items: string; notifications: string;
+      subscription_id: string | null; monthly_cents: number | null;
     }>();
   return result.results;
 }

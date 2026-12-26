@@ -4,6 +4,9 @@ import { Buffer } from 'node:buffer';
 import { now } from '../customer/credentials.ts';
 import { AccountError } from '../customer/fields.ts';
 import { minimumPaymentCents, type CheckoutOrder } from './orders.ts';
+import { display } from '../shop/display.ts';
+/** O checkout do Asaas aceita até 21 parcelas; 12 vale para todas as bandeiras. */
+export const maxAsaasInstallments = 12;
 
 // Checkout do Asaas (POST /v3/checkouts): o comprador paga por Pix ou cartão na página do Asaas.
 // A confirmação nunca vem do redirecionamento: o aviso (webhook) só indica qual cobrança olhar,
@@ -16,7 +19,9 @@ export type AsaasConfig = {
   ASAAS_SANDBOX?: string;
   STORE_ORIGIN?: string;
 };
-type AsaasPayment = { id: string; status: string; value: number; checkoutSession?: string | null; externalReference?: string | null };
+type AsaasPayment = { id: string; status: string; value: number; checkoutSession?: string | null; externalReference?: string | null;
+  /** Parcelado: id do parcelamento. Mensalidade: id da assinatura (essas cobranças não são de pedidos). */
+  installment?: string | null; subscription?: string | null };
 
 export const asaasEvents = ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED'];
 const paidStates = new Set(['CONFIRMED', 'RECEIVED']);
@@ -76,9 +81,13 @@ export async function asaasLink(db: D1Database, config: AsaasConfig, order: Chec
   const back = config.STORE_ORIGIN + '/checkout/?pedido=' + order.id;
   // O link do Asaas vale de 10 a 1440 minutos; acompanha a reserva do pedido.
   const minutes = Math.min(1440, Math.max(10, Math.floor((order.expires - time) / 60)));
+  // Parcelas no cartão seguem Vitrine › Parcelas (sem juros para o comprador), até 12.
+  const { installments } = await display(db);
+  const parcels = Math.min(maxAsaasInstallments, installments);
   const result = await asaasRequest<{ id: string; link?: string }>(config, 'POST', '/checkouts', {
     billingTypes: ['PIX', 'CREDIT_CARD'],
-    chargeTypes: ['DETACHED'],
+    chargeTypes: parcels >= 2 ? ['DETACHED', 'INSTALLMENT'] : ['DETACHED'],
+    ...(parcels >= 2 ? { installment: { maxInstallmentCount: parcels } } : {}),
     minutesToExpire: minutes,
     externalReference: order.id,
     callback: { successUrl: back, cancelUrl: back, expiredUrl: back },
@@ -103,10 +112,19 @@ export async function syncAsaas(db: D1Database, config: AsaasConfig, event: unkn
     return false;
   const payment = await asaasRequest<AsaasPayment>(config, 'GET', '/payments/' + encodeURIComponent(id));
   if (payment.id !== id) throw new Error('Unexpected Asaas payment');
+  if (payment.subscription) return false;
+  // Parcelado: cada parcela tem o próprio valor; o pedido é conferido pela soma de todas as parcelas.
+  if (payment.installment) {
+    if (!reference.test(payment.installment)) throw new Error('Unexpected Asaas installment');
+    const parts = await asaasRequest<{ data?: { value?: number }[] }>(config, 'GET', '/installments/' + encodeURIComponent(payment.installment) + '/payments');
+    const total = (parts.data ?? []).reduce((sum, part) => sum + Math.round(Number(part.value) * 100), 0);
+    return applyAsaas(db, { ...payment, value: total / 100 });
+  }
   return applyAsaas(db, payment);
 }
 
 export async function applyAsaas(db: D1Database, payment: AsaasPayment) {
+  if (payment.subscription) return false;
   const session = payment.checkoutSession;
   const external = payment.externalReference;
   if (!session && !(external && orderId.test(external))) return false;
@@ -114,7 +132,8 @@ export async function applyAsaas(db: D1Database, payment: AsaasPayment) {
     AND payment_claim IS NOT NULL AND (payment_ref=? OR (? IS NULL AND id=?))`)
     .bind(session ?? null, session ?? null, external ?? null).first<{ id: string; total_cents: number }>();
   if (!order) return false;
-  const paymentId = 'asaas:' + payment.id;
+  // Parcelado: todas as parcelas contam como um só pagamento do pedido.
+  const paymentId = payment.installment ? 'asaas:parcelado:' + payment.installment : 'asaas:' + payment.id;
   const amountMatches = Number.isFinite(payment.value) && Math.round(payment.value * 100) === order.total_cents;
   if (paidStates.has(payment.status)) {
     await db.batch([
