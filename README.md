@@ -436,3 +436,7 @@ Para emitir etiquetas, aplique a migração `0025_shipping_labels.sql`. O token 
 Em um pedido pago pelo Melhor Envio (PAC, SEDEX ou transportadora), abra **Etiqueta do Melhor Envio**. Para transportadora, escolha também a agência de postagem quando aparecer. Informe remetente, dados fiscais, CPF e telefone do destinatário e as medidas do pacote final. A emissão pelo painel atende envios comerciais com NF-e em pacote único. Prepare a etiqueta para conferir o preço, confirme a compra e gere a impressão privada. O painel salva o rastreio quando a transportadora o disponibiliza e o lojista registra a postagem após despachar.
 
 Se a inclusão no carrinho ficar sem confirmação, consulte o Melhor Envio pelo número do pedido antes de criar outra etiqueta. Se a compra ficar sem confirmação, use **Consultar situação da compra** para reconciliar o estado sem repetir a cobrança.
+
+## Erros do checkout
+
+Quando o banco (Mercado Pago, Asaas ou InfinitePay) recusa a criação do pagamento, o comprador vê "O serviço está temporariamente indisponível" e o Worker registra o motivo: código HTTP e mensagem do banco, cortados em 300 caracteres e sem chaves (`src/modules/checkout/provider-error.ts`). O registro aparece em Cloudflare › Workers › a loja › Logs (`observability` ligado no `wrangler.jsonc`).

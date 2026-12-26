@@ -5,6 +5,8 @@
   "main": "./src/worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Registro de erros (Cloudflare › Workers › Logs), para ver o motivo de falhas no checkout.
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "triggers": { "crons": ["*/5 * * * *"] },
   "assets": { "directory": "./dist/client", "binding": "ASSETS" },
   "d1_databases": [

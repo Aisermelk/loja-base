@@ -121,3 +121,17 @@ test('loja de demonstração: nome, frase e logo da loja Ezer de cada modelo', a
   assert.ok(demoLogoFile.test('ezer-moda.webp'));
   assert.ok(!demoLogoFile.test('../ezer-moda.webp') && !demoLogoFile.test('logo.svg'));
 });
+
+test('recusa do banco: registra código e mensagem sem chaves', async () => {
+  const { providerError } = await import('../src/modules/checkout/provider-error.ts');
+  const logged = [];
+  const original = console.error; console.error = message => logged.push(message);
+  try {
+    const body = JSON.stringify({ message: 'invalid access token', error: 'unauthorized', status: 401, cause: [{ code: 2002, description: 'token APP_USR-1234567890-abcdef inválido' }] });
+    const error = await providerError('Mercado Pago', new Response(body, { status: 401 }));
+    assert.match(error.message, /^Mercado Pago recusou \(401\): invalid access token \| unauthorized \| 2002 \| token \[oculto\] inválido$/);
+    assert.equal(logged[0], error.message);
+    const plain = await providerError('Asaas', new Response('', { status: 503 }));
+    assert.equal(plain.message, 'Asaas recusou (503)');
+  } finally { console.error = original; }
+});

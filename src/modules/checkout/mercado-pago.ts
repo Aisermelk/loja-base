@@ -1,4 +1,5 @@
 import { now } from '../customer/credentials.ts';
+import { providerError } from './provider-error.ts';
 import { AccountError } from '../customer/fields.ts';
 import type { CheckoutOrder } from './orders';
 
@@ -23,7 +24,7 @@ async function paymentFetch<T>(config: PaymentConfig, path: string, body?: objec
   const result = await fetch(gateway + path, {
     method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000),
   });
-  if (!result.ok) throw new Error('Payment provider error');
+  if (!result.ok) throw await providerError('Mercado Pago', result);
   return result.json<T>();
 }
 

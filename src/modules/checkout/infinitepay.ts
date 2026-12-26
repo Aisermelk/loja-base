@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { providerError } from './provider-error.ts';
 import { now } from '../customer/credentials.ts';
 import { AccountError } from '../customer/fields.ts';
 import { minimumPaymentCents, type CheckoutOrder } from './orders.ts';
@@ -31,7 +32,7 @@ async function request<T>(config: InfinitePayConfig, path: string, payload: obje
     signal: AbortSignal.timeout(8000),
     redirect: 'manual',
   });
-  if (!response.ok) throw new Error('InfinitePay request failed');
+  if (!response.ok) throw await providerError('InfinitePay', response);
   return response.json<T>();
 }
 

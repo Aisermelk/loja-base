@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { providerError } from './provider-error.ts';
 import { Buffer } from 'node:buffer';
 import { now } from '../customer/credentials.ts';
 import { AccountError } from '../customer/fields.ts';
@@ -46,7 +47,7 @@ export async function asaasRequest<T>(config: AsaasConfig, method: 'GET' | 'POST
     signal: AbortSignal.timeout(8000),
     redirect: 'manual',
   });
-  if (!response.ok) throw new Error('Asaas request failed: ' + response.status);
+  if (!response.ok) throw await providerError('Asaas', response);
   return response.json<T>();
 }
 

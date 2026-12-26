@@ -142,7 +142,7 @@ if (request.method === 'POST') {
   } catch (e) {
     Astro.response.status = e instanceof AccountError ? 422 : 503;
     error = e instanceof AccountError ? e.message : 'O serviço está temporariamente indisponível. Tente novamente.';
-    if (!(e instanceof AccountError)) console.error('Falha ao processar checkout.');
+    if (!(e instanceof AccountError)) console.error('Falha ao processar checkout:', e instanceof Error ? e.message.slice(0, 400) : 'erro desconhecido');
   }
 }
 const [cart, list, quote, order] = await Promise.all([
