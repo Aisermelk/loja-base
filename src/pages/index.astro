@@ -15,19 +15,20 @@ import { collection, money, photo, showcaseOffers } from '../modules/shop/catalo
 import { display as displayOptions } from '../modules/shop/display';
 import { homeBlocks } from '../modules/shop/blocks';
 import { features } from '../config/store';
-import { demoBranches } from '../modules/shop/demo';
+import { demoBranches, withDemoStore } from '../modules/shop/demo';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
 // Loja de demonstração: cada modelo mostra os produtos do seu ramo.
 const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
-const [config, data, categoriesList, highlights, offers, display, blocks] = await Promise.all([
+const [savedConfig, data, categoriesList, highlights, offers, display, blocks] = await Promise.all([
   settings(env.DB), collection(env.DB, params, branch), usedCategories(env.DB, true, branch),
   isHome ? showcaseHighlights(env.DB, branch) : { hero: [], cards: [], promos: [] },
   isHome ? showcaseOffers(env.DB, branch) : [],
   displayOptions(env.DB, Astro.locals.preview),
   isHome ? homeBlocks(env.DB) : null,
 ]);
+const config = withDemoStore(savedConfig, Astro.locals.preview);
 // No Catálogo não há Clientes no painel, então o cadastro de novidades não aparece.
 if (blocks && Astro.locals.mode === 'catalogo') blocks.options.newsletter = false;
 const { q, color, size, sort, category, categorySlug, tag, price, colors, sizes, items, page, pages, total } = data;

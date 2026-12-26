@@ -14,7 +14,7 @@ import CartDrawer from '../components/shop/CartDrawer.astro';
 import { footerColumns, footerPages } from '../modules/shop/pages';
 import { readCart, type Cart } from '../modules/shop/cart';
 import { display as displayOptions } from '../modules/shop/display';
-import { demoBranches } from '../modules/shop/demo';
+import { demoBranches, demoLogo, withDemoStore } from '../modules/shop/demo';
 import { readFavorites } from '../modules/shop/favorites';
 import { features as planFeatures, storeMode } from '../modules/admin/mode';
 import '../styles/theme.css';
@@ -35,7 +35,7 @@ interface Props {
 }
 const { publicPage } = Astro.props;
 const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
-const [config, cart, optimize, showcase, categories, activeNotices, display, pages, columns] = await Promise.all([
+const [savedConfig, cart, optimize, showcase, categories, activeNotices, display, pages, columns] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
@@ -46,6 +46,9 @@ const [config, cart, optimize, showcase, categories, activeNotices, display, pag
   footerPages(env.DB),
   footerColumns(env.DB),
 ]);
+// Loja de demonstração: nome, frase e logo da loja Ezer do modelo escolhido.
+const preview = Astro.locals.preview;
+const config = withDemoStore(savedConfig, preview);
 // Coração: lista do aparelho ou da conta; o script abaixo marca os corações já salvos.
 const favorites = display.favorites ? await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer) : null;
 const menuLinks = [
@@ -71,7 +74,10 @@ const seo = publicPage && optimize ? {
       availability: 'https://schema.org/' + (publicPage.product.available ? 'InStock' : 'OutOfStock') },
   },
 } : undefined;
-const logo = config.logo_id ? '/fotos/' + config.logo_id : store.logo;
+const logo = preview ? demoLogo(preview, preview === 'joias') : config.logo_id ? '/fotos/' + config.logo_id : store.logo;
+const footLogo = preview ? demoLogo(preview) : logo;
+const drawerLogo = preview ? demoLogo(preview, true) : logo;
+const customLogo = !!(config.logo_id || preview);
 const details = config.details;
 const whatsappLink = features.whatsapp && details?.whatsapp ? 'https://wa.me/' + details.whatsapp : undefined;
 // Telefone por extenso no rodapé: 5521971112425 → (21) 97111-2425.
@@ -112,7 +118,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           </form>
         </div>
         <a class="jw-logo" href="/">
-          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="220" height="56" />
+          <img class:list={[{ 'custom-logo': customLogo, 'demo-logo': !!preview }]} src={logo} alt={config.name} width="220" height="56" />
         </a>
         <div class="jw-side jw-end">
           <button class="bare jw-mobile" aria-label="Buscar produtos" data-open="search-dialog"><Icon name="search" /></button>
@@ -140,7 +146,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           </button>
         </div>
         <a class="mark" href="/">
-          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="128" height="128" />
+          <img class:list={[{ 'custom-logo': customLogo, 'demo-logo': !!preview }]} src={logo} alt={config.name} width="128" height="128" />
         </a>
         {electro && <form class="el-search" action="/#colecao" role="search">
           <input type="search" name="q" maxlength="100" placeholder={store.searchPlaceholder} aria-label="Buscar produtos" />
@@ -173,7 +179,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         <Icon name="close" />
       </button>
       <a class="drawer-brand" href="/" aria-label={config.name + ' — início'}>
-        <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} alt={config.name} width="144" height="144" />
+        <img class:list={[{ 'custom-logo': customLogo, 'demo-logo': !!preview }]} src={drawerLogo} alt={config.name} width="144" height="144" />
       </a>
     </div>
     <div class="drawer-navigation">
@@ -225,7 +231,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     <footer class="jw-foot">
       <div class="wrap jw-foot-grid">
         <div class="jw-foot-brand">
-          <a class="jw-foot-logo" href="/"><img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="180" height="46" loading="lazy" alt={config.name} /></a>
+          <a class="jw-foot-logo" href="/"><img class:list={[{ 'custom-logo': customLogo, 'demo-logo': !!preview }]} src={footLogo} width="180" height="46" loading="lazy" alt={config.name} /></a>
           {config.slogan && <p>{config.slogan}</p>}
           {links.length > 0 && (
             <nav id="contatos" class="contact-links" aria-label="Contatos">
@@ -281,6 +287,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         © {new Date().getFullYear()} {details?.business_name || config.name}
         {details?.tax_id && <span class="jw-tax"><span class="sep"> · </span>CNPJ {details.tax_id.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</span>}
       </p>
+    {preview && <p class="wrap demo-note">Loja de demonstração · Ezer Agência Digital</p>}
     {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
       <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
     )}
@@ -289,7 +296,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     <footer>
       <div class="wrap foot">
         <a class="mark" href="/">
-          <img class:list={[{ 'custom-logo': config.logo_id }]} src={logo} width="128" height="128" loading="lazy" alt={config.name} />
+          <img class:list={[{ 'custom-logo': customLogo, 'demo-logo': !!preview }]} src={footLogo} width="128" height="128" loading="lazy" alt={config.name} />
         </a>
         <nav aria-label="Rodapé">
           <a href="/#colecao">Coleção</a>
@@ -325,6 +332,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       {custom && optimize && (optimize.meta_pixel || optimize.google_tag || optimize.analytics) && (
         <Tracking pixel={optimize.meta_pixel} tag={optimize.google_tag} analytics={optimize.analytics} />
       )}
+    {preview && <p class="wrap demo-note">Loja de demonstração · Ezer Agência Digital</p>}
     </footer>
   )}
   {display.whatsappButton && whatsappLink && (

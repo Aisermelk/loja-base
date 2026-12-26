@@ -965,3 +965,10 @@ legend {
 .order-note-field small, .order-note { color: var(--color-text-muted); }
 .order-note strong { color: var(--color-text); font-weight: 600; }
 
+
+/* Loja de demonstração (TEMPLATE_PREVIEW=1): logo Ezer mais larga e aviso no rodapé. */
+.mark:has(.demo-logo) { width: 190px; height: 64px; }
+.drawer-brand img.demo-logo { width: 170px; height: auto; }
+.demo-note { padding-block: 14px 18px; font-size: 12px; opacity: .7; text-align: center; }
+@media (max-width: 760px) { .mark:has(.demo-logo) { width: 132px; height: 52px; } }
+.jw-logo img.demo-logo, .jw-foot-logo img.demo-logo { filter: none; }

@@ -110,3 +110,14 @@ test('loja de demonstração: cada modelo mostra só os produtos do seu ramo', a
   assert.deepEqual((await usedCategories(db, false, demoBranches.eletro)).map(term => term.name).sort(), ['Eletrônicos', 'Áudio'].sort());
   assert.equal(branchProducts("x' OR 1=1 --"), '');
 });
+
+test('loja de demonstração: nome, frase e logo da loja Ezer de cada modelo', async () => {
+  const { withDemoStore, demoLogo, demoLogoFile } = await import('../src/modules/shop/demo.ts');
+  const saved = { name: 'Minha Loja', slogan: 'Frase', instagram: '' };
+  assert.equal(withDemoStore(saved, null), saved);
+  assert.equal(withDemoStore(saved, 'eletro').name, 'Ezer Eletro');
+  assert.equal(withDemoStore(saved, 'padrao').name, 'Ezer Shop');
+  assert.equal(demoLogo('joias', true), '/brand/ezer-joias-escura.webp');
+  assert.ok(demoLogoFile.test('ezer-moda.webp'));
+  assert.ok(!demoLogoFile.test('../ezer-moda.webp') && !demoLogoFile.test('logo.svg'));
+});
