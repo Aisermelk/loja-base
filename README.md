@@ -212,6 +212,10 @@ Tudo desligado por padrão e disponível em todos os planos:
 - **Parcelas no cartão** (Configurações › Aparência): máximo de parcelas sem juros e parcela mínima opcional. O cartão e o produto mostram "6x de R$ 21,65 sem juros". Confira se o checkout usa o mesmo parcelamento.
 - **Botão flutuante do WhatsApp** (Configurações › Aparência): botão verde no canto da tela em todas as páginas. Precisa do WhatsApp em Dados › Contatos e redes.
 - **Selo Site seguro** (Configurações › Aparência): selo "Site seguro · Conexão protegida · SSL" no rodapé, nas cores da loja (sem selo do Google).
+- **Desconto em % no cartão** (Configurações › Aparência, desligado): produtos com preço promocional mostram a etiqueta "-20%" na foto.
+- **Você também pode gostar** (Configurações › Aparência, desligado): na página do produto, 4 produtos da mesma categoria (depois das categorias irmãs e dos mais recentes).
+- **Fotos nos círculos de categoria**: cada categoria usa a foto escolhida em Catálogo › Categorias; sem foto, aparece a inicial.
+- **Por modelo, sem configurar nada**: Moda mostra os tamanhos com estoque no cartão, fotos em retrato 3:4, banner mais alto e as vantagens numa faixa corrida abaixo do banner. Eletro mostra até 3 especificações no cartão, a faixa **Marcas** (busca pela marca) e **Ofertas relâmpago** com contagem quando há aviso com data de término. Joias tira o botão de sacola do cartão (a compra fica na página da peça) e dá zoom suave na foto.
 - **Favoritos** (Configurações › Aparência): coração no cartão e no produto, ícone com contador no topo e a página `/favoritos/`. Sem login, a lista fica num cookie do aparelho (até 60 peças, por um ano). Na Loja, com login, fica na conta (**Minha conta › Favoritos**), e ao entrar o que estava no aparelho passa para a conta.
 
 ## Páginas

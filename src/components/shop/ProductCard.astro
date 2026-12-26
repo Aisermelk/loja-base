@@ -4,6 +4,8 @@ import Icon from './Icon.astro';
 import FavoriteButton from './FavoriteButton.astro';
 import { detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
 import { installmentsFor, type Display } from '../../modules/shop/display';
+import { specsOf } from '../../modules/catalog/content';
+import { sizeOrder } from '../../modules/shop/catalog';
 
 interface Props {
   product: Card;
@@ -17,6 +19,12 @@ interface Props {
 const { product: p, eager = false, showFeatured = true, display, removable = false } = Astro.props;
 const badges = p.badges ? p.badges.split('|') : [];
 const parcel = display ? installmentsFor(p.price_cents, display) : null;
+// Desconto em % (Aparência) e informações do modelo: tamanhos com estoque na Moda, até 3 especificações na Eletro.
+const off = display?.discount && p.compare_at_cents && p.compare_at_cents > p.price_cents
+  ? Math.round((1 - p.price_cents / p.compare_at_cents) * 100) : 0;
+const cardSizes = display?.template === 'moda' && p.card_sizes
+  ? p.card_sizes.split(',').filter(size => size && size !== 'Único').sort(sizeOrder).slice(0, 6) : [];
+const cardSpecs = display?.template === 'eletro' ? specsOf(p.specs).filter(([name]) => name !== 'Garantia').slice(0, 3).map(([, value]) => value) : [];
 ---
 
 <article class="card" data-fav-remove={removable ? '' : undefined}>
@@ -31,7 +39,7 @@ const parcel = display ? installmentsFor(p.price_cents, display) : null;
       {p.second && <img class="second" alt="" src={photo(p.second, 'sm')} srcset={photoSet(p.second)}
         sizes="(max-width: 760px) 50vw, 25vw" loading="lazy" />}
       {!p.available && <span class="sold">Esgotado</span>}
-      {badges.length > 0 && <span class="card-badges">{badges.map(badge => <span>{badge}</span>)}</span>}
+      {(badges.length > 0 || off >= 1) && <span class="card-badges">{off >= 1 && <span class="card-off">-{off}%</span>}{badges.map(badge => <span>{badge}</span>)}</span>}
     </div>
     {p.brand && <small class="card-brand">{p.brand}</small>}
     <div class="between">
@@ -39,6 +47,8 @@ const parcel = display ? installmentsFor(p.price_cents, display) : null;
       <Icon name="arrow" size={18} />
     </div>
     {p.material && <small class="card-material">{p.material}</small>}
+    {cardSpecs.length > 0 && <small class="card-specs">{cardSpecs.join(' · ')}</small>}
+    {cardSizes.length > 0 && <span class="card-sizes" aria-label="Tamanhos disponíveis">{cardSizes.map(size => <span>{size}</span>)}</span>}
     {showFeatured && p.is_featured === 1 && <small class="featured-caption">Destaque</small>}
   </a>
   <div class="quick-buy-row">
@@ -73,5 +83,9 @@ const parcel = display ? installmentsFor(p.price_cents, display) : null;
   .card-brand { display: block; color: var(--color-text-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-top: 10px; }
   .card-brand + .between { margin-top: 0; }
   .card-material { display: block; color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+  .card-badges .card-off { background: var(--color-text); color: var(--color-surface); font-weight: 700; letter-spacing: .02em; }
+  .card-specs { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }
+  .card-sizes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .card-sizes span { min-width: 26px; padding: 2px 6px; border: 1px solid var(--color-border, #ddd); border-radius: 2px; font-size: 11px; text-align: center; color: var(--color-text-muted); }
   .card-installments { display: block; margin-top: -4px; color: var(--color-text-muted); font-size: 12px; }
 </style>

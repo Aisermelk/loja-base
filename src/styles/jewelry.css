@@ -115,3 +115,12 @@ body.tpl-joias .benefit-cards strong, body.tpl-joias .benefit-cards svg { color:
   .jw-foot-col[open] summary::after { content: '−'; }
   .jw-foot-col ul { margin-top: 12px; }
 }
+
+/* Joias: cartão sem botão de sacola (a compra fica na página da peça) e zoom suave na foto da peça. */
+body.tpl-joias #conteudo .card .quick-buy { display: none; }
+@media (hover: hover) {
+  body.tpl-joias #conteudo .gallery .expand { overflow: hidden; }
+  body.tpl-joias #conteudo .gallery .expand img { transition: transform .7s ease; }
+  body.tpl-joias #conteudo .gallery .expand:hover img { transform: scale(1.12); }
+}
+body.tpl-joias #conteudo .card-badges .card-off { background: var(--jewel-dark, #1b1712); color: var(--jewel-gold, #c9a45c); }

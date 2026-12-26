@@ -135,3 +135,30 @@ test('recusa do banco: registra código e mensagem sem chaves', async () => {
     assert.equal(plain.message, 'Asaas recusou (503)');
   } finally { console.error = original; }
 });
+
+test('vitrine: relacionados da mesma categoria, marcas, tamanhos no cartão e opções desligadas', async (t) => {
+  const { db, sqlite } = fixture(t);
+  const { saveTerm } = await import('../src/modules/catalog/taxonomy.ts');
+  const { relatedProducts, brands } = await import('../src/modules/shop/catalog.ts');
+  const { display, saveShowcaseFlag } = await import('../src/modules/shop/display.ts');
+  const photo = '33333333-3333-4333-8333-333333333333';
+  sqlite.exec(`INSERT INTO media(id,name,mime,bytes) VALUES('${photo}','foto.webp','image/webp',10)`);
+  for (const name of ['Áudio', 'Relógios']) await saveTerm(db, form({ type: 'categories', name }));
+  const cat = name => sqlite.prepare('SELECT id FROM categories WHERE name=?').get(name).id;
+  let n = 1;
+  for (const [name, category, brand] of [['Fone A', 'Áudio', 'Sonik'], ['Fone B', 'Áudio', 'Sonik'], ['Relógio', 'Relógios', 'Nexo']]) {
+    const f = form({ cover: photo, name, price: '10', status: 'published', category_id: cat(category), brand });
+    for (const size of ['M', 'P']) { f.append('sku', 'R' + n++); f.append('color', 'Preto'); f.append('size', size); f.append('stock', '2'); f.append('variant_id', ''); }
+    await saveProductWithImages({ DB: db }, f);
+  }
+  const id = name => sqlite.prepare('SELECT id FROM products WHERE name=?').get(name).id;
+  const related = await relatedProducts(db, id('Fone A'), cat('Áudio'));
+  assert.deepEqual(related.map(p => p.name), ['Fone B', 'Relógio']);
+  assert.deepEqual(related[0].card_sizes.split(',').sort(), ['M', 'P']);
+  assert.deepEqual(await brands(db), ['Sonik', 'Nexo']);
+  const before = await display(db);
+  assert.equal(before.discount, false);
+  assert.equal(before.related, false);
+  await saveShowcaseFlag(db, form({ related: '1' }), 'related');
+  assert.equal((await display(db)).related, true);
+});

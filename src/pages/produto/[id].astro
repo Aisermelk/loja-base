@@ -4,7 +4,9 @@ import { env } from 'cloudflare:workers';
 import Shop from '../../layouts/Shop.astro';
 import ShopeeButton from '../../components/shop/ShopeeButton.astro';
 import Icon from '../../components/shop/Icon.astro';
-import { money, photo, product, sizeOrder } from '../../modules/shop/catalog';
+import { money, photo, product, relatedProducts, sizeOrder } from '../../modules/shop/catalog';
+import ProductCard from '../../components/shop/ProductCard.astro';
+import { demoBranches } from '../../modules/shop/demo';
 import { maxNote, messages as cartMessages, readCart, variantQuantity } from '../../modules/shop/cart';
 import { features } from '../../config/store';
 import { display as displayOptions, installmentsFor } from '../../modules/shop/display';
@@ -15,6 +17,9 @@ const [item, cart, display] = await Promise.all([
   displayOptions(env.DB, Astro.locals.preview),
 ]);
 const parcel = item ? installmentsFor(item.price_cents, display) : null;
+// "Você também pode gostar" (Aparência): só com a opção ligada.
+const related = item && display.related
+  ? await relatedProducts(env.DB, item.id, item.category_id, Astro.locals.preview ? demoBranches[Astro.locals.preview] : null) : [];
 if (!item) Astro.response.status = 404;
 const first = item?.images[0];
 const colors = [...new Set(item?.options.map((v) => v.color))];
@@ -215,6 +220,12 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
         )}
       </div>
     )}
+    {related.length > 0 && (
+      <section class="related" aria-labelledby="related-title">
+        <h2 id="related-title">Você também pode gostar</h2>
+        <div class="grid">{related.map(p => <ProductCard product={p} {display} />)}</div>
+      </section>
+    )}
   </div>
 </Shop>
 <script>
@@ -348,4 +359,6 @@ const keySpecs = electro ? specs.slice(0, 4) : [];
   .spec-table dd { margin: 0; }
   .sizes-image { display: block; max-width: 100%; height: auto; margin-top: 12px; }
   @media (prefers-reduced-motion: reduce) { .content-block summary :global(svg) { transition: none; } }
+  .related { padding-block: clamp(32px, 5vw, 64px) 16px; }
+  .related h2 { margin-bottom: 18px; font-size: clamp(22px, 2.6vw, 30px); }
 </style>

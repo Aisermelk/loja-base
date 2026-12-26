@@ -7,8 +7,10 @@ export const templates = { padrao: 'Padrão', moda: 'Moda e Vestuário', joias: 
 export type Template = keyof typeof templates;
 export type Display = { circles: boolean; installments: number; minInstallment: number; favorites: boolean; template: Template;
   /** Selo "Site seguro" no rodapé e botão flutuante do WhatsApp (Aparência). */
-  seal: boolean; whatsappButton: boolean };
-export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao', seal: false, whatsappButton: false };
+  seal: boolean; whatsappButton: boolean;
+  /** Etiqueta "-20%" nos cartões em promoção e "Você também pode gostar" na página do produto (Aparência). */
+  discount: boolean; related: boolean };
+export const defaultDisplay: Display = { circles: false, installments: 0, minInstallment: 0, favorites: false, template: 'padrao', seal: false, whatsappButton: false, discount: false, related: false };
 
 export const isTemplate = (value: unknown): value is Template => typeof value === 'string' && Object.hasOwn(templates, value);
 
@@ -49,6 +51,11 @@ export async function saveSeal(db: D1Database, form: FormData) {
 
 export async function saveWhatsappButton(db: D1Database, form: FormData) {
   await store(db, { ...await stored(db), whatsappButton: form.get('whatsapp_button') === '1' });
+}
+
+/** Liga ou desliga a etiqueta de desconto (discount) ou os produtos relacionados (related). */
+export async function saveShowcaseFlag(db: D1Database, form: FormData, flag: 'discount' | 'related') {
+  await store(db, { ...await stored(db), [flag]: form.get(flag) === '1' });
 }
 
 export async function saveFavoritesOption(db: D1Database, form: FormData) {

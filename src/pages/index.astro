@@ -16,6 +16,8 @@ import { display as displayOptions } from '../modules/shop/display';
 import { homeBlocks } from '../modules/shop/blocks';
 import { features } from '../config/store';
 import { demoBranches, withDemoStore } from '../modules/shop/demo';
+import { brands } from '../modules/shop/catalog';
+import { notices } from '../modules/shop/notices';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
@@ -57,6 +59,13 @@ const featuredCategories = isHome ? categoriesList.filter(term => term.is_featur
 const jewel = display.template === 'joias';
 const launches = jewel && isHome ? (await collection(env.DB, new URLSearchParams('ordem=recentes'), branch)).items.slice(0, 4) : [];
 const showCircles = featuredCategories.length > 0 && (display.circles || jewel);
+// Modelo Eletro: faixa de marcas e ofertas relâmpago (contagem até o fim do primeiro aviso com término).
+// Modelo Moda: faixa corrida com as vantagens logo abaixo do banner.
+const electro = display.template === 'eletro';
+const fashion = display.template === 'moda';
+const [brandList, offerNotices] = electro && isHome ? await Promise.all([brands(env.DB, branch), notices(env.DB, true)]) : [[], []];
+const offersEnd = offerNotices.find(notice => notice.ends_at)?.ends_at ?? null;
+const marquee = fashion && isHome && blocks ? blocks.benefits.map(benefit => benefit.title + (benefit.text ? ' · ' + benefit.text : '')) : [];
 const link = (n: number) => {
   const values = new URLSearchParams(params);
   values.set('pagina', String(n));
@@ -73,6 +82,11 @@ const link = (n: number) => {
 }}>
   <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
   <HeroBanner slides={highlights.hero} />
+  {marquee.length > 0 && (
+    <div class="moda-marquee" aria-label="Vantagens da loja"><div class="moda-marquee-track">
+      {[0, 1].map(copy => <span aria-hidden={copy ? 'true' : undefined}>{marquee.map(text => <span>{text}</span>)}</span>)}
+    </div></div>
+  )}
   <PromoCards items={highlights.promos} />
   {!jewel && highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
   {showCircles && (
@@ -101,7 +115,13 @@ const link = (n: number) => {
   )}
   {jewel && blocks && <HomeBlocks {blocks} part="about" />}
   {jewel && highlights.cards.length > 0 && <HighlightCarousel items={highlights.cards} {display} />}
-  <Showcase items={offers} />
+  {brandList.length > 1 && (
+    <section class="wrap el-brands" aria-labelledby="brands-title">
+      <h2 id="brands-title">Marcas</h2>
+      <nav aria-label="Marcas">{brandList.map(name => <a href={'/?q=' + encodeURIComponent(name) + '#colecao'}>{name}</a>)}</nav>
+    </section>
+  )}
+  <Showcase items={offers} endsAt={electro ? offersEnd : null} />
   {blocks && <HomeBlocks {blocks} part="ranges" />}
   <section class="wrap collection" id="colecao" aria-labelledby="title">
     <div class="between">

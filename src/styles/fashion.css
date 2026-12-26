@@ -24,3 +24,17 @@ body.tpl-moda .buy-actions .shopee-button {
   min-height: 50px;
   font-size: 15px;
 }
+
+/* Moda: banner mais alto, fotos em retrato, faixa corrida de vantagens e tamanhos no cartão. */
+@media (min-width: 761px) {
+  body.tpl-moda #conteudo .hero-slide picture, body.tpl-moda #conteudo .hero-slide img { aspect-ratio: 2 / 1; max-height: 78vh; }
+}
+body.tpl-moda #conteudo .card .product-art { aspect-ratio: 3 / 4; border-radius: 0; }
+.moda-marquee { overflow: hidden; background: var(--color-text); color: var(--color-surface); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+.moda-marquee-track { display: flex; width: max-content; animation: moda-marquee 38s linear infinite; }
+.moda-marquee-track > span { display: flex; flex: none; }
+.moda-marquee-track span span { padding: 11px 28px; white-space: nowrap; }
+.moda-marquee-track span span::after { content: '✦'; margin-left: 56px; opacity: .5; }
+@keyframes moda-marquee { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .moda-marquee-track { animation: none; } }
+body.tpl-moda #conteudo .card-sizes span { border-radius: 0; }

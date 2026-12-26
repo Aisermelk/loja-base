@@ -32,13 +32,16 @@ export type Card = {
   brand?: string | null;
   /** Tags marcadas como etiqueta, separadas por "|" (até duas, na ordem das tags). */
   badges?: string | null;
+  /** Ficha técnica (JSON) e tamanhos com estoque, separados por vírgula: usados pelos modelos Eletro e Moda no cartão. */
+  specs?: string | null; card_sizes?: string | null;
 };
 export type Option = { id: string; color: string; size: string; stock: number };
 export const cardPhotos = `coalesce(p.cover_id, (SELECT media_id FROM product_images WHERE product_id=p.id ORDER BY position LIMIT 1)) cover,
  (SELECT media_id FROM product_images WHERE product_id=p.id AND position=CASE WHEN p.cover_id IS NULL THEN 1 ELSE 0 END) second`;
 
 // Material e etiquetas (tags com "Mostrar como etiqueta") que aparecem no cartão.
-export const cardExtras = `p.material, p.brand, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
+export const cardExtras = `p.material, p.brand, p.specs,
+  (SELECT group_concat(DISTINCT v.size) FROM variants v WHERE v.product_id=p.id AND v.removed_at IS NULL AND v.stock>v.reserved) AS card_sizes, (SELECT group_concat(name, '|') FROM (SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id
   WHERE pt.product_id=p.id AND t.badge=1 ORDER BY t.position ASC NULLS LAST, t.name COLLATE NOCASE LIMIT 2)) AS badges`;
 
 /** branch: só na loja de demonstração, os produtos do ramo do modelo (veja demo.ts). */
@@ -158,7 +161,7 @@ export async function product(db: D1Database, id: string) {
   const item = await db
     .prepare(
       `SELECT id,name,description,material,brand,seo_title,seo_description,video_id,price_cents,compare_at_cents,cover_id,shopee_url,
-      summary,specs,sizes,sizes_image_id,care,returns FROM products
+      summary,specs,sizes,sizes_image_id,care,returns,category_id FROM products
     WHERE id=? AND status='published'`,
     )
     .bind(id)
@@ -176,6 +179,7 @@ export async function product(db: D1Database, id: string) {
       cover_id: string | null;
       shopee_url: string | null;
       summary: string; specs: string | null; sizes: string; sizes_image_id: string | null; care: string; returns: string;
+      category_id: string | null;
     }>();
   if (!item) return null;
   const [options, extra, terms, storeReturns] = await Promise.all([
@@ -211,4 +215,24 @@ export async function cardsByIds(db: D1Database, ids: string[]) {
     .bind(JSON.stringify(ids)).all<Card>();
   const position = new Map(ids.map((id, index) => [id, index]));
   return rows.results.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+}
+
+/** "Você também pode gostar": até 4 produtos da mesma categoria (e da categoria-mãe), depois os mais recentes. */
+export async function relatedProducts(db: D1Database, id: string, categoryId: string | null, branch?: string | null) {
+  const rows = await db.prepare(`SELECT p.id,p.name,p.price_cents,p.compare_at_cents,p.shopee_url,${highlighted} AS is_featured,${cardPhotos},${cardExtras},
+    ${inStock} available FROM products p
+    WHERE p.status='published' AND p.deleted_at IS NULL AND p.id<>?${branchProducts(branch)}
+    ORDER BY (p.category_id IS ?) DESC,
+      (p.category_id IN (SELECT id FROM categories WHERE parent_id=(SELECT parent_id FROM categories WHERE id=?))) DESC,
+      ${inStock} DESC, p.created_at DESC LIMIT 4`)
+    .bind(id, categoryId, categoryId).all<Card>();
+  return rows.results;
+}
+
+/** Marcas dos produtos publicados (modelo Eletro: faixa "Marcas" que busca pela marca). */
+export async function brands(db: D1Database, branch?: string | null) {
+  const rows = await db.prepare(`SELECT p.brand, count(*) total FROM products p
+    WHERE p.status='published' AND p.deleted_at IS NULL AND coalesce(p.brand,'')<>''${branchProducts(branch)}
+    GROUP BY p.brand COLLATE NOCASE ORDER BY total DESC, p.brand COLLATE NOCASE LIMIT 12`).all<{ brand: string; total: number }>();
+  return rows.results.map(row => row.brand);
 }
