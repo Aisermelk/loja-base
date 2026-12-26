@@ -20,5 +20,7 @@
   ],
   "r2_buckets": [
     { "binding": "MEDIA", "bucket_name": "ezerloja-storage" }
-  ]
+  ],
+  // Atalho "EZER Admin" no menu do painel (só a Ezer Loja tem).
+  "vars": { "AGENCY_ADMIN_URL": "https://ezer-admin.aisermelk.workers.dev/admin/" }
 }

@@ -481,6 +481,9 @@ const notices: Record<string, string> = {
     : url.searchParams.get('saved') === 'carrier-off' ? 'Melhor Envio desconectado.' : 'Integração salva.',
 };
 const accessList = view === 'access' ? await accesses(env.DB) : [];
+// Atalho para o painel da agência: só aparece quando AGENCY_ADMIN_URL (https) está nas variáveis do Worker.
+const agencyRaw = (env as Env & { AGENCY_ADMIN_URL?: string }).AGENCY_ADMIN_URL ?? '';
+const agencyPanel = URL.canParse(agencyRaw) && new URL(agencyRaw).protocol === 'https:' ? new URL(agencyRaw).href : '';
 ---
 
 <Base title={title} brand={config.name} icon={config.logo_id ? logo : undefined}>
@@ -580,6 +583,11 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           <a href={store.url} target="_blank" rel="noopener">
             <Icon name="open" /> Ver loja
           </a>
+          {agencyPanel && (
+            <a href={agencyPanel} target="_blank" rel="noopener">
+              <Icon name="admin" /> EZER Admin
+            </a>
+          )}
           {isSupport && (
             <a href="/admin/?view=access" aria-current={currentGroup === 'access' ? 'page' : undefined}>
               <Icon name="lock" /> Controle

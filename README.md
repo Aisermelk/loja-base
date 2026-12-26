@@ -266,6 +266,8 @@ Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição
 
 ### Página inicial como site
 
+Atalho para o painel da agência (opcional): com a variável `AGENCY_ADMIN_URL` (https) no Worker, o menu do painel ganha **EZER Admin**. Sem ela, nada aparece; as lojas dos clientes não a usam. A Ezer Loja já a tem em `wrangler.ezerloja.jsonc`.
+
 Para quem vende serviço (por exemplo, a própria agência vendendo modelos de loja). Desligada por padrão, em **Configurações › Aparência › Página inicial como site** (`integration_settings.site_home`, migração `0048_site_home.sql`). Ligada, a página inicial (sem busca nem filtros) troca a coleção por:
 
 1. **Abertura**: chamada opcional, título, texto, botão principal (link da loja, como `/#contato`, ou https) e segundo botão que leva aos produtos;
