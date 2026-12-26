@@ -75,7 +75,7 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
 ))}
 
 {part === 'steps' && steps.length > 0 && (
-  <section class="home-steps" aria-labelledby="steps-title">
+  <section class="home-steps" id="como-funciona" aria-labelledby="steps-title">
     <div class="wrap">
       <h2 id="steps-title">{options.stepsTitle}</h2>
       <ol>
@@ -110,7 +110,7 @@ const external = (link: string | null) => !!link && !link.startsWith('/');
 )}
 
 {part === 'faq' && faqs.length > 0 && (
-  <section class:list={['wrap home-faq', { 'has-featured': featured }]} aria-labelledby="faq-title">
+  <section class:list={["wrap home-faq", { "has-featured": featured }]} id="perguntas" aria-labelledby="faq-title">
     <div class="home-faq-side">
       <h2 id="faq-title">{options.faqTitle}</h2>
       {featured && (

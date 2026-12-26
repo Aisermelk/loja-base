@@ -108,6 +108,10 @@ const specRows: Spec[] = savedSpecs.length ? savedSpecs : [['', '']];
         <input type="checkbox" name="no_delivery" value="1" checked={form ? form.get('no_delivery') === '1' : !!product?.no_delivery} />
         Serviço ou produto digital (sem entrega): se a sacola tiver só produtos assim, o checkout não pede endereço nem frete.
       </label>
+      <label class="wide">Link de demonstração (opcional)
+        <input name="demo_url" type="url" maxlength="300" placeholder="https://" value={String(form?.get('demo_url') ?? product?.demo_url ?? '')} />
+        <small class="muted">Na página inicial como site, o cartão do produto ganha o botão "Ver demonstração".</small>
+      </label>
       <label>
         Situação
         <select name="status">

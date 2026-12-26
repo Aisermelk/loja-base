@@ -1,0 +1,94 @@
+---
+// Página inicial como site: abertura, serviços e os produtos como cartões grandes (com demonstração).
+import Icon from './Icon.astro';
+import { cardPrice, detail, money, photo, photoSet, type Card } from '../../modules/shop/catalog';
+import type { SiteHome } from '../../modules/shop/site-home';
+interface Props { site: SiteHome; part: 'hero' | 'services' | 'models'; items?: (Card & { demo_url?: string | null; summary?: string })[] }
+const { site, part, items = [] } = Astro.props;
+const external = (href: string) => /^https:/.test(href);
+---
+{part === 'hero' && (
+  <section class="site-hero" aria-labelledby="site-title">
+    <div class="wrap">
+      {site.kicker && <p class="site-kicker">{site.kicker}</p>}
+      <h2 id="site-title">{site.title}</h2>
+      {site.text && <p class="site-lead">{site.text}</p>}
+      <div class="site-actions">
+        {site.cta && <a class="cta" href={site.ctaLink} target={external(site.ctaLink) ? '_blank' : undefined} rel={external(site.ctaLink) ? 'noopener noreferrer' : undefined}>{site.cta}</a>}
+        {site.secondary && items.length > 0 && <a class="site-secondary" href="#modelos">{site.secondary} <Icon name="arrow" size={16} /></a>}
+      </div>
+    </div>
+  </section>
+)}
+{part === 'services' && site.services.length > 0 && (
+  <section class="wrap site-services" aria-label="Serviços">
+    {site.services.map((service, i) => (
+      <article>
+        <span class="site-number" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+        <h3>{service.title}</h3>
+        {service.text && <p>{service.text}</p>}
+      </article>
+    ))}
+  </section>
+)}
+{part === 'models' && items.length > 0 && (
+  <section class="wrap site-models" id="modelos" aria-labelledby="models-title">
+    <h2 id="models-title">{site.modelsTitle}</h2>
+    {site.modelsText && <p class="muted">{site.modelsText}</p>}
+    <div class="site-models-grid">
+      {items.map((item, i) => {
+        const price = cardPrice(item);
+        return (
+          <article class="site-model">
+            <a class="site-model-shot" href={detail(item.id)} tabindex="-1" aria-hidden="true">
+              {item.cover
+                ? <img src={photo(item.cover, 'sm')} srcset={photoSet(item.cover)} sizes="(min-width: 60rem) 33vw, 100vw" alt="" loading={i < 2 ? 'eager' : 'lazy'} width="800" height="600" />
+                : <span>{item.name}</span>}
+            </a>
+            <div class="site-model-body">
+              <h3><a href={detail(item.id)}>{item.name}</a></h3>
+              {item.summary && <p class="muted">{item.summary}</p>}
+              <p class="site-model-price">{price.from && <small>a partir de </small>}<strong>{money(price.cents)}</strong>{price.monthly && <small> {price.monthly}</small>}</p>
+              <div class="site-model-actions">
+                <a class="cta" href={detail(item.id)}>Escolher</a>
+                {item.demo_url && <a class="site-secondary" href={item.demo_url} target="_blank" rel="noopener noreferrer">Ver demonstração <Icon name="arrow" size={16} /></a>}
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  </section>
+)}
+
+<style>
+  .site-hero { padding: clamp(3rem, 10vw, 7rem) 0 clamp(2.5rem, 8vw, 5rem); }
+  .site-kicker { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; margin: 0 0 1rem; color: var(--accent, currentColor); }
+  .site-hero h2 { font-size: clamp(2.2rem, 7vw, 4.4rem); line-height: 1.05; margin: 0; max-width: 16ch; }
+  .site-lead { font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.55; max-width: 38rem; margin: 1.25rem 0 0; opacity: .85; }
+  .site-actions, .site-model-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-top: 2rem; }
+  .site-model-actions { margin-top: 1rem; }
+  .site-secondary { display: inline-flex; align-items: center; gap: .35rem; font-weight: 600; text-decoration: underline; text-underline-offset: .25em; }
+  .site-services { display: grid; gap: 1rem; padding-bottom: 3rem; }
+  .site-services article { border-top: 1px solid var(--line, #ddd); padding-top: 1.25rem; }
+  .site-number { font-size: .8rem; letter-spacing: .1em; opacity: .6; }
+  .site-services h3 { margin: .5rem 0; font-size: 1.2rem; }
+  .site-services p { margin: 0; line-height: 1.55; opacity: .85; }
+  .site-models { padding: 3rem 0; }
+  .site-models h2 { margin-bottom: .5rem; }
+  .site-models-grid { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
+  .site-model { border: 1px solid var(--line, #ddd); border-radius: 14px; overflow: hidden; background: var(--surface, #fff); }
+  .site-model-shot { display: block; aspect-ratio: 4 / 3; background: var(--soft, #f2f2f2); }
+  .site-model-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .site-model-shot span { display: grid; place-items: center; height: 100%; font-weight: 600; }
+  .site-model-body { padding: 1.1rem 1.25rem 1.35rem; }
+  .site-model h3 { margin: 0 0 .35rem; font-size: 1.3rem; }
+  .site-model h3 a { color: inherit; text-decoration: none; }
+  .site-model .muted { margin: 0; line-height: 1.5; }
+  .site-model-price { margin: .9rem 0 0; font-size: 1.15rem; }
+  .site-model-price small { font-size: .85rem; opacity: .75; }
+  @media (min-width: 48rem) {
+    .site-services { grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+    .site-models-grid { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  }
+</style>

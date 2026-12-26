@@ -1,0 +1,55 @@
+---
+// Aparência › Página inicial como site: abertura, serviços e título dos produtos. Começa desligada.
+import { env } from 'cloudflare:workers';
+import { maxServices, siteHome } from '../../modules/shop/site-home';
+import Sheet from './Sheet.astro';
+interface Props { form?: FormData }
+const { form } = Astro.props;
+const site = await siteHome(env.DB);
+const sent = form && form.get('action') === 'site_texts' ? form : undefined;
+const field = (key: string, fallback: unknown) => String(sent?.get(key) ?? fallback ?? '');
+---
+<section class="panel tile">
+  <div class="tile-text">
+    <h2>Página inicial como site</h2>
+    <small class="muted">{site.enabled
+      ? 'Ligada: abertura, serviços, produtos em cartões grandes e os blocos. O menu leva às seções.'
+      : 'Para quem vende serviço: a página inicial vira um site, sem coleção, filtros nem avisos de loja. Desligada.'}</small>
+  </div>
+  <div class="tile-actions">
+    <button type="button" class="secondary" data-open="sheet-site-home">Editar</button>
+    <form method="post" data-autosubmit>
+      <input type="hidden" name="action" value="site_toggle" />
+      <label class="switch" title="Página inicial como site"><input type="checkbox" name="enabled" value="1" checked={site.enabled} /><span class="sr-only">Usar a página inicial como site</span></label>
+      <noscript><button class="secondary">Salvar</button></noscript>
+    </form>
+  </div>
+</section>
+
+<Sheet id="sheet-site-home" title="Página inicial como site" open={!!sent}>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="site_texts" />
+    <h3>Abertura</h3>
+    <label>Chamada (opcional) <input name="kicker" maxlength="40" placeholder="Agência de lojas virtuais" value={field('kicker', site.kicker)} /></label>
+    <label>Título <input name="title" required maxlength="90" value={field('title', site.title)} /></label>
+    <label>Texto <textarea name="text" rows="3" maxlength="400">{field('text', site.text)}</textarea></label>
+    <label>Botão principal <input name="cta" maxlength="30" value={field('cta', site.cta)} /></label>
+    <label>Link do botão principal <input name="cta_link" maxlength="300" value={field('cta_link', site.ctaLink)} />
+      <small class="muted">/#contato abre o formulário de contato. Também aceita um endereço https (por exemplo, o WhatsApp).</small>
+    </label>
+    <label>Segundo botão (leva aos produtos) <input name="secondary" maxlength="30" value={field('secondary', site.secondary)} /></label>
+    <h3>Serviços (opcional, até {maxServices})</h3>
+    {Array.from({ length: maxServices }, (_, i) => (
+      <fieldset class="stack">
+        <legend>Serviço {i + 1}</legend>
+        <label>Título <input name={'service_title_' + i} maxlength="60" value={field('service_title_' + i, site.services[i]?.title)} /></label>
+        <label>Texto <textarea name={'service_text_' + i} rows="2" maxlength="240">{field('service_text_' + i, site.services[i]?.text)}</textarea></label>
+      </fieldset>
+    ))}
+    <h3>Produtos</h3>
+    <label>Título da seção <input name="models_title" maxlength="40" value={field('models_title', site.modelsTitle)} /></label>
+    <label>Frase (opcional) <input name="models_text" maxlength="200" value={field('models_text', site.modelsText)} /></label>
+    <small class="muted">Cada produto publicado vira um cartão com foto, resumo, preço e os botões "Escolher" e "Ver demonstração" (link no editor do produto). Os blocos de Extras › Blocos aparecem abaixo.</small>
+    <div class="sheet-foot"><button>Salvar</button></div>
+  </form>
+</Sheet>

@@ -264,6 +264,17 @@ Opcionais e vazios por padrão (migração `0045_variant_prices.sql`):
 
 Na página do produto, abaixo da compra, as seções abrem e fecham: Descrição do produto (aberta), Especificações, Medidas e tamanhos, Cuidados e Trocas e garantia. Seções vazias não aparecem. **Trocas e garantia** em branco usa o texto padrão da loja, definido em **Configurações › Dados › Textos dos produtos**. **Duplicar** copia todo o conteúdo.
 
+### Página inicial como site
+
+Para quem vende serviço (por exemplo, a própria agência vendendo modelos de loja). Desligada por padrão, em **Configurações › Aparência › Página inicial como site** (`integration_settings.site_home`, migração `0048_site_home.sql`). Ligada, a página inicial (sem busca nem filtros) troca a coleção por:
+
+1. **Abertura**: chamada opcional, título, texto, botão principal (link da loja, como `/#contato`, ou https) e segundo botão que leva aos produtos;
+2. **Serviços**: até 3 cartões numerados (opcionais);
+3. **Produtos** (`#modelos`): cada produto publicado em cartão grande com foto, resumo, "a partir de" + mensalidade, **Escolher** (página do produto e checkout) e **Ver demonstração** (campo **Link de demonstração** no editor do produto, só https);
+4. os blocos de Extras: Vantagens, Portfólio, Como funciona (`#como-funciona`), Planos, Depoimentos, Perguntas (`#perguntas`) e Contato.
+
+O menu (hambúrguer e, no modelo Joias, a faixa do computador) passa a levar às seções que têm conteúdo; categorias, destaques, ofertas e a faixa de avisos somem. Busca, página do produto, sacola e checkout continuam iguais. A prévia dos modelos (`?modelo=`) ignora a opção.
+
 ### Produto sem entrega (serviço ou digital)
 
 Opção desligada por padrão no editor do produto: **Serviço ou produto digital (sem entrega)** (`products.no_delivery`, migração `0047_service_checkout.sql`). Quando **todos** os itens da sacola são assim, o checkout troca "Entrega" por **Seus dados**: pede só nome e contato (quem compra sem conta), não pede endereço nem calcula frete, e o pedido fica com frete zero, "Sem entrega" e `orders.no_delivery = 1`. Com um item que tem entrega, vale o checkout normal. No painel, o pedido segue **Iniciar o trabalho** (Em andamento) e **Marcar como entregue**, sem rastreio.

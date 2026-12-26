@@ -1,4 +1,5 @@
 import { CatalogError, costInCents, maxProductPhotos, priceInCents, readDraft } from './input.ts';
+import { demoLink } from '../shop/site-home.ts';
 import { searchMetadata } from '../shop/optimization.ts';
 import { collectionOrder } from './order.ts';
 import { approvedHttpsLink, socialChannels, value } from '../admin/settings.ts';
@@ -20,6 +21,7 @@ export type Product = {
   cost_cents?: number | null;
   monthly_cents?: number | null;
   no_delivery?: number;
+  demo_url?: string | null;
   category_id: string | null;
   video_id: string | null;
   revision: number;
@@ -162,14 +164,14 @@ export async function saveProduct(
   const fields = [draft.name, price, status, description, material, cover, regularPrice, category,
     content.summary, content.specs, content.sizes, content.sizes_image_id, content.care, content.returns,
     content.weight_g, content.length_cm, content.width_cm, content.height_cm, brand, draft.monthly,
-    Number(form.get('no_delivery') === '1')];
+    Number(form.get('no_delivery') === '1'), demoLink(String(form.get('demo_url') ?? ''))];
   const changes = [
     ...imageInserts,
     id
       ? db
           .prepare(
             `UPDATE products SET name=?,price_cents=?,status=?,description=?,material=?,cover_id=?,compare_at_cents=?,category_id=?,
-        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,brand=?,monthly_cents=?,no_delivery=?,
+        summary=?,specs=?,sizes=?,sizes_image_id=?,care=?,returns=?,weight_g=?,length_cm=?,width_cm=?,height_cm=?,brand=?,monthly_cents=?,no_delivery=?,demo_url=?,
         seo_title=coalesce(?,seo_title),seo_description=coalesce(?,seo_description),
         video_id=CASE WHEN ? THEN ? ELSE video_id END,
         collection_position=CASE WHEN ? THEN ? ELSE collection_position END,
@@ -181,9 +183,9 @@ export async function saveProduct(
       : db
           .prepare(
             `INSERT INTO products(name,price_cents,status,description,material,cover_id,compare_at_cents,category_id,
-        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,brand,monthly_cents,no_delivery,
+        summary,specs,sizes,sizes_image_id,care,returns,weight_g,length_cm,width_cm,height_cm,brand,monthly_cents,no_delivery,demo_url,
         seo_title,seo_description,video_id,collection_position,shopee_url,cost_cents,id,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)`,
           )
           .bind(...fields, seo.title, seo.description, video ?? null, collectionPosition, shopeeUrl, cost, productId),
   ];

@@ -1,4 +1,5 @@
 ---
+import { siteHome, siteSections } from '../modules/shop/site-home';
 import { env } from 'cloudflare:workers';
 import Tracking from '../components/shop/Tracking.astro';
 import { optimization, canonicalOrigin } from '../modules/shop/optimization';
@@ -35,7 +36,7 @@ interface Props {
 }
 const { publicPage } = Astro.props;
 const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
-const [savedConfig, cart, optimize, showcase, categories, activeNotices, display, pages, columns] = await Promise.all([
+const [savedConfig, cart, optimize, showcase, savedCategories, savedNotices, display, pages, columns, site] = await Promise.all([
   Astro.props.config ?? settings(env.DB),
   Astro.props.cart ?? readCart(env.DB, Astro.cookies, Astro.locals.customer),
   publicPage ? optimization(env.DB) : null,
@@ -45,13 +46,31 @@ const [savedConfig, cart, optimize, showcase, categories, activeNotices, display
   displayOptions(env.DB, Astro.locals.preview),
   footerPages(env.DB),
   footerColumns(env.DB),
+  siteHome(env.DB),
 ]);
 // Loja de demonstração: nome, frase e logo da loja Ezer do modelo escolhido.
 const preview = Astro.locals.preview;
 const config = withDemoStore(savedConfig, preview);
 // Coração: lista do aparelho ou da conta; o script abaixo marca os corações já salvos.
 const favorites = display.favorites ? await readFavorites(env.DB, Astro.cookies, Astro.url, Astro.locals.customer) : null;
-const menuLinks = [
+// Página inicial como site: o menu leva às seções da página, sem categorias nem avisos de loja.
+const asSite = site.enabled && !Astro.locals.preview;
+const sectionCounts = asSite ? await env.DB.prepare(`SELECT
+  (SELECT count(*) FROM products WHERE status='published' AND deleted_at IS NULL) models,
+  (SELECT count(*) FROM store_portfolio WHERE active=1) portfolio, (SELECT count(*) FROM store_plans WHERE active=1) plans,
+  (SELECT count(*) FROM store_steps WHERE active=1) steps, (SELECT count(*) FROM store_faqs WHERE active=1) faq,
+  (SELECT coalesce(json_extract(value,'$.contact'),0) FROM integration_settings WHERE name='home_blocks') contact`)
+  .first<Record<string, number>>() : null;
+const sectionLabels = {
+  modelos: [site.modelsTitle, 'product'], portfolio: ['Portfólio', 'star'], planos: ['Planos', 'tag'],
+  'como-funciona': ['Como funciona', 'sparkle'], perguntas: ['Perguntas', 'chat'], contato: ['Contato', 'whatsapp'],
+} as const;
+const siteLinks = asSite ? siteSections
+  .filter(([, block]) => Number(sectionCounts?.[block] ?? 0) > 0)
+  .map(([id]) => ({ href: '/#' + id, label: sectionLabels[id][0], icon: sectionLabels[id][1] })) : [];
+const categories = asSite ? [] : savedCategories;
+const activeNotices = asSite ? [] : savedNotices;
+const menuLinks = asSite ? siteLinks : [
   ...(showcase.highlights ? [{ href: '/#destaques', label: 'Destaques', icon: 'star' as const }] : []),
   ...(showcase.offers ? [{ href: '/#ofertas', label: 'Promoções', icon: 'tag' as const }] : []),
 ];
@@ -137,6 +156,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       </div>
       {topCategories.length > 0 && <nav class="jw-nav" aria-label="Categorias">
         {topCategories.map(term => <a href={categoryHref(term.slug)}>{term.name}</a>)}
+      </nav>}
+      {siteLinks.length > 0 && <nav class="jw-nav site-nav" aria-label="Seções do site">
+        {siteLinks.map(link => <a href={link.href}>{link.label}</a>)}
       </nav>}
     </header>
   </> : <>

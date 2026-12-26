@@ -38,6 +38,8 @@ import Finance from '../../components/admin/Finance.astro';
 import DeliverySettings from '../../components/admin/DeliverySettings.astro';
 import Customers from '../../components/admin/Customers.astro';
 import { checkoutConfiguration, type IntegrationEnv } from '../../modules/admin/integrations';
+import SiteHomeSettings from '../../components/admin/SiteHomeSettings.astro';
+import { saveSite } from '../../modules/shop/site-home';
 import { saveSubscriptionSettings, startSubscription, subscriptionSettings } from '../../modules/checkout/asaas-subscription';
 import { removeIntegrationKey, saveAsaas, saveCarrierAccount, saveCheckout, saveMercadoPago, saveProvider } from '../../modules/admin/integrations';
 import { saveContact } from '../../modules/admin/crm';
@@ -271,6 +273,7 @@ if (request.method === 'POST') {
           else if (action === 'seal') await saveSeal(env.DB, form);
           else if (isShowcaseFlag(action)) await saveShowcaseFlag(env.DB, form, action);
           else if (action === 'whatsapp_button') await saveWhatsappButton(env.DB, form);
+          else if (action === 'site_toggle' || action === 'site_texts') await saveSite(env.DB, form);
           else return new Response(null, { status: 400 });
         }
         else if (view === 'optimization') {
@@ -762,6 +765,7 @@ const accessList = view === 'access' ? await accesses(env.DB) : [];
           {view === 'appearance' && <>
             <div class="tiles">
               <StoreImageSettings kind="logo" imageId={config.logo_id} {media} {form} />
+              <SiteHomeSettings {form} />
               <InstallmentSettings display={storeDisplay!} {form} />
               <form method="post" class="panel tile" data-autosubmit>
                 <input type="hidden" name="action" value="favorites" />

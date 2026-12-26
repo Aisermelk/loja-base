@@ -21,16 +21,19 @@ import { notices } from '../modules/shop/notices';
 import { homeCollections } from '../modules/shop/collections';
 import Collections from '../components/shop/Collections.astro';
 import HomeBlocks from '../components/shop/HomeBlocks.astro';
+import SiteHome from '../components/shop/SiteHome.astro';
+import { siteHome } from '../modules/shop/site-home';
 const params = Astro.url.searchParams;
 const isHome = !['q','cor','tamanho','categoria','tag','vitrine','ordem','pagina','preco'].some(key => params.has(key));
 // Loja de demonstração: cada modelo mostra os produtos do seu ramo.
 const branch = Astro.locals.preview ? demoBranches[Astro.locals.preview] : null;
-const [savedConfig, data, categoriesList, highlights, offers, display, blocks] = await Promise.all([
+const [savedConfig, data, categoriesList, highlights, offers, display, blocks, site] = await Promise.all([
   settings(env.DB), collection(env.DB, params, branch), usedCategories(env.DB, true, branch),
   isHome ? showcaseHighlights(env.DB, branch) : { hero: [], cards: [], promos: [] },
   isHome ? showcaseOffers(env.DB, branch) : [],
   displayOptions(env.DB, Astro.locals.preview),
   isHome ? homeBlocks(env.DB) : null,
+  siteHome(env.DB),
 ]);
 const config = withDemoStore(savedConfig, Astro.locals.preview);
 // No Catálogo não há Clientes no painel, então o cadastro de novidades não aparece.
@@ -69,6 +72,15 @@ const sets = isHome ? await homeCollections(env.DB, branch) : { cards: [], look:
 const [brandList, offerNotices] = electro && isHome ? await Promise.all([brands(env.DB, branch), notices(env.DB, true)]) : [[], []];
 const offersEnd = offerNotices.find(notice => notice.ends_at)?.ends_at ?? null;
 const marquee = fashion && isHome && blocks ? blocks.benefits.map(benefit => benefit.title + (benefit.text ? ' · ' + benefit.text : '')) : [];
+// Página inicial como site (Aparência): abertura, serviços, produtos em cartões grandes e os blocos.
+const asSite = site.enabled && isHome && !Astro.locals.preview;
+const siteItems = asSite && data.items.length
+  ? await (async () => {
+    const extra = new Map((await env.DB.prepare(`SELECT id,demo_url,summary FROM products WHERE id IN (${data.items.map(() => '?').join(',')})`)
+      .bind(...data.items.map(item => item.id)).all<{ id: string; demo_url: string | null; summary: string }>()).results.map(row => [row.id, row]));
+    return data.items.map(item => ({ ...item, demo_url: extra.get(item.id)?.demo_url ?? null, summary: extra.get(item.id)?.summary ?? '' }));
+  })()
+  : [];
 const link = (n: number) => {
   const values = new URLSearchParams(params);
   values.set('pagina', String(n));
@@ -84,6 +96,18 @@ const link = (n: number) => {
   description: currentCategory?.seo_description || (currentCategory ? 'Conheça a coleção ' + currentCategory.name + ' da ' + config.name + '.' : undefined),
 }}>
   <h1 class="shop-page-title">{currentCategory?.name ?? config.name}</h1>
+  {asSite && blocks ? <>
+    <SiteHome {site} part="hero" items={siteItems} />
+    <SiteHome {site} part="services" />
+    <SiteHome {site} part="models" items={siteItems} />
+    <HomeBlocks {blocks} part="benefits" />
+    <HomeBlocks {blocks} part="portfolio" />
+    <HomeBlocks {blocks} part="steps" />
+    <HomeBlocks {blocks} part="plans" />
+    <HomeBlocks {blocks} part="reviews" />
+    <HomeBlocks {blocks} part="faq" whatsapp={features.whatsapp && config.details?.whatsapp ? 'https://wa.me/' + config.details.whatsapp : undefined} />
+    <HomeBlocks {blocks} part="contact" />
+  </> : <>
   <HeroBanner slides={highlights.hero} />
   {marquee.length > 0 && (
     <div class="moda-marquee" aria-label="Vantagens da loja"><div class="moda-marquee-track">
@@ -279,6 +303,7 @@ const link = (n: number) => {
     <HomeBlocks {blocks} part="contact" />
     <HomeBlocks {blocks} part="benefits" />
     <HomeBlocks {blocks} part="newsletter" />
+  </>}
   </>}
   <QuickBuy />
 </Shop>
